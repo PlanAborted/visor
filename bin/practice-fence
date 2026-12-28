@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# practice-fence - a practice bb (bin/practice-bb) that nothing can leave: a press on it reaches no real system.
+#
+#   practice-fence open [<worktree> [<saved>]]   start one with the visor plugin of that worktree (this checkout when
+#                                      none is given), on a copy of a saved one when given, and print its port
+#                                      open --bare ... takes no place among them: for a test, which fills it with nothing
+#                                      (0.7 GB) and closes it seconds later
+#   practice-fence save <port> <folder>   stop it, and keep its data and repos in that folder for a later open
+#   practice-fence run <port> <cmd..>  run a command inside its fence, as its sessions run theirs
+#   practice-fence root <port>         print its folder: home/, data/, tree/ (its copy of the worktree) and calls.ndjson
+#   practice-fence close <port>        stop it, and delete all it made
+#
+# Every process of it runs under ui-gallery/practice/fence.sb, with an environment of its own: a home folder that holds no
+# login, and stand-ins for gh, acli and trelly first on PATH, in a login shell too (the plugin runs a pressed command in
+# one). Each call of a stand-in is a line of calls.ndjson. ui-gallery/practice/prove-fence.sh proves what fails inside.
+#
+# It loads a copy of the worktree's plugin, so walks side by side do not build in one folder and none writes to the
+# worktree. At most LIMIT run at once on this laptop.
+set -uo pipefail
+
+export PATH="$HOME/.bb/bin:$HOME/.local/share/fnm/aliases/default/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+here="$(cd "$(dirname "$0")/.." && pwd)"
+SHARE="$HOME/.local/share"
+# The most fenced bbs at once: one that holds every sample took 2.9 GB, and the browser that walks it 0.9 GB
+# (2026-12-27), so four take 15 of this laptop's 32 GB and leave the rest to the daily bb and its sessions.
+LIMIT=4
+# The minutes a bb left up keeps its place with no walk on it (bin/press-walk touches its mark as one ends).
+IDLE_AFTER=30
+# The exit code of an open that found no room: bin/press-walk waits on it.
+NO_ROOM=3
+# The minutes a bb may take from its place taken to its first process: the copies before it take seconds.
+OPENS_WITHIN=2
+
+root_of() { echo "$SHARE/bb-practice-$1"; }
+
+fenced() { # fenced <port> <command ...>
+    local port="$1" root node
+    root="$(root_of "$port")"
+    shift
+    node="$(dirname "$(dirname "$(realpath "$(command -v node)")")")"
+    (cd "$root/home" && exec sandbox-exec -f "$here/ui-gallery/practice/fence.sb" \
+        -D HOME="$(realpath "$HOME")" -D ROOT="$(realpath "$root")" -D NODE="$node" -D BB="$(realpath "$SHARE/bb-app" 2> /dev/null || echo /nonexistent)" \
+        -D SERVER="$port" -D DAEMON="$((port + 1))" \
+        env -i HOME="$root/home" USER="$USER" LOGNAME="$USER" SHELL=/bin/zsh LANG=en_US.UTF-8 TERM=xterm-256color TMPDIR="$root/tmp" \
+        PATH="$root/home/.bb/bin:$root/home/.local/share/fnm/aliases/default/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+        PRACTICE_PORT="$port" PRACTICE_DATA="$root/data" BB_DATA_DIR="$root/data" "$@")
+}
+
+# The home a fenced bb sees: node, the pinned bb and the stand-ins where bin/practice-bb looks for them.
+make_home() {
+    local root="$1" bin="$1/home/.local/share/fnm/aliases/default/bin" tool profile
+    mkdir -p "$bin" "$root/home/.bb/bin" "$root/tmp" "$root/data/plugins" "$root/home/.local/state/$(basename "$root")/cache" &&
+        ln -s "$SHARE/bb-app" "$root/home/.local/share/bb-app" || return 1
+    for tool in node npm npx; do ln -s "$(dirname "$(realpath "$(command -v node)")")/$tool" "$bin/$tool" || return 1; done
+    for tool in gh acli trelly; do ln -s "$root/tree/ui-gallery/practice/stand-in.mjs" "$root/home/.bb/bin/$tool" || return 1; done
+    # macOS puts its own PATH in place at login, before these.
+    for profile in .zshenv .zprofile .bash_profile; do
+        echo "export PATH=\"$root/home/.bb/bin:$bin:/usr/bin:/bin:/usr/sbin:/sbin\"" > "$root/home/$profile" || return 1
+    done
+    git config --file "$root/home/.gitconfig" user.name Practice && git config --file "$root/home/.gitconfig" user.email practice@example.invalid
+}
+
+# A saved bb names its folder in its database and its repos. A port of bin/practice-bb claim always has five digits, so
+# the new name takes the old one's bytes, in a database too.
+take_saved() { # take_saved <saved> <root>
+    local old new
+    old="$(basename "$(root_of "$(cat "$1/port")")")"
+    new="$(basename "$2")"
+    [ "${#old}" = "${#new}" ] && copy "$1/data/." "$2/data/" && copy "$1/repos" "$2/" || return 1
+    grep -rl --null "$old" "$2/data" "$2/repos" | xargs -0 perl -pi -e "s/\Q$old\E/$new/g"
+}
+
+save() { # save <port> <folder>
+    local root db
+    root="$(root_of "$1")"
+    fenced "$1" "$root/tree/bin/practice-bb" stop > /dev/null
+    # A write-ahead log holds a checksum per page, which a new name would break: the database takes it in first.
+    find "$root/data" -name '*.db-wal' | while read -r db; do sqlite3 "${db%-wal}" 'pragma wal_checkpoint(truncate)' > /dev/null || exit 1; done || return 1
+    mkdir -p "$2" && copy "$root/data" "$root/repos" "$2/" && rm -rf "$2/data/plugins"/toolchain-* "$2/data/logs" && echo "$1" > "$2/port"
+}
+
+# -c clones a file on this disk, so a copy of the 150 MB plugin costs no space and a second; -p keeps the times npm-ready reads.
+copy() { cp -Rpc "$@"; }
+
+# A fenced bb takes a place while a process of it runs, and in the first minutes, as it opens. A walk that was killed can
+# leave its folder behind: bin/practice-bb deletes that one a day later.
+has_room() {
+    local mark taken=0
+    [ "${1:-}" != --bare ] || return 0
+    for mark in "$SHARE"/bb-practice-*/fenced; do
+        [ -f "$mark" ] && [ "$(cat "$mark")" != --bare ] || continue
+        { pgrep -f -- "$(dirname "$mark")/" > /dev/null || [ -n "$(find "$mark" -mmin "-$OPENS_WITHIN")" ]; } && taken=$((taken + 1))
+    done
+    [ "$taken" -lt "$LIMIT" ]
+}
+
+# A bb left up (press-walk --keep) that no walk used for IDLE_AFTER minutes gives its place to the next one.
+close_idle() {
+    local mark port
+    for mark in "$SHARE"/bb-practice-*/fenced; do
+        [ -f "$mark" ] || continue
+        # Each walk begins with the proof of the fence, which writes this file.
+        [ -z "$(find "$mark" "$(dirname "$mark")/tmp/said" -mmin "-$IDLE_AFTER" 2> /dev/null)" ] || continue
+        port="$(basename "$(dirname "$mark")")"
+        port="${port#bb-practice-}"
+        pgrep -f -- "walk.mjs $port " > /dev/null && continue
+        echo "practice-fence: closed the bb on port $port, which no walk used for $IDLE_AFTER minutes" >&2
+        close_one "$port"
+    done
+}
+
+# Counts the fenced bbs and takes a place among them, in one turn: walks that start at once would each find room.
+claim_place() {
+    local port
+    [ -n "${PRACTICE_FENCE_LOCKED:-}" ] || PRACTICE_FENCE_LOCKED=1 exec lockf -k "$SHARE/bb-practice.lock" "$0" claim-place "$@"
+    has_room "$@" || { close_idle; has_room "$@"; } ||
+        { echo "practice-fence: $LIMIT fenced bbs run already, the most this laptop's memory takes; close one first" >&2; return "$NO_ROOM"; }
+    port="$("$here/bin/practice-bb" claim)" && echo "${1:-counted}" > "$(root_of "$port")/fenced" && echo "$port"
+}
+
+open_one() {
+    local bare="" worktree saved port root toolchain
+    [ "${1:-}" != --bare ] || { bare=--bare; shift; }
+    worktree="$(cd "${1:-$here}" && pwd)" || return 1
+    saved="${2:-}"
+    "$here/bin/npm-ready" "$worktree/bb-plugin-visor" > /dev/null || return 1
+    port="$("$here/bin/practice-fence" claim-place $bare)" || return
+    root="$(root_of "$port")"
+    mkdir -p "$root/tree/ui-gallery" &&
+        make_home "$root" &&
+        copy "$worktree/bb-plugin-visor" "$worktree/bin" "$worktree/claude" "$root/tree/" &&
+        copy "$here/ui-gallery/seed" "$here/ui-gallery/practice" "$root/tree/ui-gallery/" || { close_one "$port"; return 1; }
+    # A walk knows a press by its place in the code: only this copy says which one ran.
+    node "$root/tree/ui-gallery/practice/presses.mjs" mark "$root/tree/bb-plugin-visor" || { close_one "$port"; return 1; }
+    [ -z "$saved" ] || take_saved "$saved" "$root" || { echo "practice-fence: the saved bb in $saved was not copied" >&2; close_one "$port"; return 1; }
+    # bb looks for its build tools in BB_DATA_DIR, and waits minutes on a download the fence stops when they are not there.
+    for toolchain in "$HOME"/.bb/plugins/toolchain-*; do [ -d "$toolchain" ] && copy "$toolchain" "$root/data/plugins/"; done
+    fenced "$port" "$root/tree/bin/practice-bb" start "$root/tree" > "$root/start.log" 2>&1 ||
+        { cat "$root/start.log" >&2; tail -5 "$root/home/.local/state/bb-practice-$port/bb.log" >&2; close_one "$port"; return 1; }
+    echo "$port"
+}
+
+close_one() {
+    local root
+    root="$(root_of "$1")"
+    [ -f "$root/fenced" ] || { echo "practice-fence: no fenced bb on port $1" >&2; return 1; }
+    HOME="$root/home" PRACTICE_PORT="$1" PRACTICE_DATA="$root/data" "$here/bin/practice-bb" stop > /dev/null 2>&1
+    # What bb started and left behind (npm asks for versions, minutes long with no network) names this folder too.
+    pgrep -f "$root/" | xargs kill 2> /dev/null
+    rm -rf "$root"
+}
+
+case "${1:-}" in
+    open) open_one "${@:2}" ;;
+    save) save "${2:?usage: practice-fence save <port> <folder>}" "${3:?usage: practice-fence save <port> <folder>}" ;;
+    claim-place) claim_place "${@:2}" ;;
+    run) fenced "${@:2}" ;;
+    root) root_of "${2:?usage: practice-fence root <port>}" ;;
+    close) close_one "${2:?usage: practice-fence close <port>}" ;;
+    *) sed -n '/^#   practice-fence/,/^#$/p' "$0" | sed -e '$d' -e 's/^#   //' >&2; exit 2 ;;
+esac

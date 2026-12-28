@@ -144,6 +144,26 @@ test("the user takes back a press of their own: the plan waits on them again, an
   assert.ok(sent.some((text) => text.includes("I take back what I decided: Plan v1: Export the entries") && text.includes("Stop what depends on it")), sent.join("\n"));
 });
 
+const settled = { id: "b1", question: QUESTION, whose: "user", state: "answered", answer: "Every night", answeredBy: "user", at: 1, settledAt: 2, take: "Every night", why: "x", options: [], after: [] };
+const agreedInterview = { ask: "Export", branches: [settled], changedAt: 2, understanding: { purpose: "Export the entries.", done: ["A file downloads."] }, statedAt: 3, agreed: { quote: "yes", at: 4 } };
+
+for (const [what, given, state] of [
+  ["their yes to the intent", { item: "intent", choice: "Agreed" }, "answered"],
+  ["an answer of the interview", { item: "branch:b1", choice: "Every night" }, "open"],
+] as const) {
+  test(`the user takes back ${what}: the interview kept apart from the task holds it no more`, async (t) => {
+    const { harness, taskNow } = await host(t, {
+      [`task:${TASK}`]: taskSchema.parse({}),
+      [`interview:${TASK}`]: agreedInterview,
+      records: [record({ id: "r1", kind: "intent", question: "The intent", ...given })],
+    });
+    assert.notEqual((await taskNow()).interview?.agreed, null);
+    assert.deepEqual(await harness.callRpc("decision_take_back", { recordId: "r1" }), { ok: true });
+    const { interview } = await taskNow();
+    assert.deepEqual([interview?.agreed, interview?.branches[0]?.state], [null, state]);
+  });
+}
+
 test("a press is taken back only while what it set off runs, and never one confirmed as not undone, nor a command", async (t) => {
   const answered = { id: "q1", question: QUESTION, options: [{ label: "Every night", effect: "One run." }, { label: "Every hour", effect: "24 runs." }], reversible: false, status: "answered", answeredBy: "user", choice: 0, askedAt: 900, answeredAt: 1_000 };
   const { harness, recordsNow, taskNow } = await host(t, {

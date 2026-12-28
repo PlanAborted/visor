@@ -22,6 +22,8 @@ data in `~/.local/share/bb-practice`, loading the visor plugin from that worktre
 the plugin is tried before it lands; `bin/practice-bb stop` stops it. `PRACTICE_PORT` picks another instance with its own data.
 `bin/gate-bb start [<worktree>]` runs one on port 38970 with a sample day of 27 tasks, the five asks a gate walks among them (a plan,
 a report with a gap, a question, a command, a merge), where no press reaches a real system. `GATE_SAMPLES=gate` holds those five alone.
+`bin/press-walk` presses the screens in a real browser on a practice bb no press can leave; `bin/press-walk --keep <screen>` leaves that bb up,
+and `bin/press-walk --on <port> <screen>` walks on it again while you write a walk ([ui-gallery/walk/example.mjs](ui-gallery/walk/example.mjs) is one to copy).
 `bin/ui-gallery` claims a free port for each run (`practice-bb claim`) and removes that bb after (`practice-bb remove`), and
 each draw waits for its slot (a full draw the heavy one, a fast draw the gallery one), so parallel sessions' galleries take turns on the CPU; its template, practice bb and seed pass run outside the slot, and only the draw waits; it keeps its newest 5 runs. `--keep` leaves the bb up and `--reuse` captures again on it. `practice-bb` deletes a practice folder whose bb is stopped and unchanged for a day.
 `bin/ui-gallery --docs` draws the pictures of the README and the guide again, in about a minute, on a sample day of a made-up shop

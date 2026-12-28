@@ -2,6 +2,7 @@
 
 Defines SEEDS: {name: {"project": ..., "title": ..., "task": {...}, "working"?: True}}.
 """
+import json
 import os
 
 from shapes import H, M, NOW, base, branch, brief, given, go, grounding, interview, step, thread
@@ -133,7 +134,7 @@ INTENT_PICTURES = {"interview-pictures": 3}
 # ── On you: a round of a brainstorm ─────────────────────────────────────
 def scene(name, moment, picture=None, possible=None, couldFail=None, reaction="none"):
     """One possibility of a round; with no picture it is a small idea."""
-    return given(name=name, moment=moment, picture=os.path.join(SEED_DIR, "scene-%s.png" % picture) if picture else None, possible=possible, couldFail=couldFail, reaction=reaction)
+    return given(name=name, moment=moment, picture=(picture if picture.startswith("/") else os.path.join(SEED_DIR, "scene-%s.png" % picture)) if picture else None, possible=possible, couldFail=couldFail, reaction=reaction)
 
 
 def round_one(tray="none", neighbour="none", baker="none", shelf="none", **more):
@@ -173,7 +174,7 @@ BAKERY_DRAFT = {"purpose": "Regulars come back for bread that is still warm.", "
 seeds["brainstorm-closer"] = ("shop", "Bring people back, closer", {**BAKERY_BASE, "interview": {**BAKERY, "brainstorm": {"rounds": [*BAKERY_ROUNDS, {
     "title": "Closer: warm bread, and one message a day", "why": "Both scenes come from what you said in round 1.", "draft": BAKERY_DRAFT, "shownAt": NOW - 10 * M,
     "scenes": [scene("One message, one tray", "Tuesday, 16:40. The only message of the day.", "one-message", "Warm bread, and a shop that never nags.", "She misses it, and hears nothing until tomorrow."),
-               scene("The shelf at six", "Tuesday, 18:00. Three loaves are left.", "shelf", "The last bread finds the person who wants it.", "People learn to wait for half price.")]}]}}})
+               scene("The shelf at six", "Tuesday, 18:00. Three loaves are left.", "/tmp/ui-gallery/gone/shelf.png", "The last bread finds the person who wants it.", "People learn to wait for half price.")]}]}}})
 # Nothing is left to draw: the draft stands alone for the yes.
 seeds["brainstorm-draft"] = ("shop", "Bring people back, agreed", {**BAKERY_BASE, "interview": {**BAKERY, "brainstorm": {"rounds": [*BAKERY_ROUNDS, {
     "title": "Is this what you want?", "scenes": [], "draft": {**BAKERY_DRAFT, "lines": BAKERY_DRAFT["lines"][:3]}, "shownAt": NOW - 10 * M}]}}})
@@ -898,8 +899,10 @@ seeds["x-message-long"] = ("shop", "SHOP-44 Gift cards, the whole answer", base(
 seeds["x-message-plan"] = ("shop", "SHOP-38 Refund a bake, a DM", base(
     **{**seeds["heavy-plan"][2], "outgoing": drafted("a new DM with Marie (PO)", "Hi Marie, does a refund also cover the tip, or the bake alone?", person="U0MARIE")},
 ))
+gone = json.loads(json.dumps(seeds["built"][2]).replace("proof/clash-", "proof/gone/clash-"))
+gone["built"]["body"]["media"].append({"file": "proof/gone/week.png", "caption": "The week after, with no double booking.", "new": True})
 seeds["x-message-built"] = ("kit", "Bookings, a reply", base(
-    **{**seeds["built"][2], "outgoing": drafted("the thread of Dec 2, 2025, 7:53 a.m. in a channel whose name bb does not know, where Marie (PO) wrote", "Fixed: a slot that crosses midnight is now refused on both days.", channel="C0KIT", thread="1764680000.000200")},
+    **{**gone, "outgoing": drafted("the thread of Dec 2, 2025, 7:53 a.m. in a channel whose name bb does not know, where Marie (PO) wrote", "Fixed: a slot that crosses midnight is now refused on both days.", channel="C0KIT", thread="1764680000.000200")},
 ))
 seeds["x-message-answer"] = ("notes-folder", "Stripe or Square, a reply", base(
     **{**seeds["answer"][2], "outgoing": {**drafted("the thread of Dec 2, 2025, 7:53 a.m. in your DM with Alex (dev)", "Square costs about 96 $ a month less than Stripe at October's volume, mostly on in-person taps.", channel="D0ALEX", thread="1764680000.000300", adds="What Square saves each month."), "answers": "D0ALEX:1764680000.000300", "seen": f"{(NOW - 10 * M) / 1000:.6f}"},
@@ -946,7 +949,9 @@ assert SLOT_WAITS.keys() <= seeds.keys() and {w["holder"] for w in SLOT_WAITS.va
 
 # The pictures a seed's report shows, written to its thread's storage folder: the built report pairs its after with a before.
 # A picture is {"png": [width, height, [r, g, b]]}: seed.py draws it in one colour.
-FILES = {"built": {"proof/clash-before.png": {"png": [320, 200, [90, 60, 60]]}, "proof/clash-notice.png": {"png": [320, 200, [50, 110, 90]]}}}
+# x-message-built holds none: each picture of its report is gone.
+CLASH = {"proof/clash-before.png": {"png": [320, 200, [90, 60, 60]]}, "proof/clash-notice.png": {"png": [320, 200, [50, 110, 90]]}}
+FILES = {name: CLASH for name in ("built", "checking", "checking-refused", "land-stopped")}
 
 SEEDS = {k: {"project": v[0], "title": v[1], "task": v[2], **({"working": True} if k in WORKING else {}), **({"priority": PRIORITY[k]} if k in PRIORITY else {}), **({"realSize": True} if k in REAL_SIZE else {}),
              **({"waits": WAITS[k]} if k in WAITS else {}), **({"files": FILES[k]} if k in FILES else {}),

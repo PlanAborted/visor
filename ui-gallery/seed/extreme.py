@@ -685,7 +685,7 @@ answer_body = lambda **kw: {"answer": "Square costs about 96 dollars a month les
                             "doneWhen": [], "findings": [], "document": None, "unknowns": [], "read": [], **kw}
 answer_interview = interview("Which is cheaper for us, Stripe or Square?", "The user knows which provider costs the shop less per month at today's volume.",
                              ["Both fees are computed on last month's 1 412 payments.", "Each number names its source.", "The draft says what would change the answer."], asStated=True)
-seeds["x-answer-draft"] = dict(project="notes-folder", title="Card fee draft", files={"fees.md": DRAFT}, task=base(
+seeds["x-answer-draft"] = dict(project="notes-folder", title="Card fee draft", files={"fees.md": DRAFT, "proof/report-today.png": {"png": [320, 200, [90, 60, 60]]}, "proof/report-provider.png": {"png": [320, 200, [50, 110, 90]]}}, task=base(
     kind="answer", tier=LIGHT, intent="The owner reads one page that says which card provider costs the shop less, and why.",
     interview=answer_interview,
     steps=[step("Compute both fees on October's payments", check="The sums match the export.", proof="fees.md holds the sums on the 1 412 card payments of October from export-2026-10.csv (total 41 280.55): Stripe 1 620.74, Square 1 487.29 at the in-person rate. The script fees.py recomputes both and matches the export's total to the cent.")],

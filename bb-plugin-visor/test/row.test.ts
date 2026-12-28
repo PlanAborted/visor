@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { taskSchema, type ChiefState } from "../model/index.js";
-import { moveOf, Nobody, sentKeyOf, type MoveGroup } from "../read/move.js";
+import { claudeDoes, freeToMerge, goesOnSaid, moveOf, Nobody, sentKeyOf, stageInHand, waitedSaid, type MoveGroup } from "../read/move.js";
 import { byTask, queueOf, takenBy, type QueueRow } from "../read/queue.js";
 import { isStop, rowSaid, TakenBy, type RowSaid } from "../read/row.js";
 import { MoveFact } from "../read/move.js";
@@ -71,6 +71,7 @@ const SAID: Record<string, Line> = {
   "ask: the plan": ["needs-you", "you", "Plan ready"],
   "ask: the report, lands by pull request": ["needs-you", "you", "Finished, all checked"],
   "ask: the report, lands on main": ["needs-you", "you", "Finished, all checked"],
+  "a report waits, the session works": ["working", "work", "Works on the report"],
   "ask: an answer": ["needs-you", "you", "The answer is ready"],
   "ask: one pull request draft": ["needs-you", "you", "1 pull request to open"],
   "ask: a reply to post": ["needs-you", "you", "1 reply to post"],
@@ -86,11 +87,11 @@ const SAID: Record<string, Line> = {
   "interview: the session stopped": ["working", "work", "Goes on by itself"],
   "the plan was withdrawn, the session works": ["working", "work", "Writes the plan again"],
   "the plan was withdrawn, the session rests": ["working", "work", "Goes on by itself"],
-  "the plan was sent back, the session works": ["working", "work", "Changes what you asked"],
+  "the plan was sent back, the session works": ["working", "work", "Changes the plan as asked"],
   "the plan was sent back, the session rests": ["working", "work", "Goes on by itself"],
   "the intent is found, no step yet, at rest": ["working", "work", "Goes on by itself"],
   "the intent is found, no step yet, at work": ["working", "work", "Plans the change"],
-  "on main: waits for Claude to rest": ["working", "work", "Last check before main"],
+  "on main: waits for Claude to rest": ["working", "work", "Merges once Claude is done"],
   "on main: behind another task": ["waiting", "wait", "Its turn, after Staff calendar view"],
   "on main: the check runs": ["working", "work", "Last check before main"],
   "on main: blocked, the session at work": ["working", "work", "Not on main yet: fixing it"],
@@ -142,8 +143,8 @@ const LATER_RULE: Record<string, string> = {
   "the plugin reads tickets for it": "Working",
 };
 
-test("each of the 85 states is said in one plain sentence, in the group it stands in", () => {
-  assert.equal(TASK_STATES.length, 85);
+test("each of the 86 states is said in one plain sentence, in the group it stands in", () => {
+  assert.equal(TASK_STATES.length, 86);
   assert.deepEqual(
     Object.fromEntries(TASK_STATES.map((state) => [state.name, (({ group, mark, say }) => [group, mark, say])(saidOf(state))])),
     SAID,
@@ -220,6 +221,11 @@ test("a failed turn is Claude's again once bb queues its retry, and a queue behi
   assert.equal(turnOf({ status: "error", queuedWork: "none" }, { ...retry, kind: "asleep" })?.hold, TurnHold.asleep);
   assert.equal(turnOf({ status: "active", queuedWork: "waiting" }), null);
   assert.equal(turnOf({ status: "idle", queuedWork: "none" }), null);
+});
+
+test("a mechanic task that holds no step yet names its ask, at rest too, and never a ticket read for its intent", () => {
+  const { task } = TASK_STATES.find((each) => each.name === "mechanic task, not finished")!;
+  assert.equal(claudeDoes(task!, stageInHand(task, false)), "Claude does what you asked");
 });
 
 test("no sentence names the machine, and each fits its row", () => {
@@ -329,4 +335,35 @@ test("a question asked with its short form says it on its row, and an older one 
   // The interview names each question in a few words already.
   const branch = { id: "who", title: "Who exports", plain: "Who exports the price list?", question: "Who exports?", take: "Staff.", state: "open", at: 1 };
   assert.equal(saidOf({ name: "", task: taskSchema.parse({ interview: { ask: "Export", branches: [branch], changedAt: 1 } }), thread: { working: false, pending: false } }).say, "Who exports");
+});
+
+const stateOf = (name: string): TaskState => TASK_STATES.find((each) => each.name === name)!;
+
+test("a merge that no ask names is the user's to take only once nothing is Claude's to do first", () => {
+  const free = (name: string, more: object = {}) => { const { task, thread } = stateOf(name); return freeToMerge(task!, moveOf(task, { ...thread, ...more }))?.number; };
+  assert.equal(free("PR: no review asked"), 12);
+  // The row says that Claude rests with a comment to answer, or answers it: the page offers no merge over it.
+  assert.equal(free("PR: a review comment"), undefined);
+  const { task, thread } = stateOf("PR: a review comment");
+  assert.equal(freeToMerge(task!, moveOf(task, { ...thread, sent: sentKeyOf(moveOf(task, thread)) })), undefined);
+});
+
+test("what follows a step is the next one, and after the last one what the task ends in", () => {
+  const { task } = stateOf("the next step is to start");
+  const step = task!.steps[0]!;
+  assert.equal(goesOnSaid({ ...task!, steps: [step, { ...step, title: "Then this" }] }), "Claude does it, then goes on to the next.");
+  assert.equal(goesOnSaid(task!), "Claude does it, then the finished work comes to you.");
+  assert.equal(goesOnSaid({ ...task!, kind: "answer" }), "Claude does it, then the answer comes to you.");
+  assert.equal(goesOnSaid(stateOf("held by the user").task!), "Claude takes it up where it stopped.");
+});
+
+test("a task set aside says how long ago, and one that waits how long it has", () => {
+  assert.deepEqual([waitedSaid(true, "2 d"), waitedSaid(false, "4 h"), waitedSaid(true, null), waitedSaid(false, null)], ["Set aside 2 d ago", "Waits for 4 h", "Set aside", "Waits"]);
+});
+
+test("a task whose steps no plan in force covers is at its plan, not at its step", () => {
+  const { task } = stateOf("a tier above light with no plan in force");
+  assert.equal(claudeDoes(task!, stageInHand(task, false)), "Claude drafts the plan");
+  const { task: covered } = stateOf("at work on step 1");
+  assert.equal(claudeDoes(covered!, stageInHand(covered, false)), "Claude works on step 1");
 });

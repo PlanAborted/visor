@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ui-gallery-nightly - render the full gallery on main's plugin once a night, and say when it fails.
+# ui-gallery-nightly - render the full gallery on main's plugin once a night, then walk every screen, and say when one fails.
 #
 # The ui-gallery-nightly routine (settings/routines.json) runs it as a bb script automation, with no model
 # turn. It runs bin/ui-gallery --baseline --cold: every surface of main's plugin on a practice bb, with bb loaded anew
@@ -10,7 +10,10 @@
 # A baseline it rendered that fails is said two ways: a bb push notification, which reaches the phone, and a notice
 # to the chief, with the report's failures. A cached baseline renders nothing and says nothing again.
 #
-#   ui-gallery-nightly            render, and report a failure; exits as the render did
+# The walk (bin/press-walk --wait) presses every screen of this checkout in a fenced practice bb. One that passed or failed
+# on the same plugin and walks is not run again.
+#
+#   ui-gallery-nightly            render, walk, and report each failure; exits 1 when either failed
 #   ui-gallery-nightly --detach   start the above in a session of its own, logging to its log file, and return
 #
 # bb gives a script automation 15 minutes at most and kills its process group once the script ends, while a render
@@ -35,31 +38,58 @@ if [ "${1:-}" = "--detach" ]; then
     exit 1
 fi
 
-echo "$(date '+%F %T') rendering the gallery on main's plugin"
-output="$("$here/bin/ui-gallery" --baseline --cold 2>&1)"
-status=$?
-printf '%s\n' "$output"
-if [ "$status" = 0 ] || grep -q '^Cached baseline' <<< "$output"; then
-    echo "$(date '+%F %T') done, exit $status"
-    exit "$status"
-fi
-
-folder="$(sed -n 's/^Captures and report: //p' <<< "$output" | tail -1)"
-if [ -n "$folder" ] && [ -f "$folder/report.md" ]; then
-    failures="$(grep '^- ' "$folder/report.md")"
-    summary="$(grep -c '^- ' <<< "$failures") distinct failures, in $folder"
-else
-    failures="$(tail -20 <<< "$output")"
-    summary="the render wrote no report (exit $status)"
-fi
 host="$(scutil --get LocalHostName 2> /dev/null || hostname)"
 bb=$(command -v bb || echo "$HOME/.local/share/bb-app/node_modules/.bin/bb")
-"$bb" push-notifications send --title "The nightly gallery fails on main ($host)" --body "$summary" > /dev/null ||
-    echo "$(date '+%F %T') the bb push notification of the failed gallery was not sent"
-"$bb" visor chief fault "$(printf '%s\n' \
-    "On $host, the nightly full gallery on main's plugin ($(git -C "$here" rev-parse --short main)) fails: $summary." \
-    "Master holds a layout fault the fast path did not catch, or the full gallery broke. Its failures:" \
-    "$(head -40 <<< "$failures")")" > /dev/null ||
-    echo "$(date '+%F %T') the chief was not told of the failed gallery"
-echo "$(date '+%F %T') done, exit $status, reported"
-exit "$status"
+now() { date '+%F %T'; }
+# The most failures the chief's notice lists: the report holds them all.
+LISTED=40
+# tell <what, and of which plugin> <title> <summary> <why it matters> <failures>: a push notification for the user, and a notice for the chief.
+tell() {
+    "$bb" push-notifications send --title "$2 ($host)" --body "$3" > /dev/null || echo "$(now) the bb push notification of the failed $1 was not sent"
+    "$bb" visor chief fault "$(printf '%s\n' "On $host, the nightly $1 fails: $3." "$4" "$(head -"$LISTED" <<< "$5")")" > /dev/null ||
+        echo "$(now) the chief was not told of the failed $1"
+}
+
+render() {
+    local output status folder failures summary
+    echo "$(now) rendering the gallery on main's plugin"
+    output="$("$here/bin/ui-gallery" --baseline --cold 2>&1)"
+    status=$?
+    printf '%s\n' "$output"
+    [ "$status" = 0 ] || grep -q '^Cached baseline' <<< "$output" && return "$status"
+    folder="$(sed -n 's/^Captures and report: //p' <<< "$output" | tail -1)"
+    if [ -n "$folder" ] && [ -f "$folder/report.md" ]; then
+        failures="$(grep '^- ' "$folder/report.md")"
+        summary="$(grep -c '^- ' <<< "$failures") distinct failures, in $folder"
+    else
+        failures="$(tail -20 <<< "$output")"
+        summary="the render wrote no report (exit $status)"
+    fi
+    tell "full gallery on main's plugin ($(git -C "$here" rev-parse --short main))" "The nightly gallery fails on main" "$summary" "Master holds a layout fault the fast path did not catch, or the full gallery broke. Its failures:" "$failures"
+    return "$status"
+}
+
+walk() {
+    local output status key walked="$(dirname "$LOG")/walked"
+    key="$(git -C "$here" rev-parse HEAD:bb-plugin-visor HEAD:ui-gallery HEAD:bin | tr '\n' ' ')"
+    if [ "$key" = "$(sed -n 1p "$walked" 2> /dev/null)" ]; then
+        echo "$(now) every screen of this plugin was walked already"
+        return "$(sed -n 2p "$walked")"
+    fi
+    echo "$(now) walking every screen"
+    output="$("$here/bin/press-walk" --wait 2>&1)"
+    status=$?
+    printf '%s\n' "$output"
+    # A walk that never began, as with no practice bb, is tried again the next night.
+    grep -qE '^[0-9]+ results, ' <<< "$output" && printf '%s\n%s\n' "$key" "$status" > "$walked"
+    [ "$status" = 0 ] && return 0
+    tell "walk of this checkout's screens ($(git -C "$here" rev-parse --short HEAD))" "The nightly walk fails" "$(tail -1 <<< "$output")" "A press of a screen ends in the wrong place, or a state reads wrong. What failed:" "$(grep -A4 '^FAULT' <<< "$output" || tail -20 <<< "$output")"
+    return "$status"
+}
+
+render
+rendered=$?
+walk
+walked=$?
+echo "$(now) done, the gallery exit $rendered, the walk exit $walked"
+[ "$rendered" = 0 ] && [ "$walked" = 0 ]

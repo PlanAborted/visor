@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+# press-walk - press visor's screens in a fenced practice bb, at 390 and 1440 wide, and fail on a press that ends in the
+# wrong place or a state that reads wrong.
+#
+#   press-walk [screen ...]          open a practice bb that holds the sample day and every state of the model, prove its
+#                                    fence, walk the screens (all with none named), and delete that bb
+#   press-walk --brief [screen ...]  for bin/check: each press once, as a user does it, in the two minutes that start as the
+#                                    practice bb begins to open. A press not started by then is named, and the nightly walk
+#                                    takes it. A wait for a place (as --wait), and the making of the samples' threads, about
+#                                    a minute once per version of them, come before
+#   press-walk --wait [screen ...]   the whole walk, once one of the places for a practice bb is free
+#   press-walk --keep [screen ...]   the whole walk, and leave the bb up: it prints its port
+#   press-walk --on <port> [screen ...]   walk on a bb that --keep left, with the walks as they stand now
+#   press-walk --drop <port>         delete that bb
+#   press-walk --list                print every press and state in the code beside what the last walks tried: tried, not
+#                                    covered with its reason, or LEFT OUT
+#
+# A screen is an entry of a file of ui-gallery/walk/; ui-gallery/walk.mjs says how one is written, and example.mjs is one.
+# No press reaches a real system: bin/practice-fence says what the bb can reach, and a walk starts only once
+# ui-gallery/practice/prove-fence.sh found no way out. The browser runs outside that fence, and asks the practice bb alone.
+# The results, with a picture of each fault, stay in ~/.cache/press-walk.
+set -uo pipefail
+
+export PATH="$HOME/.bb/bin:$HOME/.local/share/fnm/aliases/default/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+here="$(cd "$(dirname "$0")/.." && pwd)"
+fence="$here/bin/practice-fence"
+# The runs kept, the newest: each is a list of results and the pictures of its faults.
+KEEP=10
+# The days what a checkout's walks tried is kept with no walk of it.
+TRIED_FOR=30
+# The seconds a brief walk has from when it takes its place: its bb takes about 30 of them to open and fill.
+BRIEF_SECONDS=120
+# The minutes a saved bb with every sample's thread stays with no walk that asked for it: a day, far past the wait for a
+# place that can stand between that ask and the copy.
+SAVED_FOR=1440
+# The code of a fence that found no room (bin/practice-fence).
+NO_ROOM=3
+# The seconds a walk waits for a place: past the minutes after which an idle bb gives its own (bin/practice-fence,
+# IDLE_AFTER). And between two looks.
+PLACE_WITHIN=2400
+PLACE_LOOK=5
+
+keep=false
+list=false
+brief=false
+wait_for_place=false
+port=""
+case "${1:-}" in
+    --drop) exec "$fence" close "${2:?usage: press-walk --drop <port>}" ;;
+    --keep) keep=true; shift ;;
+    --on) port="${2:?usage: press-walk --on <port> [screen ...]}"; keep=true; shift 2 ;;
+    --list) list=true ;;
+    --wait) wait_for_place=true; shift ;;
+    --brief) brief=true; wait_for_place=true; shift ;;
+    -*) sed -n '/^#   press-walk/,/^#$/p' "$0" | sed -e '$d' -e 's/^#   //' >&2; exit 2 ;;
+esac
+
+runs="${XDG_CACHE_HOME:-$HOME/.cache}/press-walk"
+# What the last walks of this checkout tried: a walk of another one, or of a scratch copy, says nothing of its code.
+tried="$runs/tried-$(printf %s "$here" | shasum | cut -c1-12)"
+if [ "$list" = true ]; then
+    "$here/bin/npm-ready" "$here/bb-plugin-visor" > /dev/null && states="$(mktemp -d "${TMPDIR:-/tmp}/press-walk-states.XXXXXX")" || exit 1
+    trap 'rm -rf "$states"' EXIT
+    run_ts() { node --import "$here/bb-plugin-visor/test/support/ts-resolve.mjs" "$@"; }
+    run_ts "$here/ui-gallery/practice/seeds.mjs" "$here/bb-plugin-visor" "$states" &&
+        run_ts "$here/ui-gallery/practice/list.mjs" "$here/bb-plugin-visor" "$here/ui-gallery/walk" "$tried" "$states/states.json"
+    exit
+fi
+out="$runs/$(date +%Y%m%d-%H%M%S)-$$"
+mkdir -p "$out"
+ls -1d "$runs"/[0-9]*-[0-9]* 2> /dev/null | sort -r | tail -n +$((KEEP + 1)) | while read -r old; do
+    # Its name ends in the process of its walk, which can still run.
+    kill -0 "${old##*-}" 2> /dev/null || rm -rf "$old"
+done
+find "$runs" -maxdepth 1 -name 'tried-*' -type d -mtime "+$TRIED_FOR" -exec rm -rf {} +
+mkdir -p "$tried" && touch "$tried"
+"$here/bin/npm-ready" "$here/ui-gallery" > /dev/null || exit 1
+
+fill() { # fill <port> threads|tasks
+    "$fence" run "$1" "$("$fence" root "$1")/tree/ui-gallery/practice/fill.sh" "$2" > "$out/$2.log" 2>&1 && return 0
+    tail -5 "$out/$2.log" >&2
+    echo "press-walk: the practice bb was not filled: $out/$2.log" >&2
+    return 1
+}
+
+# A bb with every sample's thread takes a minute to make, so it is made once per version of what makes it, and saved.
+# The lock lets one walk make it while others wait. Walks of other checkouts can ask for another version meanwhile.
+make_threads() {
+    local saved="$1" status
+    [ -f "$saved/port" ] && { touch "$saved"; return 0; }
+    find "$runs" -maxdepth 1 -name 'threads-*' -type d -mmin "+$SAVED_FOR" -exec rm -rf {} +
+    open_fence || return 1
+    fill "$port" threads && "$fence" save "$port" "$saved"
+    status=$?
+    "$fence" close "$port"
+    [ "$status" = 0 ] || rm -rf "$saved"
+    return "$status"
+}
+saved_threads() {
+    local key
+    key="$({ cd "$here" && find ui-gallery/seed ui-gallery/practice/seeds.mjs ui-gallery/practice/fill.sh bb-plugin-visor/test/support/states.ts -name __pycache__ -prune -o -type f -print | LC_ALL=C sort | xargs cat; cat "$HOME/.local/share/bb-app/node_modules/bb-app/package.json" 2> /dev/null; } | shasum | cut -c1-12)"
+    export -f make_threads fill open_fence
+    export NO_ROOM PLACE_WITHIN PLACE_LOOK SAVED_FOR wait_for_place
+    here="$here" fence="$fence" runs="$runs" out="$out" lockf -k "$runs/threads.lock" bash -c 'make_threads "$1"' _ "$runs/threads-$key" >&2 || return 1
+    echo "$runs/threads-$key"
+}
+
+prove() {
+    "$here/ui-gallery/practice/prove-fence.sh" "$port" > "$out/fence.log" 2>&1 && { grep '^not proven' "$out/fence.log" | sed 's/^/press-walk: the fence, /' >&2; return 0; }
+    grep FAULT "$out/fence.log" >&2
+    echo "press-walk: something leaves the fence, so nothing is pressed: $out/fence.log" >&2
+    return 1
+}
+
+# Opens one, waiting for a place when asked, and leaves its port in `port` and when it took its place in `began`.
+open_fence() {
+    local give_up=$((SECONDS + PLACE_WITHIN)) status
+    while true; do
+        began=$SECONDS
+        port="$("$fence" open "$here" "$@" 2> "$out/open.log")"
+        status=$?
+        [ "$status" = "$NO_ROOM" ] && [ "$wait_for_place" = true ] && [ "$SECONDS" -lt "$give_up" ] || { cat "$out/open.log" >&2; return "$status"; }
+        sleep "$PLACE_LOOK"
+    done
+}
+
+if [ -z "$port" ]; then
+    saved="$(saved_threads)" && open_fence "$saved" || exit 1
+    trap '"$fence" close "$port"' EXIT
+    prove & proof=$!
+    fill "$port" tasks || exit 1
+    wait "$proof" || exit 1
+    [ "$keep" = true ] && trap - EXIT
+else
+    prove || exit 1
+fi
+root="$("$fence" root "$port")"
+if [ "$brief" = true ]; then
+    export PRESS_WALK_BRIEF=1 PRESS_WALK_UNTIL=$((($(date +%s) + BRIEF_SECONDS - (SECONDS - began)) * 1000))
+fi
+PRESS_WALK_TRIED="$tried" node --import "$here/bb-plugin-visor/test/support/ts-resolve.mjs" "$here/ui-gallery/walk.mjs" "$port" "$root" "$out" "$@"
+status=$?
+# The log of the stand-ins goes with the bb once it is closed.
+[ ! -f "$root/calls.ndjson" ] || cp "$root/calls.ndjson" "$out/"
+if [ "$keep" = true ]; then
+    touch "$root/fenced"
+    echo "The practice bb stays at http://127.0.0.1:$port (press-walk --on $port, then --drop $port). Half an hour with no walk on it, it gives its place to the next one."
+fi
+exit "$status"

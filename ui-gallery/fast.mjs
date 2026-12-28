@@ -44,6 +44,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
+import { pictureAt } from './pictures.mjs';
 import { openScenes } from './scenes.mjs';
 import { LAG_DRAW_MS, MIN_TARGET, SIDEWAYS_WIDTH, askRooms, collect, collectSideways, findings, guarded, measureDock, measureFold, measurePress, openDisclosures, openWords, showGroup, writeReport } from './checks.mjs';
 import { patchMark } from '../bb-plugin-visor/model/patch.ts';
@@ -146,6 +147,8 @@ const server = http.createServer(async (req, res) => {
     res.setHeader('content-type', 'application/json');
     return res.end(JSON.stringify({ threads: host.sidebar, archived: host.archived, all: Object.values(THREADS), projects: host.projects, projectOf: Object.fromEntries(Object.values(THREADS).map((id) => [id, host.projectOf(id)])) }));
   }
+  const picture = pictureAt(url, (thread) => host.seeds[Object.keys(host.threads).find((name) => host.threads[name] === thread)]?.files);
+  if (picture) { res.setHeader('content-type', picture.type); return res.end(picture.body); }
   const file = FILES[url] ?? (url.startsWith('/assets/') ? path.join(BB_ASSETS, path.basename(url)) : null);
   if (!file || !fs.existsSync(file)) { res.statusCode = 404; return res.end(); }
   res.setHeader('content-type', TYPES[path.extname(file)] ?? 'application/octet-stream');

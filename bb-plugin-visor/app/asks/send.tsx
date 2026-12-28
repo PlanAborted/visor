@@ -7,10 +7,10 @@ import { userPhaseSince } from "../../read/overview";
 import type { OutgoingArtifact, Task } from "../../model";
 import { answeredPost, recipient, recipientInFull, UNNAMED } from "../../read/going";
 import { slackPlain } from "../../read/slackmark";
-import { Button, Letter, Letters, NoteField, OwnWordsPress, Sheet, SheetBar, SlackText, TickFirst, useAct } from "../ui";
+import { Button, Letter, Letters, NoteField, OwnWordsPress, Sheet, SheetBar, SlackText, useAct } from "../ui";
 import { othersSee, useQuietLine } from "./parts";
 import type { AskSheet } from "./sheet";
-import { useTick } from "./ticked";
+import { TickedPress, useTick } from "./ticked";
 
 /** The key of the press that ends the draft, beside Send's own. */
 const DROP = "drop";
@@ -27,18 +27,12 @@ function SendSheet({ threadId, task, artifact }: { threadId: string; task: Task;
   // The tick stands for the text and the post it answers: a new post there, or an edit, takes it away.
   const tick = useTick({ label: "Goes to", name: recipientInFull(task, artifact.body), detail: `${artifact.body.to}, on Slack.`, key: JSON.stringify([artifact.body.channel, artifact.body.thread, text, answered]) });
   const decide = (decision: "approve" | "drop") => rpc.call("outgoing_decide", { threadId, version: artifact.version, decision, text, note: null });
-  // The tick is spent by its press: a send that failed is ticked again before another try. The draft leaves the task as
-  // the send starts, and this sheet with it, so a toast says why it failed.
-  const send = () => {
-    tick.spend();
-    press.run(() =>
-      decide("approve").catch((error: unknown) => {
-        experimental_showErrorToast({ error, fallbackMessage: "The message was not sent." });
-        throw error;
-      }),
-    );
-  };
-  const sending = press.pendingOn();
+  // The draft leaves the task as the send starts, and this sheet with it, so a toast says why it failed.
+  const send = () =>
+    decide("approve").catch((error: unknown) => {
+      experimental_showErrorToast({ error, fallbackMessage: "The message was not sent." });
+      throw error;
+    });
   const why = [
     answered ? `${answered.author} ${answered.since ? "wrote after this was drafted" : answered.text.trimEnd().endsWith("?") ? "asked" : "wrote"}: ${slackPlain(answered.text)}` : null,
     artifact.adds ? `You already wrote there. This adds: ${artifact.adds}` : null,
@@ -78,15 +72,11 @@ function SendSheet({ threadId, task, artifact }: { threadId: string; task: Task;
             </Button>
           }
         >
-          {tick.ticked || sending ? (
-            <Button kind="primary" pending={sending} disabled={press.pending} onClick={send}>
-              Send it to {who}
-            </Button>
-          ) : empty ? (
+          {empty ? (
             // Not faded: it says what the press waits for, so it must read.
             <Button aria-disabled="true">Write it first</Button>
           ) : (
-            <TickFirst />
+            <TickedPress tick={tick} label={`Send it to ${who}`} press={press} act={send} />
           )}
         </SheetBar>
       }

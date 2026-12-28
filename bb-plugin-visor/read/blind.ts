@@ -1,7 +1,7 @@
 // What a view says while it does not know what stands now: one set of words for the task list, the Overview, the chief's
 // page, a task's page and the decisions.
-import { count } from "../model";
-import { leftSaid, whenSaid } from "./time";
+import { count } from "../model/index.js";
+import { leftSaid, whenSaid } from "./time.js";
 
 const NO_ANSWER = "visor gets no answer from bb";
 
@@ -15,6 +15,8 @@ export const notKnownSince = (asOf: number, now: number): string => `Not known s
 export const lastRead = (asOf: number, now: number): string => `Last read ${whenSaid(asOf, now)}`;
 /** Since when a page that stays as it was is not read, and why: bb's own reason where it refused, null where it gives no answer. */
 export const notReadSince = (asOf: number, why: string | null, now: number): string => `Not read since ${leftSaid(asOf, now)}: ${why ?? `${NO_ANSWER}.`}`;
+/** Open tasks whose last read failed: what the page draws of them is from before, and says so by name. */
+export const notReadAgain = (names: readonly string[]): string => (names.length === 1 ? `${names[0]} was not read again. It is drawn as it was before.` : `${count(names.length, "task")} were not read again. They are drawn as they were before.`);
 export const NO_ANSWER_YET = `${NO_ANSWER}. It tries again by itself.`;
 
 /** Why the Overview cannot say what needs the user, and how many things did when it was last read. bb is asked again by itself only where it gave no answer. */

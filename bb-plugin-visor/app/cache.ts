@@ -1,6 +1,6 @@
 // What the window knows of the tasks, their order and the chief, read once and shared by every pane, probe and list: a pane
 // or a tab's visibility probe that mounts reads its answer from the copy at once, before any read answers.
-import type { ChiefState, Deferral, Ranked, Task } from "../model";
+import type { ChiefState, Deferral, Overview, Ranked, Task } from "../model";
 import { reasonOf } from "./ui/reason.js";
 import { withPartsIn } from "../read/swarm.js";
 
@@ -46,7 +46,7 @@ export interface TaskCache {
   get: (threadId: string, closed?: boolean) => Task | null | undefined;
   /** Every task held by thread, null until the first read of every task landed. The same object until a task changes. */
   all: () => Record<string, Task> | null;
-  /** Why a read failed since the last one of every task or of that thread landed, or null. */
+  /** Why the last read of every task failed, or null: a thread's own failure is failedOf's. */
   failed: () => string | null;
   /** Why the last read of the thread failed, or null once a read of it, or a read of every task that holds it, landed. */
   failedOf: (threadId: string) => string | null;
@@ -151,7 +151,7 @@ export function createTaskCache(reads: TaskReads): TaskCache {
       }
       return allCopy;
     },
-    failed: () => failures.values().next().value ?? null,
+    failed: () => failures.get(ALL) ?? null,
     failedOf: (threadId) => failures.get(threadId) ?? null,
     subscribe(listener) {
       listeners.add(listener);
@@ -250,6 +250,40 @@ export type DeferralsCache = CopyCache<DeferralsState>;
 
 export const createDeferralsCache = (readDeferrals: () => Promise<Record<string, Deferral>>): DeferralsCache =>
   createCopyCache<DeferralsState>({ deferrals: null, failed: null }, async () => ({ deferrals: await readDeferrals(), failed: null }));
+
+/** What the Overview reads past the tasks: null until a read landed. */
+export interface OverviewState {
+  overview: Overview | null;
+  failed: string | null;
+}
+export interface OverviewCache extends CopyCache<OverviewState> {
+  /** The user came to the page, or left it: what a read asked before they came says can be old, so it is not drawn. */
+  came: () => void;
+  left: () => void;
+}
+
+/**
+ * The window's one read of it at a time. An answer waits for each account's usage, up to 30 s, and every task that changes asks
+ * for a new one: three at once held the page's other reads for 16 s (2026-12-27).
+ */
+export function createOverviewCache(readOverview: () => Promise<Overview>): OverviewCache {
+  const unread = { overview: null, failed: null, visit: null };
+  /** The visit the page is on, null while the user is elsewhere: a read noted before they left starts then. */
+  let visit: object | null = null;
+  const cache = createCopyCache<OverviewState & { visit: object | null }>(unread, async () => {
+    const asked = visit;
+    return readOverview().then(
+      (overview) => ({ overview, failed: null, visit: asked }),
+      (cause: unknown) => ({ overview: null, failed: reasonOf(cause), visit: asked }),
+    );
+  });
+  return {
+    ...cache,
+    get: () => (visit !== null && cache.get().visit === visit ? cache.get() : unread),
+    came: () => void (visit = {}),
+    left: () => void (visit = null),
+  };
+}
 
 export interface OneCache<Value> {
   /** The value, null until a read of it landed. */

@@ -133,8 +133,10 @@ export function NobodySheet({ threadId, task, move, stage }: { threadId: string;
 export function UnlandedSheet({ threadId, task, stage }: { threadId: string; task: Task; stage: StageId }) {
   const rpc = useRpc<typeof rpcContract>();
   const press = useAct();
-  const end = () => press.run(() => rpc.call("task_close", { threadId, anyway: true }), { key: "end" });
-  const open = () => press.run(() => rpc.call("task_open", { threadId }), { key: "open" });
+  const end = () => press.run(() => rpc.call("task_close", { threadId, anyway: true }), { key: "end", keep: true });
+  const open = () => press.run(() => rpc.call("task_open", { threadId }), { key: "open", keep: true });
+  // Once taken, neither is taken again before the page reads that the thread opened, or that the task ended.
+  const taken = press.pending || press.doneOn("end") || press.doneOn("open");
   return (
     <StageRecord
       threadId={threadId}
@@ -146,8 +148,8 @@ export function UnlandedSheet({ threadId, task, stage }: { threadId: string; tas
       question="It was closed before it landed"
       why="Claude finished the work, and it is not on main. Its commits stay on their branch."
       bar={
-        <SheetBar lines={["To end it changes no code. To open it brings the task back where it stood."]} error={press.error} quiet={<Button kind="quiet" disabled={press.pending} onClick={end}>End it</Button>}>
-          <Button kind="primary" pending={press.pendingOn("open")} disabled={press.pending} onClick={open}>Open it again</Button>
+        <SheetBar lines={["To end it changes no code. To open it brings the task back where it stood."]} error={press.error} quiet={<Button kind="quiet" disabled={taken} onClick={end}>End it</Button>}>
+          <Button kind="primary" pending={press.pendingOn("open") || press.doneOn("open")} disabled={taken} onClick={open}>Open it again</Button>
         </SheetBar>
       }
     />

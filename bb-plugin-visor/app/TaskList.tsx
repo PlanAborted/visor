@@ -12,7 +12,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import { isWorking, MoveFact, threadStateOf } from "../read/move";
-import { notKnownSince } from "../read/blind";
+import { notKnownSince, notReadAgain } from "../read/blind";
 import { chiefLastOf, type ChiefAct } from "../read/chief-last";
 import { isBeside, type Beside } from "../read/beside";
 import { heldByAsk, withBeside } from "../read/order";
@@ -55,6 +55,11 @@ function RowLink({ thread, href, label, title, active, onClick }: { thread: Plug
   );
 }
 
+/** A row with bb's own menu of its thread, on a right-click. bb puts the menu's handlers on its one child, so that is an element: a component drops them. */
+function WithThreadMenu({ thread, children }: { thread: PluginSidebarThread; children: ReactNode }) {
+  return <ThreadActionsContextMenu thread={thread}><div>{children}</div></ThreadActionsContextMenu>;
+}
+
 /** The chief's own row: always first, saying what it does or that it waits on the user in its chat. */
 function ChiefRow({ thread, last, crunch, active, onNavigate }: {
   thread: PluginSidebarThread;
@@ -68,7 +73,7 @@ function ChiefRow({ thread, last, crunch, active, onNavigate }: {
   const asks = thread.hasPendingInteraction;
   const say = asks ? "Asks you in its chat" : isWorking(thread) ? "Working" : thread.isUnread ? "Wrote to you" : (last?.say ?? "Starts and follows your tasks");
   return (
-    <ThreadActionsContextMenu thread={thread}>
+    <WithThreadMenu thread={thread}>
       <ChiefLine when={last ? ago(last.at) : ""} say={say} asks={asks} chosen={active} link={<RowLink thread={thread} href={thread.href} label="Chief" active={active} onClick={onNavigate} />}>
         {crunch.length > 0 ? (
           <span className={cn("pointer-events-none relative col-span-2 col-start-2 truncate", type.label, tone.warn)}>
@@ -76,7 +81,7 @@ function ChiefRow({ thread, last, crunch, active, onNavigate }: {
           </span>
         ) : null}
       </ChiefLine>
-    </ThreadActionsContextMenu>
+    </WithThreadMenu>
   );
 }
 
@@ -109,7 +114,7 @@ function ListedRow({ row, said, shape, part = null, age = null, now, active, onN
   // A row of two lines says who has it in its sentence, and since when at its right.
   const fact = since !== null ? lastedFor(clock - since) : shape === "goes" ? (row.move.since === null ? "" : ago(row.move.since)) : shape === "asks" ? (age === null ? "" : ago(age)) : said.at === null ? said.fact : whenShort(said.at, now);
   return (
-    <ThreadActionsContextMenu thread={thread}>
+    <WithThreadMenu thread={thread}>
       <TaskRow
         mark={said.mark}
         // bb's title draws a mention as its chip; a task's name is drawn past its keys, which the row's title holds.
@@ -139,7 +144,7 @@ function ListedRow({ row, said, shape, part = null, age = null, now, active, onN
           />
         }
       />
-    </ThreadActionsContextMenu>
+    </WithThreadMenu>
   );
 }
 
@@ -264,6 +269,8 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
   const closedParts = useClosedParts(shown.filter((thread) => !thread.isArchived).map((thread) => tasks?.[thread.id]).filter(isSwarming), tasks, readClosed);
   // A closed task whose read failed is said, never left out of Done unseen.
   const unread = [...new Set([...closed.split(" "), ...closedParts])].filter((threadId) => threadId !== "" && failedOf(threadId) !== null);
+  // An open one keeps what was read before, and is named. While bb gives no answer at all, the list says that alone. The chief has no task.
+  const stale = lost === null ? shown.filter((thread) => !thread.isArchived && thread.id !== chiefId && failedOf(thread.id) !== null) : [];
   const chiefThread = shown.find((thread) => thread.id === chief?.threadId && !thread.isArchived);
   // Tasks go in On you, Working, Waiting or Done by their move; a /run-task thread before its record in Working; any other thread with no task in Other threads; a closed task in Done.
   // A working row whose turn has run one command for long says so, with that command's time.
@@ -376,6 +383,14 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
           what={unread.length === 1 ? "A closed task" : `${unread.length} closed tasks`}
           why={failedOf(unread[0]!) ?? ""}
           onRetry={() => unread.forEach((threadId) => readClosed(threadId, true))}
+        />
+      ) : null}
+      {stale.length > 0 ? (
+        <ReadFailed
+          what="The tasks"
+          said={notReadAgain(stale.map((thread) => titleKeysOf(thread.displayTitle, tasks[thread.id]?.keys ?? []).rest))}
+          why={failedOf(stale[0]!.id) ?? ""}
+          onRetry={() => stale.forEach((thread) => readClosed(thread.id, true))}
         />
       ) : null}
       {chiefThread && !inPage ? <ChiefRow thread={chiefThread} last={chiefLast} crunch={chief?.crunch ?? []} active={chiefThread.id === activeThreadId} onNavigate={onNavigate} /> : null}

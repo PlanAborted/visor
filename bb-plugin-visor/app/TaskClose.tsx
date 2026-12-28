@@ -5,7 +5,8 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
 import { count, type Left } from "../model";
-import { Failed, ink, reasonOf, space, tone, type, useArming } from "./ui";
+import { useTaskClosed } from "./data";
+import { Failed, ink, reasonOf, space, STILL_MS, tone, type, useArming } from "./ui";
 import { RepoChip } from "./glyphs";
 
 /**
@@ -21,19 +22,25 @@ export function useClose(threadId: string) {
   const [pending, setPending] = useState(false);
   // A press counts as the second one only once the warning was on screen for a moment: a press
   // already on its way when the warning appears, as in a double press, could not have read it.
+  const [unread, setUnread] = useArming(false, 1500);
   // In the chief's pane the next task's pane arrives under the same finger after a close: a late second
-  // press of a double tap must not close it. Close takes no press for a moment after it appears,
-  // and after its task changed.
-  const [unread, setUnread] = useArming(false, 1500, true);
+  // press of a double tap must not close it.
+  const [still, setStill] = useArming(false, STILL_MS, true);
+  // The task that a press ended, until the page reads that its thread closed: the button stands there until then, and
+  // must not end it twice. Cleared after that, so a task the user opens again can be ended again.
+  const [ended, setEnded] = useState<string | null>(null);
+  const closed = useTaskClosed(threadId);
+  if (closed && ended === threadId) setEnded(null);
   const shownFor = useRef(threadId);
   useEffect(() => {
     if (shownFor.current === threadId) return;
     shownFor.current = threadId;
-    setUnread(true);
-  }, [threadId, setUnread]);
+    setStill(true);
+  }, [threadId, setStill]);
   const left = found?.threadId === threadId ? found.left : null;
   const error = failed?.threadId === threadId ? failed.text : null;
-  const busy = pending || unread;
+  const ending = pending || ended === threadId;
+  const busy = ending || unread || still;
   const press = () => {
     if (busy) return;
     setPending(true);
@@ -42,15 +49,14 @@ export function useClose(threadId: string) {
       .call("task_close", { threadId, anyway: left !== null })
       .then((result) => {
         setFound(result.closed ? null : { threadId, left: result.left });
-        // Only a warning starts the hold here. A close answer can arrive after the next task is
-        // already under the button, and must not end the hold that task's arrival started.
+        if (result.closed) setEnded(threadId);
         if (!result.closed) setUnread(true);
       })
       .catch((cause) => setFailed({ threadId, text: reasonOf(cause) }))
       .finally(() => setPending(false));
   };
-  // Shown shut only while the warning is new: a page that just came keeps its look, and takes no press yet.
-  return { press, busy: pending || (unread && left !== null), left, error, label: pending ? "Ending…" : left ? "End it anyway" : "End the task" };
+  // Every moment it takes no press it is shown shut: one that looks open and does nothing reads as broken.
+  return { press, busy, left, error, label: ending ? "Ending…" : left ? "End it anyway" : "End the task" };
 }
 
 

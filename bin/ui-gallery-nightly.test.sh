@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# The walk of every screen runs after the gallery, tells the same two of a failure, and runs once per plugin.
 # ui-gallery-nightly tells the phone and the chief of a baseline it rendered that fails, and nobody of one that
 # passes or was cached; detached, the render outlives the automation's process group, which bb kills once the
 # script ends. It runs a copy of the script in a temp repo with a main branch, beside a stub bin/ui-gallery that
@@ -28,7 +29,19 @@ cat > "$stubs/bb" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$CALLS"
 STUB
-chmod +x "$repo/bin/ui-gallery" "$stubs/bb"
+cat > "$repo/bin/press-walk" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$HOME/walk-args"
+printf '%s\n' "${WALK_OUTPUT:-3 results, 0 with a fault: /tmp/results.json}"
+exit "${WALK_STATUS:-0}"
+STUB
+chmod +x "$repo/bin/ui-gallery" "$repo/bin/press-walk" "$stubs/bb"
+# The plugin on main, whose version says whether its screens were walked already.
+plugin_moves() {
+    mkdir -p "$repo/bb-plugin-visor" "$repo/ui-gallery"
+    echo "$RANDOM$RANDOM" | tee "$repo/ui-gallery/at" > "$repo/bb-plugin-visor/at"
+    command git -C "$repo" add -A && command git -C "$repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -qm moves
+}
 node=$(command -v node) || { echo "FAIL  no node to replay bb's runner"; exit 1; }
 export PATH="$stubs:/usr/bin:/bin:/usr/sbin"
 
@@ -63,6 +76,26 @@ check "a render that wrote no report says so" called 'the render wrote no report
 printf '# UI gallery\n\n- crashed: the seeded template failed: seed: bb visor set thr_x failed: bb did not respond\n' > "$report/report.md"
 UI_STATUS=1 UI_OUTPUT="Captures and report: $report" night
 check "a render whose setup failed tells the chief the step" called 'the seeded template failed: seed: bb visor set thr_x failed'
+
+UI_STATUS=0 UI_OUTPUT="Captures and report: $report"
+export UI_STATUS UI_OUTPUT
+fault=$'FAULT home phone open a task\n        pressed: does not show The plan\n3 results, 1 with a fault: /tmp/results.json'
+plugin_moves
+WALK_STATUS=1 WALK_OUTPUT="$fault" night
+check "a night whose walk failed exits 1" test "$?" -eq 1
+check "a failed walk sends a push notification" called '^push-notifications send --title The nightly walk fails'
+check "a failed walk tells the chief what failed" called 'does not show The plan'
+check "the walk waits for a place" test "$(tail -1 "$HOME/walk-args")" = "--wait"
+WALK_STATUS=1 WALK_OUTPUT="$fault" night
+check "a plugin walked already is not walked again, and tells nobody" silent
+plugin_moves
+rm -f "$HOME/walk-args"
+WALK_STATUS=1 WALK_OUTPUT="press-walk: the practice bb was not filled" night
+check "a walk that never began is told" called 'the practice bb was not filled'
+WALK_STATUS=0 night
+check "it is tried again the next night" test "$(wc -l < "$HOME/walk-args")" -eq 2
+check "a walk that passes tells nobody" silent
+unset UI_STATUS UI_OUTPUT
 
 # bb runs a script in a process group of its own and kills the group once the script ends (its automations plugin,
 # executeWithProcessGroup): replayed here with node, on a routine script that detaches.

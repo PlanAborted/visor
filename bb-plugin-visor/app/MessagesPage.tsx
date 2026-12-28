@@ -1,16 +1,16 @@
 // The Messages page on bb's rail: the user's Slack conversations, those that wait on them first, beside the sheet of the
 // open one, and the people the plugin names. A conversation waits while its last post is a colleague's they did not
-// open; the rail's icon counts those, with no notice. The address names what is open: a conversation by its channel, or
-// the people list.
+// open; the rail's icon counts those, with no notice. The address names what is open: a conversation by its channel, a
+// first message by the Slack id of its reader (write/<id>), or the people list.
 import { useState } from "react";
 import { useBbNavigate, useRpc, type PluginNavPanelProps } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import type { rpcContract } from "../server";
-import { count, type SlackColleague, type SlackPerson } from "../model";
+import { count, type SlackColleague } from "../model";
 import { ChiefTell } from "./ChiefTell";
 import { useRead } from "./data";
 import { Reading } from "./frame";
-import { MESSAGES_PATH, NewTalkSheet, TalkSheet, useTalks } from "./Conversations";
+import { FirstMessage, MESSAGES_PATH, TalkSheet, useTalks } from "./Conversations";
 import { PeopleSheet, type Save } from "./People";
 import { TalkColumn } from "./TalkColumn";
 import { BackRow, EmptyState, Fold, GoRow, Hung, PageRoom, PageWord, Sheet, SheetAround, space, TaskFrame, TellPress, Words } from "./ui";
@@ -24,7 +24,7 @@ export function useMessagesBadge() {
 
 const HEAD = "Slack";
 /** The addresses that name no conversation. */
-const At = { list: "list", people: "people", write: "write" } as const;
+const At = { list: "list", people: "people", write: "write/" } as const;
 
 /** The page once Slack runs here and the people list is read. */
 function Loaded({ initial, at }: { initial: SlackColleague[]; at: string }) {
@@ -33,14 +33,14 @@ function Loaded({ initial, at }: { initial: SlackColleague[]; at: string }) {
   const [people, setPeople] = useState(initial);
   const save: Save = async (list) => setPeople(await list);
   const talks = useTalks();
-  // Whom a first message goes to: the page forgets them once it is left, and its address then shows the list.
-  const [person, setPerson] = useState<SlackPerson | null>(null);
   const go = (path?: string) => navigate.toPluginPanel(MESSAGES_PATH, path === undefined ? undefined : { subPath: path });
+  // Back from a sent first message leads to what was open before it, never to an empty one to the same person.
+  const sent = () => navigate.toPluginPanel(MESSAGES_PATH, { replace: true });
   const talk = talks.list?.find((each) => each.channel === at) ?? null;
   const waits = talks.list?.filter((each) => each.waits).length ?? 0;
   const open =
     at === At.people ? <PeopleSheet people={people} save={save} />
-    : at === At.write && person ? <NewTalkSheet key={person.id} person={person} onSent={() => go()} />
+    : at.startsWith(At.write) ? <FirstMessage id={at.slice(At.write.length)} people={people} onSent={sent} />
     : talk ? <TalkSheet key={talk.channel} talk={talk} people={people} save={save} />
     : null;
   // A desk opens none by itself: to open a conversation is to see it, and it would wait on the user no more.
@@ -63,7 +63,7 @@ function Loaded({ initial, at }: { initial: SlackColleague[]; at: string }) {
                 opened={talk?.channel ?? null}
                 empty="No Slack conversation reached bb yet."
                 onOpen={go}
-                onWrite={(to) => (setPerson(to), go(At.write))}
+                onWrite={(to) => go(`${At.write}${to.id}`)}
                 after={
                   <Hung>
                     <GoRow title="Your people" holds={String(people.length)} onClick={() => go(At.people)} />

@@ -28,11 +28,20 @@ const withLines = (Plain) => function GalleryDiff(props) {
 const FOLD_ARROW = 'ChevronRight';
 const withArrow = (Bare) => ({ name, fallback, ...props }) =>
   name === FOLD_ARROW ? <svg {...props} data-icon={name} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m9 5 7 7-7 7" /></svg> : <Bare name={name} fallback={fallback} {...props} />;
+/** The test runtime prints Markdown as its text. A picture of a thread (app/ui/Host.tsx) is drawn at the address bb gives it. */
+const PICTURE = /^!\[([^\]]*)\]\((.+)\)$/;
+const withPictures = (Plain) => function GalleryMarkdown({ experimental_document: document, ...props }) {
+  const [, caption, file] = PICTURE.exec(props.content) ?? [];
+  if (!document || !file) return <Plain {...props} />;
+  const { target: { threadId }, rootPath } = document;
+  const src = `/api/v1/threads/${threadId}/${rootPath === '/' ? 'host-files' : 'thread-storage/files'}/${file.replace(/^\//, '')}`;
+  return <p><img src={src} alt={caption} /></p>;
+};
 const withBbTitle = new WeakMap();
 function bbTitled(sdk) {
   if (!withBbTitle.has(sdk)) {
     const Bare = sdk.ThreadTitle;
-    withBbTitle.set(sdk, { ...sdk, useBbNavigate: followed(sdk.useBbNavigate), experimental_Diff: withLines(sdk.experimental_Diff), experimental_Icon: withArrow(sdk.experimental_Icon), ThreadTitle: (props) => <span className="truncate whitespace-pre"><Bare {...props} /></span> });
+    withBbTitle.set(sdk, { ...sdk, Markdown: withPictures(sdk.Markdown), useBbNavigate: followed(sdk.useBbNavigate), experimental_Diff: withLines(sdk.experimental_Diff), experimental_Icon: withArrow(sdk.experimental_Icon), ThreadTitle: (props) => <span className="truncate whitespace-pre"><Bare {...props} /></span> });
   }
   return withBbTitle.get(sdk);
 }

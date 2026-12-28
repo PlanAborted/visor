@@ -9,6 +9,7 @@ import http from 'node:http';
 import { test } from 'node:test';
 import { chromium } from 'playwright-core';
 import { findings, measurePress } from './checks.mjs';
+import { pictureAt } from './pictures.mjs';
 import { SOON_MS, still, watchPage } from './fast/still.mjs';
 import { closeBrowser, fetchFresh } from './states.mjs';
 
@@ -123,4 +124,20 @@ for (const [name, late] of [
 
 test('a control that stays after its press is not said to have moved', async (t) => {
   assert.deepEqual(await pressMoves(t, ''), []);
+});
+
+test('a picture loads when its sample holds it, and one that does not load is a finding unless its sample means it gone', () => {
+  const files = { thr_a: { 'proof/held.png': { png: [320, 200, [1, 2, 3]] }, 'proof/copy.png': { copy: 'gate-days.png' } } };
+  const at = (rest) => pictureAt(`/api/v1/threads/thr_a/${rest}`, (thread) => files[thread]);
+  assert.match(at('thread-storage/files/proof/held.png').body.toString(), /width="320" height="200"/);
+  assert.equal(at('thread-storage/files/proof/unheld.png'), null);
+  assert.equal(at('host-files/tmp/ui-gallery/gone/shelf.png'), null);
+  assert.equal(at('host-files/any/checkout/ui-gallery/seed/scene-tray.png').type, 'image/png');
+  assert.equal(at('host-files/any/checkout/ui-gallery/seed/scene-misnamed.png'), null);
+  assert.equal(at('thread-storage/files/proof/copy.png').type, 'image/png');
+  assert.equal(at('host-files/tmp/ui-gallery/receipt-design.png').type, 'image/svg+xml');
+  assert.equal(pictureAt('/api/v1/threads/thr_a/thread-storage/files', () => undefined), null);
+  const read = { overflow: [], emptyContrast: [], small: [], zoom: [], cut: [], heading: [], order: [], doubled: [], hostSpill: [], offCentre: [], unpressed: [], steps: 0, pictures: 0, failedPictures: ['proof/unheld.png', 'proof/gone/week.png'] };
+  const said = findings([{ kind: 'phone', surface: 'answer', name: 'a', variant: 'seen', file: 'phone/a.png', read }], [], { steps: {}, pictures: {} }).filter((line) => line.startsWith('picture:'));
+  assert.deepEqual(said, ['picture: proof/unheld.png does not load, and its sample does not mean it to (pictures.mjs) (phone/a.png)']);
 });

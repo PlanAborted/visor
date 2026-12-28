@@ -37,13 +37,13 @@ function Loaded({ threadId, initial }: { threadId: string; initial: SlackColleag
   const onDraft = drafted !== null && (opened === DRAFT || opened === null || (talk !== null && talk === answered));
   const open =
     onDraft && task ? (
-      <SheetAround.Provider value={{ over: <BackRow onClick={() => setOpened(null)}>{HEAD}</BackRow>, behind: answered ? [{ title: "The conversation", ahead: true, body: <TaskPostsRead threadId={threadId} channel={answered.channel} save={save} /> }] : [] }}>
+      <SheetAround.Provider value={{ over: <BackRow onClick={() => setOpened(null)}>{HEAD}</BackRow>, behind: answered ? [{ title: "The conversation", ahead: true, body: <TaskPostsRead threadId={threadId} channel={answered.channel} people={people} save={save} /> }] : [] }}>
         {askSheet("send", threadId, task)}
       </SheetAround.Provider>
     ) : (
       <SheetAround.Provider value={opened === null ? null : { over: <BackRow onClick={() => setOpened(null)}>{HEAD}</BackRow> }}>
         {opened === WRITE && person && !closed ? <NewTalkSheet key={person.id} person={person} threadId={threadId} onSent={() => setOpened(null)} />
-        : talk ? <TaskTalkSheet key={talk.channel} talk={talk} threadId={threadId} save={save} closed={closed} />
+        : talk ? <TaskTalkSheet key={talk.channel} talk={talk} threadId={threadId} people={people} save={save} closed={closed} />
         : <Sheet calm quiet={["Slack"]} question={HEAD} why={closed ? "Open one to read it. This task is closed: it sends no message." : "Open one to read it and answer, or find someone to write to."} bar={null} />}
       </SheetAround.Provider>
     );

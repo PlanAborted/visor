@@ -2,8 +2,8 @@
 // render, and which reads it takes to keep the copy.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createOneCache, createRanksCache, createTaskCache } from "../app/cache.js";
-import { chiefStateSchema, taskSchema, type ChiefState, type Ranked, type Task } from "../model/index.js";
+import { createOneCache, createOverviewCache, createRanksCache, createTaskCache } from "../app/cache.js";
+import { chiefStateSchema, taskSchema, type ChiefState, type Overview, type Ranked, type Task } from "../model/index.js";
 
 const task = (title: string): Task => taskSchema.parse({ carry: [title] });
 
@@ -187,13 +187,13 @@ test("a failed read of a changed thread is said, until a read of it lands", asyn
   await settled();
   one("thr_a")[0]!.reject(new Error("The stored task of thr_a cannot be read"));
   await settled();
-  assert.equal(cache.failed(), "The stored task of thr_a cannot be read");
+  assert.equal(cache.failedOf("thr_a"), "The stored task of thr_a cannot be read");
   assert.equal(cache.get("thr_a")?.carry[0], "A");
   cache.changed("thr_a");
   await settled();
   one("thr_a")[1]!.resolve(task("A again"));
   await settled();
-  assert.equal(cache.failed(), null);
+  assert.equal(cache.failedOf("thr_a"), null);
 });
 
 test("a closed thread is unknown until its own read lands, not none: the read of every task holds only the open ones", async () => {
@@ -230,6 +230,18 @@ test("a failed read of a thread is said for that thread until a read of it lands
   one("thr_closed")[1]!.resolve(task("Closed"));
   await settled();
   assert.equal(cache.failedOf("thr_closed"), null);
+});
+
+test("one task's failed read never says that the tasks did not load, while every task is still being read or after", async () => {
+  const { cache, all, one } = cacheWith();
+  cache.readAll();
+  cache.read("thr_closed");
+  one("thr_closed")[0]!.reject(new Error("bb did not answer"));
+  await settled();
+  assert.deepEqual([cache.all(), cache.failed(), cache.failedOf("thr_closed")], [null, null, "bb did not answer"]);
+  all[0]!.reject(new Error("offline"));
+  await settled();
+  assert.equal(cache.failed(), "offline");
 });
 
 test("a closed thread's failed read is still said once the read of every task lands without it", async () => {
@@ -326,4 +338,59 @@ test("a failed read of the order is said and keeps the order drawn, and a retry 
   reads.calls[2]!.resolve([ranked("thr_a", 2)]);
   await settled();
   assert.deepEqual([cache.get().failed, cache.get().ranks?.get("thr_a")?.rank], [null, 2]);
+});
+
+test("the Overview asks once at a time: what changes while an answer is on its way is asked once, after it", async () => {
+  const reads = held<Overview>();
+  const cache = createOverviewCache(reads.read);
+  cache.came();
+  cache.read(true);
+  for (let change = 0; change < 3; change++) {
+    cache.changed();
+    await settled();
+  }
+  cache.read(true);
+  assert.equal(reads.calls.length, 1);
+  const answer = { mains: { ok: false, why: "bb did not answer" } } as Overview;
+  reads.calls[0]!.resolve(answer);
+  await settled();
+  assert.equal(cache.get().overview, answer);
+  assert.equal(reads.calls.length, 2);
+});
+
+test("the Overview draws nothing of an earlier visit, not even an answer that was on its way as the user left", async () => {
+  const reads = held<Overview>();
+  const cache = createOverviewCache(reads.read);
+  const [first, late, noted, fresh] = ["first", "late", "noted", "fresh"].map((why) => ({ mains: { ok: false, why } }) as Overview);
+  const drawn = () => cache.get().overview;
+  const lands = async (read: number, answer: Overview) => {
+    reads.calls[read]!.resolve(answer);
+    await settled();
+  };
+  cache.came();
+  cache.changed();
+  await settled();
+  await lands(0, first!);
+  assert.equal(drawn(), first);
+  // One read is on its way and one is noted after it as the user leaves: the noted one starts with nobody on the page.
+  cache.read(true);
+  cache.changed();
+  await settled();
+  cache.left();
+  assert.equal(drawn(), null);
+  await lands(1, late!);
+  await lands(2, noted!);
+  cache.came();
+  assert.equal(drawn(), null);
+  cache.changed();
+  await settled();
+  assert.equal(drawn(), null);
+  await lands(3, fresh!);
+  assert.equal(drawn(), fresh);
+  cache.read(true);
+  cache.left();
+  cache.came();
+  reads.calls[4]!.reject(new Error("bb did not answer"));
+  await settled();
+  assert.equal(cache.get().failed, null);
 });

@@ -2,7 +2,7 @@
 
 day() adds to the five journeys of gate.py the tasks at work, waiting, set aside, over and stopped. A seed's `live` names
 the scene its session plays (scenes.json, stub-agent.mjs): a scripted stand-in, with no model and no usage. `after` is what follows
-the scene: a retry in two hours, as bb queues after a limit. `until` sets a task aside until a date, `seen` marks its ask
+the scene: a retry in two hours, as bb queues after a limit. `slot` says who holds the test slot and who waits for it. `until` sets a task aside until a date, `seen` marks its ask
 as looked at. No press reaches a real system: gh and heavy-suite are stand-ins too, and a command of day() only prints a line.
 """
 from gate import H, M, NOW, agreed, gate, kinds, steps, taken
@@ -39,7 +39,7 @@ def day(seeds):
     # ── Working: several at once, each on another step ──
     add("day-tips", "working", "Add tips at checkout", step_now(tips, ("Add the tip to the payment", "done", "A payment of 20.00 with a 15 percent tip charged 23.00, in test mode."), ("Show the tip choices at checkout", "doing", "The checkout shows four choices at phone width."), ("Show the tip on the receipt", "todo", "The receipt names the tip on a line of its own.")), live="builds")
     flow = seeds["x-steps-12"]["task"]
-    add("day-flow", "x-steps-12", "New booking flow", {"steps": [{**{k: v for k, v in step.items() if k not in ("note", "since")}, "state": "doing"} if step["state"] == "waiting" else step for step in flow["steps"]]}, live="tests")
+    add("day-flow", "x-steps-12", "New booking flow", {"steps": [{**{k: v for k, v in step.items() if k not in ("note", "since")}, "state": "doing"} if step["state"] == "waiting" else step for step in flow["steps"]]}, live="tests", slot="holds")
     add("day-credits", "interview-preparing", "Credits on receipts", live="reads")
     add("day-partner", "working", "Partner bookings still found after a customer changes their phone number", {**step_now(tips, ("Read partner bookings by the customer's own number", "doing", "A booking is found after the phone changed."), ("Refuse a partner booking with no customer number", "todo", "It answers with an error.")),
                                                                                                               "keys": ["SHOP-1042"], "tickets": [], "intent": "A customer who changed their phone still finds the booking."}, live="thinks")
@@ -63,7 +63,7 @@ def day(seeds):
     ticket_step = step_now(tips, ("Add the footer in French", "done", "The email of a test booking ended with it."), ("Check it on the test shop", "waiting", "A real email ends with the footer."))
     ticket_step["steps"][1].update(note="Jira: Ready for QA", onUser=False, since=NOW - 26 * H, waitsOnTicket={"key": "SHOP-30", "statuses": ["Ready for QA"]})
     add("day-ticket", "waiting-long", "French email footer", {**{k: ticket_step[k] for k in ("steps", "buildStarted")}, "opened": [], "tickets": [{"key": "SHOP-30", "summary": "", "status": "In progress", "url": "https://shop.atlassian.net/browse/SHOP-30", "problem": None, "notTaken": None, "readAt": NOW - 9 * M}]})
-    add("day-slot", "slot-wait", "Tip on the receipt", live="waits")
+    add("day-slot", "slot-wait", "Tip on the receipt", live="waits", slot="waits")
     add("day-limit", "working", "Send the monthly report", {**step_now(tips, ("Gather the month's numbers", "done", "October gave 1,412 bakes."), ("Send the report on the first of the month", "doing", "The owner's test inbox holds it.")),
                                                             "keys": [], "tickets": [], "intent": "The owner gets the month's numbers by email."}, live="fails", after={"retry": "2h", "reason": "Rate limited"})
 

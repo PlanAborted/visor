@@ -1,13 +1,13 @@
 // The colleagues the plugin names in Slack and on GitHub: each one's role and GitHub login, edited in place, the press
 // that takes one off, and the search that puts one from the workspace on the list.
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
 import type { SlackColleague, SlackPerson } from "../model";
 import { nameHolds } from "../read/slack";
 import { useRead } from "./data";
 import { Reading } from "./frame";
-import { Button, EmptyState, Failed, Field, Fold, Named, Sheet, SheetItems, SheetLink, SheetPart, useAct, Words } from "./ui";
+import { Button, EmptyState, Failed, Field, Fold, Named, Sheet, SheetItems, SheetLink, SheetPart, still, useAct, useStay, Words } from "./ui";
 
 /** Save a change of the people list: the list as it then stands. */
 export type Save = (list: Promise<SlackColleague[]>) => Promise<void>;
@@ -18,25 +18,59 @@ export function PersonFields({ person, save }: { person: SlackColleague; save: S
   const act = useAct();
   const [role, setRole] = useState(person.role);
   const [github, setGithub] = useState(person.github ?? "");
+  const [leaving, setLeaving] = useState(false);
+  // What the list last took, and what it must hold next: null takes them off. A field left while a save runs waits its
+  // turn, so no save writes the other field's old value back, and the fields stay open to type in. What a failed save
+  // still owes goes with the next one.
+  const taken = useRef<SlackColleague | null>(person);
+  const next = useRef<SlackColleague | null>(person);
+  const leave = async () => {
+    const left = await rpc.call("people_remove", { id: person.id });
+    await still();
+    return left;
+  };
+  const keep = (to: SlackColleague | null) => {
+    if (to === taken.current) return;
+    next.current = to;
+    setLeaving(to === null);
+    act.run(async () => {
+      while (next.current !== taken.current) {
+        const now = next.current;
+        try {
+          await save(now ? rpc.call("people_set", now) : leave());
+          taken.current = now;
+        } catch (cause) {
+          // The user asked for something else since: that is what decides.
+          if (next.current !== now) continue;
+          if (now === null) next.current = taken.current;
+          setLeaving(false);
+          throw cause;
+        }
+      }
+    });
+  };
   const keepRole = () => {
-    if (role.trim() !== "" && role.trim() !== person.role) act.run(() => save(rpc.call("people_set", { ...person, role })));
+    const held = next.current;
+    const typed = role.trim();
+    if (held) keep(typed === "" || typed === held.role ? held : { ...held, role: typed });
   };
   const keepGithub = () => {
+    const held = next.current;
     const login = github.trim();
-    if (login === (person.github ?? "")) return;
-    const { github: _cleared, ...rest } = person;
-    act.run(() => save(rpc.call("people_set", login === "" ? rest : { ...person, github: login })));
+    if (!held) return;
+    const { github: _cleared, ...rest } = held;
+    keep(login === (held.github ?? "") ? held : login === "" ? rest : { ...rest, github: login });
   };
   return (
     <SheetItems>
       <Named label="Role">
-        <Field value={role} onChange={(event) => setRole(event.target.value)} onBlur={keepRole} onKeyDown={(event) => event.key === "Enter" && keepRole()} aria-label={`${person.name}'s role`} disabled={act.pending} />
+        <Field value={role} onChange={(event) => setRole(event.target.value)} onBlur={keepRole} onKeyDown={(event) => event.key === "Enter" && keepRole()} aria-label={`${person.name}'s role`} />
       </Named>
       <Named label="GitHub login">
-        <Field value={github} onChange={(event) => setGithub(event.target.value)} onBlur={keepGithub} onKeyDown={(event) => event.key === "Enter" && keepGithub()} aria-label={`${person.name}'s GitHub login`} disabled={act.pending} />
+        <Field value={github} onChange={(event) => setGithub(event.target.value)} onBlur={keepGithub} onKeyDown={(event) => event.key === "Enter" && keepGithub()} aria-label={`${person.name}'s GitHub login`} />
       </Named>
       <p>
-        <SheetLink disabled={act.pending} onClick={() => act.run(() => save(rpc.call("people_remove", { id: person.id })))}>Take {person.name} off the list</SheetLink>
+        <SheetLink disabled={leaving} onClick={() => keep(null)}>Take {person.name} off the list</SheetLink>
       </p>
       <Failed reason={act.error} />
     </SheetItems>
@@ -48,10 +82,11 @@ export function AddPerson({ person, listed, save, onDone }: { person: Pick<Slack
   const rpc = useRpc<typeof rpcContract>();
   const act = useAct();
   const [role, setRole] = useState("");
+  const stay = useStay();
   const add = () =>
     act.run(async () => {
       await save(rpc.call("people_set", { ...listed, id: person.id, name: person.name, role }));
-      onDone();
+      if (await stay()) onDone();
     });
   return (
     <SheetItems>
@@ -104,7 +139,7 @@ export function PeopleSheet({ people, save }: { people: readonly SlackColleague[
             )}
           </SheetPart>
           <SheetPart label="On the list">
-            {people.length === 0 ? <EmptyState>No one is on the list yet.</EmptyState> : people.map((person) => <Fold key={`${person.id}:${person.role}`} title={person.name} holds={person.github ? `${person.role}, ${person.github} on GitHub` : person.role}><PersonFields person={person} save={save} /></Fold>)}
+            {people.length === 0 ? <EmptyState>No one is on the list yet.</EmptyState> : people.map((person) => <Fold key={person.id} title={person.name} holds={person.github ? `${person.role}, ${person.github} on GitHub` : person.role}><PersonFields person={person} save={save} /></Fold>)}
           </SheetPart>
         </>
       }

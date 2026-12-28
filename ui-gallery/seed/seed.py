@@ -54,7 +54,8 @@ ids = {n: by_title[(projects[s["project"]], s["title"])] for n, s in SEEDS.items
 
 def set_task(name):
     seed = SEEDS[name]
-    bb("visor", "set", ids[name], json.dumps(task_of(seed, ids, SEEDS)))
+    if seed["task"] is not None:
+        bb("visor", "set", ids[name], json.dumps(task_of(seed, ids, SEEDS)))
     if seed.get("priority"):
         bb("visor", "priority", ids[name], seed["priority"])
     # A file is text (a draft), a picture of one colour, or a copy of a picture of this folder, at its path inside the thread's folder.
@@ -87,6 +88,8 @@ def panes(name):
     before the stage holds anything, so a task reaches every stage of its kind; a mechanic task has the one sheet of its
     work. A task switched from research also reaches the research's Answer, from the link under its list. Message shows
     while a drafted one waits, on a task that is neither closed nor deferred."""
+    if SEEDS[name]["task"] is None:
+        return [], 0, 0
     task = json.loads(bb("visor", "show", ids[name]))
     shown = ["task", *STAGES[task["kind"]]]
     if task["kind"] != "answer" and task.get("replaced"):
@@ -105,5 +108,6 @@ shown = dict(zip(SEEDS, each(panes, SEEDS)))
 json.dump({"projects": projects, "seeds": {n: s["project"] for n, s in SEEDS.items()}, "threads": ids, "chief": chief,
            "panes": {n: p for n, (p, _, _) in shown.items()}, "steps": {n: steps for n, (_, steps, _) in shown.items()},
            "pictures": {n: pictures for n, (_, _, pictures) in shown.items()},
-           "intentPictures": {n: s["intentPictures"] for n, s in SEEDS.items() if "intentPictures" in s}}, open(OUT, "w"))
+           "intentPictures": {n: s["intentPictures"] for n, s in SEEDS.items() if "intentPictures" in s},
+           "files": {ids[n]: {file: held for file, held in s["files"].items() if isinstance(held, dict)} for n, s in SEEDS.items() if "files" in s}}, open(OUT, "w"))
 print("seeded", len(ids))

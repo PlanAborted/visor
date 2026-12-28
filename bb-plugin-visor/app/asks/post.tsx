@@ -10,11 +10,11 @@ import { placeSaid, postWords } from "../../read/going";
 import { reviewerLabel } from "../../read/people";
 import { usePeople } from "../data";
 import { postedLine } from "../fold";
-import { Button, change, Failed, Letter, Letters, Markdown, SheetBar, SheetPart, Sheet, QuietPress, TickFirst, useAct, type FoldPart } from "../ui";
+import { Button, change, Failed, Letter, Letters, Markdown, SheetBar, SheetPart, Sheet, QuietPress, useAct, type FoldPart } from "../ui";
 import { ChangesBar } from "./changes";
 import { othersSee, useQuietLine, useWorkName } from "./parts";
 import type { AskSheet } from "./sheet";
-import { useTick } from "./ticked";
+import { TickedPress, useTick } from "./ticked";
 
 const headSaid = (reply: Reply, people: readonly SlackColleague[]): string =>
   reply.reviewer ? `${reviewerLabel(people, reply.reviewer).name}, on ${placeSaid(reply.where)}` : placeSaid(reply.where);
@@ -61,11 +61,6 @@ function PostSheet({ threadId, task, artifact }: { threadId: string; task: Task;
   const keep = (index: number, value: boolean) => {
     setKept((now) => now.map((each, at) => (at === index ? value : each)));
     tick.spend();
-  };
-  // The tick is spent by its press: a post that failed is ticked again before another try.
-  const post = () => {
-    tick.spend();
-    press.run(() => decide("approve", null));
   };
   return (
     <Sheet
@@ -128,15 +123,11 @@ function PostSheet({ threadId, task, artifact }: { threadId: string; task: Task;
               </Button>
             }
           >
-            {tick.ticked || press.pending ? (
-              <Button kind="primary" pending={press.pending} disabled={press.pending} onClick={post}>
-                {words.press}
-              </Button>
-            ) : words.refusal ? (
+            {words.refusal ? (
               // Not faded: the line beside it says why it is shut.
               <Button aria-disabled="true">{words.press}</Button>
             ) : (
-              <TickFirst />
+              <TickedPress tick={tick} label={words.press} press={press} act={() => decide("approve", null)} />
             )}
           </SheetBar>
         )

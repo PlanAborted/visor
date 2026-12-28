@@ -6,6 +6,7 @@ import { asksOf, commentsOnYou, draftsToOpen, livePulls, pullsToUpdate, type Ask
 import { waitingDecisions } from "./held.js";
 import { drawnOf, waitingRound } from "./brainstorm.js";
 import { currentOf } from "./interview.js";
+import { landingLine } from "./landing.js";
 import { textDiffers } from "./merge.js";
 import {
   CARD_IN_THREAD, CHECK_RUNS, checksWaitOutside, DEFERRED_ENDING, GOES_ON, hasLanded, HELD, LANDING_UNSET, LANDS_AFTER, lowerFirst, pausedByUser, progressOf, supervisorName,
@@ -204,11 +205,13 @@ const WORKING: Record<string, string> = {
   [DEFERRED_ENDING]: "Put off by you, Claude is stopping",
   "Claude is working": "Working",
   [GOES_ON]: "Goes on by itself",
-  "Claude revises the plan": "Changes what you asked",
+  "Claude revises the plan": "Changes the plan as asked",
   "Claude proposes the plan again": "Writes the plan again",
   "Claude drafts the plan": "Plans the change",
   [READS_CODE]: "Reads the ticket and the code",
 };
+/** The landing's wait for the session to end its turn: nothing of the landing runs yet. */
+const LANDING_RESTS = landingLine(LandStage.rest).text;
 /** The few words of a working line that is too long for the right end of a row. */
 const WORKING_FACT: Record<string, string> = { [CHECK_RUNS]: "checks run", [READS_CODE]: "reads the code" };
 
@@ -225,6 +228,7 @@ function atWork({ task, move, thread }: SaidRow): RowSaid {
     return said(RowMark.work, `Not on main yet: ${works ? "fixing it" : "tries again"}`, works ? "fixing it" : "tries again");
   }
   if (task.part && move.text.startsWith("Landing:")) return said(RowMark.work, "Joins the other parts");
+  if (move.text === LANDING_RESTS) return said(RowMark.work, "Merges once Claude is done", "goes to main");
   if (move.text.startsWith("Landing:")) return said(RowMark.work, "Last check before main", "goes to main");
   if (move.text.startsWith("The plugin pushes")) return said(RowMark.work, "Pushes the fix");
   const step = stepSaid(task);

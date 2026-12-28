@@ -1,7 +1,7 @@
 """The seeds, {name: {project, title, task, archive?, files?, working?, priority?, waits?, parts?}}, from base.py, extreme.py, swarm.py
 and the real-size records in real.json, invented text at the size of long tasks. seed.py sets them on the practice bb;
 run as a script, it prints them, the decision records, the chief's own and those a question names, as JSON, {seeds, records, chiefRecords},
-for the fast path, which sets them on a fake host. VISOR_SEEDS=day loads the sample day of day.py alone, docs that day as the pictures of the docs show it, and gate, or kinds, the samples of gate.py, for bin/gate-bb. A seed marked working has a session that runs a turn now: the fast path lists its
+for the fast path, which sets them on a fake host. VISOR_SEEDS=day loads the sample day of day.py alone, docs that day as the pictures of the docs show it, and gate, or kinds, the samples of gate.py, for bin/gate-bb; walk the day and every state of the model, for bin/press-walk. A seed marked working has a session that runs a turn now: the fast path lists its
 thread as active, and the practice bb, which cannot hold a thread busy, shows it at rest.
 
     python3 -I seeds.py
@@ -20,6 +20,10 @@ def load():
     samples = os.environ.get("VISOR_SEEDS")
     if samples in ("day", "docs"):
         return runpy.run_path(os.path.join(HERE, "day.py"))[samples](seeds)
+    if samples == "walk":
+        # The day beside one sample per state of the model, which ui-gallery/practice/seeds.mjs wrote to VISOR_STATES.
+        with open(os.environ["VISOR_STATES"]) as f:
+            return {**runpy.run_path(os.path.join(HERE, "day.py"))["day"](seeds), **json.load(f)["seeds"]}
     if samples in ("gate", "kinds"):
         return runpy.run_path(os.path.join(HERE, "gate.py"))[samples](seeds)
     return {**seeds, **held(seeds), **redrafted(seeds), **returned(seeds), **closed(seeds)}
@@ -127,7 +131,12 @@ def parents(seeds):
 
 
 def task_of(seed, thread_ids, seeds):
-    """The seed's task: a swarm's lead with its parts' threads, a part with its lead's, and the step its waits names waiting on the other seed's thread, named as visor_step names it: its keys, else its title."""
+    """The seed's task: a swarm's lead with its parts' threads, a part with its lead's, and the step its waits names waiting on the other seed's thread, named as visor_step names it: its keys, else its title. A state of the model has the thread its record names put in place."""
+    if seed.get("others"):
+        text = json.dumps(seed["task"])
+        for named, of in seed["others"].items():
+            text = text.replace(f'"{named}"', f'"{thread_ids[of]}"')
+        return json.loads(text)
     if "parts" in seed:
         return dict(seed["task"], swarm=dict(seed["task"]["swarm"], threads={part: thread_ids[of] for part, of in seed["parts"].items()}))
     if seed["task"].get("part"):

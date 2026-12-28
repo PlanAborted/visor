@@ -806,9 +806,11 @@ test("a stop lets a git the land command runs finish its work, then ends the com
   const done = join(worktree, "..", "merged");
   writeFileSync(gate, "");
   // After git, the land command goes on, as a land script does: the stop ends that part.
-  const command = `${join(bin, "git")} -c '${whileGate(gate)}; touch ${done}'; sleep 30`;
+  const runs = join(worktree, "..", "git-runs");
+  const command = `${join(bin, "git")} -c 'touch ${runs}; ${whileGate(gate)}; touch ${done}'; sleep 30`;
   const { wait } = await start([{ name: "shop", worktree, checkout, check: null, checked: null, base: null, land: command }]);
-  await commandStarted(worktree);
+  // The command's shell starts before its git: a stop between the two has no git to wait for.
+  await until(() => existsSync(runs), (started) => started, "the land command's git");
   assert.deepEqual(await handler("landStop")({ repos: [{ name: "shop", worktree, checkout, base: null }] }), { stopped: 1 });
   await new Promise((resolve) => setTimeout(resolve, 500));
   assert.equal((await wait(0)).state, "running", "the stop waits while git runs");

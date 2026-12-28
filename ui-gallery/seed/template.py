@@ -47,11 +47,23 @@ for name in names:
 projects = {p["name"]: p["id"] for p in listed(bb("project", "list", json_out=True), "projects")}
 
 
+WALKED = os.environ.get("VISOR_SEEDS") == "walk"
+# How far ahead the ask of a task saved for later waits, as the plugin holds one (domains/sessions/saved.ts, SAVE_AHEAD_DAYS).
+SAVED_FOR = "21d"
+
+
+def saved(seed):
+    """Whether a walk's sample is a task saved for later: its thread never ran, as every half hour the plugin ends the
+    hold of one that did."""
+    return WALKED and bool(((seed["task"] or {}).get("hold") or {}).get("saved"))
+
+
 def make(name):
     seed = SEEDS[name]
+    ask = ["--prompt", f"/run-task {seed['title']}", "--send-at", SAVED_FOR] if saved(seed) else ["--prompt", "Reply ready."]
     made = bb("thread", "create", "--project", projects[seed["project"]], "--environment",
               os.path.join(REPOS, seed["project"]), "--provider", STUB, "--title", seed["title"],
-              "--prompt", "Reply ready.", json_out=True)
+              *ask, json_out=True)
     print("made", name, made["id"])
     return made["id"]
 
@@ -73,11 +85,14 @@ def rest(threads):
     sys.exit(f"seed: threads still at work: {', '.join(busy)}")
 
 
-rest(ids)
+rest({name: thread for name, thread in ids.items() if not saved(SEEDS[name])})
 for part, lead in parents(SEEDS).items():
     bb("thread", "update", ids[part], "--parent-thread", ids[lead])
 for name, seed in SEEDS.items():
-    bb("visor", "set", ids[name], json.dumps(task_of(seed, ids, SEEDS)))
+    # A filled practice bb (ui-gallery/practice/fill.sh) restarts next, and the plugin sends on or closes what it finds
+    # at rest as it loads: seed.py sets its tasks after that.
+    if not WALKED:
+        bb("visor", "set", ids[name], json.dumps(task_of(seed, ids, SEEDS)))
     if seed.get("archive"):
         bb("thread", "archive", ids[name])
 bb("visor", "chief", "start", "shop")

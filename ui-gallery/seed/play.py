@@ -69,6 +69,10 @@ def play(name):
         return
     # In full permission bb answers an agent's card by itself: the scene that asks runs in the mode that shows it.
     bb("thread", "tell", IDS[name], LINES[seed["live"]], *(["--permission-mode", "accept-edits"] if seed["live"] == "asks" else []))
+    # A message to a held task ends its hold: the record is set again once the scene plays.
+    if (seed["task"] or {}).get("hold"):
+        until(name, "active")
+        bb("visor", "set", IDS[name], json.dumps(seed["task"]))
     if seed["live"] != "fails":
         return
     until(name, "error")
@@ -80,7 +84,9 @@ def slots():
     """The stand-in for heavy-suite: it names who holds the test slot and who waits for it, and runs any command at once."""
     now = int(time.time())
     shop = os.path.join(REPOS, "shop")
-    rows = [("heavy", "holds", 1, now - 11 * 60, 1, shop, "npm run test:booking", IDS["day-flow"]), ("heavy", "waits", 1, now - 7 * 60, 2, shop, "npm run test:e2e", IDS["day-slot"])]
+    ran = {"holds": (now - 11 * 60, "npm run test:booking"), "waits": (now - 7 * 60, "npm run test:e2e")}
+    named = sorted((seed["slot"], name) for name, seed in SEEDS.items() if seed.get("slot"))
+    rows = [("heavy", how, 1, ran[how][0], place, shop, ran[how][1], IDS[name]) for place, (how, name) in enumerate(named, 1)]
     path = os.path.join(REPOS, "heavy-suite")
     with open(path, "w") as out:
         out.write("#!/bin/sh\n[ \"$1\" = --queue ] || exec \"$@\"\ncat <<'ROWS'\n" + "".join("\t".join(map(str, row)) + "\n" for row in rows) + "ROWS\n")

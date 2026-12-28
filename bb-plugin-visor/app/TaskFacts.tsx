@@ -1,6 +1,6 @@
 // The facts over what a task is for: each ticket by its key and where it stands for the team, the project, whether it is
 // urgent, and at a desk the press that opens what the user can do with it (TaskMenu.tsx).
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { experimental_useSidebarThreads as useSidebarThreads, ThreadTitle } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import { cn } from "@/lib/utils";
@@ -8,7 +8,7 @@ import { NO_TRACKER, PRIORITY, type Task } from "../model";
 import { ticketProblems, ticketUrlOf } from "../read/tickets";
 import { useRanks } from "./data";
 import { TaskMenu, TASK_MENU } from "./TaskMenu";
-import { FactLine, Mark, MenuPress, QUIET_LINK, QuietPress, sheetInk, space } from "./ui";
+import { FactLine, Mark, MenuPress, QUIET_LINK, QuietPress, sheetInk, space, STILL_MS } from "./ui";
 
 /** Urgent, once it is, with the task it unblocks when a wait set it. */
 function Urgent({ threadId }: { threadId: string }) {
@@ -32,7 +32,15 @@ export function TaskFacts({ threadId, task, closed }: { threadId: string; task: 
   const compact = useIsCompactViewport();
   const [open, setOpen] = useState(false);
   const shut = useCallback(() => setOpen(false), []);
-  const menu = !closed && !compact;
+  // The menu that ended the task stays a moment: the second press of a double one would reach the stages under it.
+  const [lasts, setLasts] = useState(!closed);
+  if (!closed && !lasts) setLasts(true);
+  useEffect(() => {
+    if (!closed) return;
+    const timer = setTimeout(() => setLasts(false), STILL_MS);
+    return () => clearTimeout(timer);
+  }, [closed]);
+  const menu = lasts && !compact;
   return (
     <>
     <FactLine data-task-facts="">

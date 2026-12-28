@@ -1,0 +1,36 @@
+; fence.sb - what a practice bb of the walk can reach (bin/practice-fence). Every process it starts inherits this.
+;
+; Reads: the system, and of the user's home only ROOT (this practice bb), NODE and BB (the programs it runs).
+; Writes: ROOT alone. Network: this practice bb's own two ports, and the sockets under ROOT.
+; It guards against a press that would act for real, by the stand-ins missed or a login found. It is no jail for hostile code.
+(version 1)
+(allow default)
+
+(deny file-read-data (subpath (param "HOME")))
+(allow file-read-data (subpath (param "ROOT")) (subpath (param "NODE")) (subpath (param "BB")))
+(deny file-write*)
+(allow file-write* (subpath (param "ROOT")) (regex #"^/dev/(null|zero|tty|ptmx|dtracehelper|fd/.*|ttys[0-9]+)$"))
+
+(deny network-outbound)
+(allow network-outbound (remote unix-socket (subpath (param "ROOT"))))
+(allow network-outbound (remote ip (string-append "localhost:" (param "SERVER"))))
+(allow network-outbound (remote ip (string-append "localhost:" (param "DAEMON"))))
+
+; An app opened, a script sent to one, or a login read would act outside the fence.
+(deny appleevent-send)
+(deny lsopen)
+(deny mach-lookup
+    (global-name "com.apple.SecurityServer")
+    (global-name "com.apple.securityd.xpc")
+    (global-name "com.apple.coreservices.launchservicesd")
+    (global-name "com.apple.coreservices.appleevents")
+    (global-name "com.apple.pasteboard.1"))
+(deny signal (target others))
+(allow signal (target same-sandbox))
+
+; The plugin lists processes with ps, which macOS runs as root: no sandboxed process may start it otherwise.
+(allow process-exec (literal "/bin/ps") (with no-sandbox))
+
+; The tools that write to real systems run as stand-ins alone, in ROOT.
+(deny process-exec* (regex #"/(gh|acli|trelly|aws|op|varlock|ssh|scp|osascript|open|security|launchctl|crontab|at)$"))
+(allow process-exec* (subpath (param "ROOT")))

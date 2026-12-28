@@ -77,6 +77,7 @@ const CASES: [string, object | null, ThreadState][] = [
   ["ask: the plan", { ...base, plan: plan("waiting") }, rest],
   ["ask: the report, lands by pull request", { ...doneBuild, landing: "pull-request", built: built("waiting") }, rest],
   ["ask: the report, lands on main", { ...doneBuild, landing: "main", built: built("waiting") }, rest],
+  ["a report waits, the session works", { ...doneBuild, landing: "main", built: built("waiting") }, work],
   ["ask: an answer", { ...base, kind: "answer", steps: [step({ state: "done" })], answer: { kind: "answer", version: 1, status: "waiting", body: ANSWER } }, rest],
   ["ask: one pull request draft", { ...acceptedPR, pulls: PULLS }, rest],
   ["ask: a reply to post", { ...openPR({ review: "waiting" }), replies: { kind: "replies", version: 1, status: "waiting", body: { repo: "shop", replies: [{ thread: "t1", where: "a.ts:1", comment: "x", reply: "Done." }] } } }, rest],

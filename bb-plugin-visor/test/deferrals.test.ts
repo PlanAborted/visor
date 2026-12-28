@@ -161,6 +161,14 @@ test("For later offers this evening until the evening begins, then an hour and M
   assert.deepEqual(laterChoices(at(18)).map((each) => each.label), ["In an hour", "Monday"]);
 });
 
+test("a task set aside says the hour it returns today, and the day on a later one", async () => {
+  const { returnSaid } = await import("../app/defer-dates.js");
+  const now = new Date(2026, 11, 27, 14, 21).getTime();
+  assert.equal(returnSaid(new Date(2026, 11, 27, 15, 21).getTime(), now), "15:21");
+  assert.equal(returnSaid(new Date(2026, 11, 28).getTime(), now), "Mon 28 Dec");
+  assert.equal(returnSaid(new Date(2026, 11, 28, 0, 30).getTime(), now), "Mon 28 Dec, 00:30");
+});
+
 test("a swarm's part is set aside with its lead, and back with it", async (t) => {
   const { bb } = workHost(t, {});
   const tasks: Record<string, Task> = {

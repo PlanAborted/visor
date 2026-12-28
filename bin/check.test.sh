@@ -69,13 +69,19 @@ setup() {
 
     mkdir -p "$repo/bin" "$repo/.githooks" "$repo/claude/guards/hooks/test" "$repo/bb-app" "$repo/ui-gallery" "$repo/bb-plugin-visor"
     cp "$src" "$(dirname "$src")/passes.mjs" "$(dirname "$src")/worktree-files" "$repo/bin/"
-    for stub in .githooks/post-merge claude/guards/hooks/gate.sh bin/setup-bb.test.sh bin/install.test.sh bin/plugins-check.test.sh bin/side-by-side.test.sh bin/heavy-suite.test.sh bin/npm-ready.test.sh bin/papercut.test.sh bin/move-plugin-id.test.sh bin/name-check bin/name-check.test.sh bin/private-text bin/private-text.test.sh bin/settings-check.test.sh bin/practice-bb.test.sh bin/ui-gallery.test.sh bin/ui-gallery-nightly.test.sh claude/guards/hooks/test/gate.test.sh; do
+    for stub in .githooks/post-merge claude/guards/hooks/gate.sh bin/setup-bb.test.sh bin/install.test.sh bin/plugins-check.test.sh bin/side-by-side.test.sh bin/heavy-suite.test.sh bin/npm-ready.test.sh bin/practice-fence.test.sh bin/papercut.test.sh bin/move-plugin-id.test.sh bin/name-check bin/name-check.test.sh bin/private-text bin/private-text.test.sh bin/settings-check.test.sh bin/practice-bb.test.sh bin/ui-gallery.test.sh bin/ui-gallery-nightly.test.sh claude/guards/hooks/test/gate.test.sh; do
         printf '#!/usr/bin/env bash\nexit 0\n' > "$repo/$stub"
     done
-    for stub in bin/setup-bb bin/move-plugin-id bin/plugins-check bin/heavy-suite bin/npm-ready bin/settings-check bin/practice-bb bin/ui-gallery-nightly bin/side-by-side; do printf '#!/usr/bin/env bash\n' > "$repo/$stub"; done
+    for stub in bin/setup-bb bin/move-plugin-id bin/plugins-check bin/heavy-suite bin/npm-ready bin/settings-check bin/practice-bb bin/practice-fence bin/ui-gallery-nightly bin/side-by-side; do printf '#!/usr/bin/env bash\n' > "$repo/$stub"; done
     # The gallery's stub fails its presses when PRESSES_FAIL is set, and holds a run of some surfaces alone when PARTIAL is.
     printf '#!/usr/bin/env bash\n[ "$1" != --presses ] || [ -z "${PRESSES_FAIL:-}" ] || { echo "moved: message task"; exit 1; }\n[ "$*" != "--stamped --whole" ] || [ -z "${PARTIAL:-}" ] || { echo "some surfaces alone"; exit 1; }\n' > "$repo/bin/ui-gallery"
-    chmod +x "$repo/bin/npm-ready" "$repo/bin/name-check" "$repo/bin/private-text" "$repo/bin/ui-gallery" "$repo/bin/settings-check"
+    # One walk, of the asks. Its stub fails when WALK_FAIL is set, leaves a press when WALK_LATE is, and says what it was asked.
+    mkdir -p "$repo/ui-gallery/practice" "$repo/ui-gallery/walk"
+    cp "$(dirname "$src")/../ui-gallery/practice/reached.mjs" "$repo/ui-gallery/practice/"
+    echo "export const screens = { asks: { reaches: ['bb-plugin-visor/domains/asks.ts'] }, list: { reaches: ['bb-plugin-visor/domains/list.ts'] } };" > "$repo/ui-gallery/walk/asks.mjs"
+    mkdir -p "$repo/bb-plugin-visor/domains" && echo > "$repo/bb-plugin-visor/domains/asks.ts" && echo > "$repo/bb-plugin-visor/domains/other.ts"
+    printf '#!/usr/bin/env bash\necho "walked $*"\n[ -z "${WALK_LATE:-}" ] || echo "The time was up before 1 of them: asks"\n[ -z "${WALK_FAIL:-}" ]\n' > "$repo/bin/press-walk"
+    chmod +x "$repo/bin/press-walk" "$repo/bin/npm-ready" "$repo/bin/name-check" "$repo/bin/private-text" "$repo/bin/ui-gallery" "$repo/bin/settings-check"
     # The plugin's own check passes: bun and npm are stubs.
     mkdir -p "$tmp/tools" && printf '#!/usr/bin/env bash\n' > "$tmp/tools/bun" &&
         printf '#!/usr/bin/env bash\n[ -z "${SLOW_LINT:-}" ] || { sleep 1; echo lint >> "%s"; }\n' "$tmp/ran" > "$tmp/tools/npm" && chmod +x "$tmp/tools/bun" "$tmp/tools/npm"
@@ -107,15 +113,30 @@ picks() {
         "heavy-suite tests,the plugin's name,ui-gallery tests" "$(ran bin/heavy-suite --quick | paste -sd, -)"
     expect "--quick on a gallery change runs its tests" "the plugin's name,ui-gallery tests,gallery node tests,the two-press controls" "$(ran ui-gallery/README.md --quick | paste -sd, -)"
     expect "--quick on a change of the plugin outside its UI presses the two-press controls" \
-        "the plugin's name,visor plugin types,visor plugin lint,this laptop's settings profile,the two-press controls,visor plugin tests" "$(ran bb-plugin-visor/read/workflow.ts --quick | paste -sd, -)"
+        "the plugin's name,visor plugin types,visor plugin lint,this laptop's settings profile,the two-press controls,the walk of the screens the change reaches,visor plugin tests" "$(ran bb-plugin-visor/read/workflow.ts --quick | paste -sd, -)"
     expect "check alone on an app change runs every suite" \
-        "hook tests gate,setup-bb tests,install tests,plugins-check tests,side-by-side tests,heavy-suite tests,npm-ready tests,practice-bb tests,papercut tests,the plugin's name,move-plugin-id tests,name-check tests,private-text tests,settings-check tests,ui-gallery tests,gallery node tests,ui-gallery-nightly tests,bb-app tests" \
+        "hook tests gate,setup-bb tests,install tests,plugins-check tests,side-by-side tests,heavy-suite tests,npm-ready tests,practice-bb tests,practice-fence tests,papercut tests,the plugin's name,move-plugin-id tests,name-check tests,private-text tests,settings-check tests,ui-gallery tests,gallery node tests,ui-gallery-nightly tests,bb-app tests" \
         "$(ran bb-app/README.md | paste -sd, -)"
     expect "a moved show-tell pin runs show-tell's tests at it" "1" "$(ran show-tell.pin | grep -c "^show-tell tests at its pin$")"
     expect "check alone in a session runs the suites the change reaches" "the plugin's name,bb-app tests" "$(ran_in_session bb-app/README.md | paste -sd, -)"
     (cd "$repo" && CLAUDECODE=1 HOME="$tmp/home" bin/check --all > /dev/null 2>&1)
     expect "check --all in a session is refused" "2" "$?"
     expect "--quick on npm-ready runs the practice-bb tests, which use it" "1" "$(ran bin/npm-ready --quick | grep -c "^practice-bb tests$")"
+    expect "a change of a file a walk names has it run" "1" "$(ran bb-plugin-visor/domains/asks.ts --quick | grep -c '^the walk of the screens the change reaches$')"
+    expect "a change no walk names has none run" "0" "$(ran bb-plugin-visor/domains/other.ts --quick | grep -c '^the walk')"
+    echo "# edit" >> "$repo/bb-plugin-visor/domains/asks.ts"
+    out=$(cd "$repo" && env -u CLAUDECODE WALK_FAIL=1 HOME="$tmp/home" bin/check --quick)
+    expect "a walk that fails fails check, on the reached screens alone" "1,1" "$?,$(grep -c '^walked --brief asks$' <<< "$out")"
+    walked() { cd "$repo" && env -u CLAUDECODE "$@" HOME="$tmp/home" bin/check --quick; }
+    out=$(walked WALK_LATE=1)
+    expect "what the time left of a walk is printed" "0,1" "$?,$(grep -c '^ *The time was up before 1 of them: asks$' <<< "$out")"
+    expect "a walk the time cut keeps no pass" "0" "$(walked WALK_LATE= | grep -c 'the walk of the screens the change reaches (passed in the run')"
+    expect "a whole one keeps its pass" "1" "$(walked WALK_LATE= | grep -c 'the walk of the screens the change reaches (passed in the run')"
+    git -C "$repo" checkout -q -- bb-plugin-visor/domains/asks.ts
+    echo "// edit" >> "$repo/bb-plugin-visor/app/row.tsx"
+    out=$(cd "$repo" && env -u CLAUDECODE WALK_FAIL=1 HOME="$tmp/home" bin/check --quick)
+    expect "a change of a screen's file that no walk names has every screen walked" "1" "$(grep -c '^walked --brief states-stand asks list$' <<< "$out")"
+    git -C "$repo" checkout -q -- bb-plugin-visor/app/row.tsx
     log_run check
     commit "the stub of check's own tests"
     expect "--quick on side-by-side runs its tests and the three that use it" "check tests,side-by-side tests,heavy-suite tests,the plugin's name,ui-gallery tests" "$(ran bin/side-by-side --quick | paste -sd, -)"

@@ -1,5 +1,5 @@
 // The one button shape, in three kinds, and the two-press act that confirms in place.
-import { createContext, useCallback, useContext, useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { CONTROL_HOVER_TRANSITION } from "@/components/ui/motion";
 import { cn } from "@/lib/utils";
 import { OnSheet } from "./Field";
@@ -133,6 +133,27 @@ export function useArming<T>(idle: T, holdMs = 8000, initial: T = idle): [T, (va
     return () => clearTimeout(timer);
   }, [value, idle, holdMs]);
   return [value, setValue];
+}
+
+/**
+ * How long a press takes none after it or its task arrives: a second press of a double one, aimed at what stood in its
+ * place, does nothing. macOS counts two clicks within 500 ms as one double click.
+ */
+export const STILL_MS = 500;
+/** Whether what holds a press only just arrived, and takes none yet. */
+export const useStill = (): boolean => useArming(false, STILL_MS, true)[0];
+/** A press that is done stays where it stands for the length of a double press: what its act moved up would take the second one. */
+export const still = (): Promise<void> => new Promise((done) => setTimeout(done, STILL_MS));
+/** still, then whether what held the press is there yet: an act that ends late moves nobody who went elsewhere meanwhile. */
+export function useStay(): () => Promise<boolean> {
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  return useCallback(() => still().then(() => here.current), []);
 }
 
 /**

@@ -115,8 +115,9 @@ export function createRanks(bb: BbPluginApi, deps: RanksDeps) {
     });
     bb.realtime.publish(RANKS_CHANGED, {});
     deps.changed();
-    // A new order reaches the slots' waiters at once.
-    await republish();
+    // A new order reaches the slots' waiters at once. The level is kept by now, and the user's press does not wait for the
+    // write of every task's folders. A write that fails is logged there.
+    void republish();
   }
 
   /** Every open task's rank, 1 first. */
@@ -150,7 +151,8 @@ export function createRanks(bb: BbPluginApi, deps: RanksDeps) {
   /** The user's choice from the menu or the command line: only a task with a place in the order holds a level. */
   async function choose(threadId: string, level: Priority): Promise<void> {
     if (threadId === deps.chiefId()) throw new Error("The chief holds no priority: it drives the tasks");
-    if (!(await ranks()).some((each) => each.threadId === threadId)) throw new Error("Only an open task not yet landed, merged or agreed holds a priority");
+    const listed = (await deps.openThreads()).includes(threadId);
+    if (!listed || !(await rowOf(threadId, new Map()))) throw new Error("Only an open task not yet landed, merged or agreed holds a priority");
     await setByUser(threadId, level);
   }
 

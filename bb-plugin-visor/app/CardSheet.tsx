@@ -9,8 +9,6 @@ import { useLastRead, useLive } from "./live";
 import { Button, Markdown, NoteField, reasonOf, Sheet, SheetBar, SheetChoice, SheetCode, SheetPart, SheetQuestion, SheetQuestions, useAct, Written } from "./ui";
 
 type CardRead = { card: BbCard | null | undefined; failed: string | null };
-/** A tap aimed at what stood in a card's place gives no access: its presses take none for this long after it shows. Our choice, not measured. */
-const CARD_STILL_MS = 500;
 
 /** The card that waits in a thread, the oldest first; undefined until it is read. `again` reads it once more. */
 function useCard(threadId: string): CardRead & { again: () => void } {
@@ -52,18 +50,13 @@ function OneCard({ threadId, card, onAnswered }: { threadId: string; card: BbCar
   const now = useMinute();
   const press = useAct();
   const [picked, setPicked] = useState<Picked>({});
-  const [still, setStill] = useState(true);
-  useEffect(() => {
-    const timer = setTimeout(() => setStill(false), CARD_STILL_MS);
-    return () => clearTimeout(timer);
-  }, []);
   const said = cardSaid(card);
   const age = agoAt(card.createdAt, now);
   const send = (resolution: CardAnswer) => press.run(async () => {
     await sdk.threads.interactions.resolve({ threadId, interactionId: card.id, resolution });
     onAnswered();
   }, { keep: true });
-  const sent = still || press.pendingOn() || press.doneOn();
+  const sent = press.pendingOn() || press.doneOn();
   if (said.kind === "chat") return <ChatSheet threadId={threadId} question={said.question} why={null} quiet={`Claude asks in the chat, ${age}`} />;
   if (said.kind === "access") {
     const [main, ...others] = (["allow_once", "allow_for_session", "deny"] as const).filter((each) => said.decisions.includes(each));

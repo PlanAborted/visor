@@ -212,7 +212,9 @@ function ReportBar({ threadId, task, artifact }: { threadId: string; task: Task;
   const accept = () => (confirm ? press.confirm(() => decide("approve", null), { key: ACCEPT }) : press.run(() => decide("approve", null), { key: ACCEPT }));
   if (asking) {
     return (
+      // A key for each bar, as in go.tsx: a second press of a double one reaches nothing on the bar that arrives.
       <SheetBar
+        key="changes"
         field={<NoteField autoFocus value={note} onChange={(event) => setNote(event.target.value)} placeholder="What to change" aria-label="Note" />}
         lines={["Claude fixes it, then asks you again."]}
         error={press.error}
@@ -230,7 +232,7 @@ function ReportBar({ threadId, task, artifact }: { threadId: string; task: Task;
     );
   }
   return (
-    <SheetBar both lines={unsent > 0 ? [`${count(unsent, "note")} on the change ${unsent === 1 ? "is" : "are"} not sent. Send ${unsent === 1 ? "it" : "them"} from the change.`] : []} error={press.error}>
+    <SheetBar key="decide" both lines={unsent > 0 ? [`${count(unsent, "note")} on the change ${unsent === 1 ? "is" : "are"} not sent. Send ${unsent === 1 ? "it" : "them"} from the change.`] : []} error={press.error}>
       <Button disabled={press.pending} onClick={() => { setAsking(true); press.reset(); }}>
         <PressOver label="Ask for changes" follows="Claude fixes it, then asks you again" />
       </Button>

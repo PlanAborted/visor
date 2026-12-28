@@ -349,8 +349,8 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
      take the part's work in (`read/takeback.ts#overrules`). The part stops what depends on it, and the question waits on you on the
      lead's page (`read/takeback.ts#askedAgain`): the lead cannot answer it again without your answer (`domains/swarm/rules.ts#partIsUsers`).
      The question goes once it ended in the part itself (`read/takeback.ts#withoutAsked`).
-   - *Landing stages*: the task's row in the sidebar says *Last check before main*, with how long the stage in hand has run, or
-     *Its turn, after* the task ahead (`read/row.ts#rowSaid`). The Land stage of the task's page names the stage in hand
+   - *Landing stages*: the task's row in the sidebar says *Merges once Claude is done* while its session still works, *Its turn,
+     after* the task ahead, or *Last check before main*, with how long the stage in hand has run (`read/row.ts#rowSaid`). The Land stage of the task's page names the stage in hand
      (`read/landing.ts#landingLine`), and its sheet lists each stage, with how long each one that ended took
      (`read/landing.ts#landingStages`). Once the landing is over, that list stands behind *How it landed*, and the stage lists only the
      steps left after it. The plugin's own landing runs these, in order (`model/built.ts#LandStage`):
@@ -1045,6 +1045,18 @@ and its `README.md` says how a change reaches the other laptop.
   start, with a sample day of 27 tasks in every group of the list (`ui-gallery/seed/day.py`). Its sessions run on the
   gallery's stub agent, which plays written scenes and no model (`ui-gallery/seed/scenes.json`), its sample command prints
   a line, and `ui-gallery/seed/stub-gh.mjs` stands in for gh. `./bin/gate-bb reset` undoes every press on it.
+- `./bin/press-walk [screen ...]`: presses visor's screens in a real browser at 390 and 1440 wide, on a practice bb that
+  holds the sample day and a task in every state of the model, and fails on a press that ends in the wrong place or a
+  state that reads wrong. An area's walk is a file of `ui-gallery/walk/`, on the tools of `./ui-gallery/walk.mjs#toolsAt`,
+  and a state no real bb can be put in is named with its reason (`./ui-gallery/practice/seeds.mjs#uncovered`).
+  `--list` prints every press and state in the code beside what the last walks tried, and a press no walk takes stands
+  there as left out. `bin/check` runs `--brief` on the screens a change reaches (`./bin/check#walked_by_change`), all of them for a shared file of the UI (`./ui-gallery/practice/reached.mjs#RUNS_ALL`) or one that no walk names, each press
+  once in two minutes, and `./bin/ui-gallery-nightly#walk` walks every screen of the checkout it runs in.
+- `./bin/practice-fence open [<worktree>]`: the practice bb of that walk, which nothing can leave
+  (`./ui-gallery/practice/fence.sb`): it reaches its own two ports alone of any network, writes in its own folder alone, and reads nothing else of the user's home but
+  the programs it runs, and gh, acli
+  and trelly are stand-ins that log each call (`./ui-gallery/practice/stand-in.mjs`). A walk presses nothing until
+  `./ui-gallery/practice/prove-fence.sh` found no way out. At most four run at once (`./bin/practice-fence#LIMIT`).
 - `./bin/ui-gallery`: renders every pane and page in every seeded state, each run on its
   own claimed port; `--baseline` renders main's plugin once per plugin tree. A full run moves inside the open
   app from task to task, and `--cold` loads bb anew for each pane (`./ui-gallery/gallery.mjs#COLD`). `--fast` draws the same
@@ -1058,7 +1070,8 @@ and its `README.md` says how a change reaches the other laptop.
   that list equal to the pictures the two pages show (`test/workflow.test.ts`).
 - `./bin/ui-gallery-nightly`: the `ui-gallery-nightly` routine's script, the full gallery on main each
   night, with `--cold`: the one run
-  on a schedule that loads bb anew for each pane, as a day's run can miss a fault that shows only then. A failed render notifies the phone and tells the chief (`bb visor chief fault`).
+  on a schedule that loads bb anew for each pane, as a day's run can miss a fault that shows only then. It then walks every screen
+  (`bin/press-walk`), unless that version of the plugin was walked already. A failed render or walk notifies the phone and tells the chief (`bb visor chief fault`).
 - After a change: `bun check && npm run lint && npm test && bb plugin build && bb plugin reload visor`,
   from the plugin's folder. In a Claude Code session, `npm test` runs only the tests the change reaches
   (`test/support/select.mjs`) and `bin/check` runs `--quick` and refuses `--all`: the landing covers them all.

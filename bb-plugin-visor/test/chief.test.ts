@@ -30,7 +30,7 @@ import { GROUNDING, INSTALLED_HERE, noticeVia, WORK_PLUGIN_THREAD } from "./supp
 import { threadsOf } from "./support/threads.js";
 import { NOTICE_SIGN } from "../kernel/notice.js";
 import { until } from "./support/until.js";
-import { RETRY_MS } from "../kernel/index.js";
+import { AT_ONCE, RETRY_MS } from "../kernel/index.js";
 
 /** A tick past the longest wait visor_chief_tell takes before it tries a message again. */
 const RETRY_TICK_MS = Math.max(...RETRY_MS);
@@ -2086,6 +2086,26 @@ test("a slow read of GitHub for one task holds up no other task's wake", async (
   await slow;
   assert.deepEqual(handed.thr_other, { item: "plan:2", state: "told" });
   assert.ok(sent.length > 0);
+});
+
+test("the open tasks are read a few at a time as the user turns Automatic on", async () => {
+  const { tasks, chief, kv, threads, holdRefresh, refreshed } = await setUp({ working: false });
+  const ids = Array.from({ length: AT_ONCE * 2 }, (_, index) => `thr_many${index}`);
+  for (const id of ids) {
+    const task = taskSchema.parse({ steps: [{ title: "Build it", owner: "claude", state: "done", proof: "seen" }], opened: [{ repo: "api", url: "https://github.com/acme/api/pull/1", number: 1, title: "t", state: "open", checks: "failing", head: "abc", failedRun: "7" }] });
+    tasks.set(id, task);
+    threads[id] = { status: "idle", parentThreadId: CHIEF, archivedAt: null };
+    kv.set(sentOnKey(id), sentKeyOf(moveOf(task, { working: false, pending: false })));
+  }
+  const release = holdRefresh();
+  const turned = chief.setAutomatic(true);
+  await until(() => refreshed.length, (count) => count >= AT_ONCE, "the first reads begin");
+  await tick();
+  const atOnce = refreshed.length;
+  release();
+  await turned;
+  assert.equal(atOnce, AT_ONCE);
+  assert.deepEqual([...new Set(refreshed)].sort(), [...ids].sort());
 });
 
 test("at the chief's turn end, a stop on a pull request is read from GitHub before the chief is woken for it", async () => {

@@ -6,11 +6,13 @@ import type { ReactNode } from "react";
 import { experimental_useSidebarThreads as useSidebarThreads, type PluginMessageDirectiveProps } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { Task } from "../model";
+import { notReadAgain } from "../read/blind";
 import { askKey, chiefAsksOf, isBeside } from "../read/beside";
 import { withBeside } from "../read/order";
 import { queueOf } from "../read/queue";
 import { asideUntil } from "../read/sidebar";
 import { statusLine, statusWords } from "../read/statusline";
+import { titleKeysOf } from "../read/tickets";
 import { AskInMessage } from "./ChiefAsk";
 import { LIFECYCLES, useChief, useRowSaid, useTaskRows } from "./chief";
 import { useAllTasks, useDeferrals, useMinute, useRanks, useTask } from "./data";
@@ -99,15 +101,29 @@ export function AskDirective({ attributes }: PluginMessageDirectiveProps) {
 export function OnYouDirective() {
   const chief = useChief();
   const { rows, failed, retry } = useTaskRows();
+  const { failedOf, readClosed } = useAllTasks();
   const { ranks } = useRanks();
   if (failed) return <ReadFailed className={space.mb[2]} what="The tasks" why={failed} onRetry={retry} />;
   if (rows === null || chief === null) return <NotDrawn why="Reading what waits on you…" />;
   const queue = withBeside(queueOf(rows, chief, ranks), chiefAsksOf(chief), rows, ranks);
   const first = queue[0];
-  if (!first) return <NotDrawn why="Nothing waits on you." />;
+  // What a task asked before its read failed can be over, and what it asks now is not in the count. The first says so on its own line, and the chief has no task.
+  const firstId = first && !isBeside(first) ? first.thread.id : null;
+  const stale = rows.filter(({ thread }) => thread.id !== firstId && thread.id !== chief.threadId && failedOf(thread.id) !== null);
+  const notRead = stale.length === 0 ? null : (
+    <ReadFailed
+      className={space.mb[2]}
+      what="The tasks"
+      said={notReadAgain(stale.map(({ thread, task }) => titleKeysOf(thread.displayTitle, task?.keys ?? []).rest))}
+      why={failedOf(stale[0]!.thread.id) ?? ""}
+      onRetry={() => stale.forEach(({ thread }) => readClosed(thread.id, true))}
+    />
+  );
+  if (!first) return notRead ?? <NotDrawn why="Nothing waits on you." />;
   const ask = isBeside(first) ? chief.asks.find((each) => askKey(each.id) === first.key) : undefined;
   return (
     <div className={cn("flex flex-col", space.gap[1])}>
+      {notRead}
       <Text as="p" role="label" ink={2}>
         {queue.length === 1 ? "1 item waits on you. First:" : `${queue.length} items wait on you. First:`}
       </Text>

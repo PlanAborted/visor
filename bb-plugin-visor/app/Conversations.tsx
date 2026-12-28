@@ -9,12 +9,12 @@ import { pagePath, TASK_PAGE_PATH } from "../read/page";
 import { kindOf, lastSaid, nameHolds, splitLabel, titleOf, type NamedTalk } from "../read/slack";
 import { titleKeysOf } from "../read/tickets";
 import { agoAt, leftSaid } from "../read/time";
-import { useMinute, useReadAgain, useTaskClosed, type Read } from "./data";
+import { useMinute, useRead, useReadAgain, useTaskClosed } from "./data";
 import { useDraft } from "./draft";
 import { ClosedLine, Reading } from "./frame";
 import { useLastRead, useLive } from "./live";
 import { AddPerson, PersonFields, type Save } from "./People";
-import { Button, ColumnRow, EmptyState, Failed, Fold, LastPost, NoteField, Post, Posts, reasonOf, Sheet, SheetBar, SheetItems, SheetLink, SheetPart, SheetSays, TellLine, useAct, Words, type FoldPart } from "./ui";
+import { Button, ColumnRow, EmptyState, Failed, Fold, LastPost, NoteField, Post, Posts, reasonOf, Sheet, SheetBar, SheetItems, SheetLink, SheetPart, SheetSays, still, TellLine, useAct, useStay, Words, type FoldPart } from "./ui";
 
 /** The conversations bb received, one per DM, group DM or channel, read again on each change of a task or of Slack's record. */
 export function useTalks() {
@@ -77,6 +77,7 @@ function Went({ channel, post, tasks, onMoved }: { channel: string; post: SlackT
   const move = (to: string | null) =>
     act.run(async () => {
       await rpc.call("slack_route", { channel, root: post.ts, task: to });
+      await still();
       setOpen(false);
       onMoved();
     });
@@ -134,16 +135,24 @@ function Thread({ channel, post, onSent }: { channel: string; post: SlackTalkPos
   );
 }
 
-function TalkPost({ channel, post, tasks, save, onChange }: { channel: string; post: SlackTalkPost; tasks: readonly SlackTask[]; save: Save; onChange: () => void }) {
+/** Saves a change of the people list, then reads again what names its people. */
+const thenAgain = (save: Save, again: () => void): Save => async (list) => {
+  await save(list);
+  again();
+};
+
+function TalkPost({ channel, post, tasks, people, save, onChange }: { channel: string; post: SlackTalkPost; tasks: readonly SlackTask[]; people: readonly SlackColleague[]; save: Save; onChange: () => void }) {
   const now = useMinute();
   const [adding, setAdding] = useState(false);
+  // The conversation is read again as the list changes: until then the post still says its author is not on it.
+  const listed = post.known || people.some((person) => person.id === post.user);
   return (
     <Post
       who={whoSaid(post, now)}
       went={post.route ? <Went channel={channel} post={post} tasks={tasks} onMoved={onChange} /> : null}
       under={
         <>
-          {post.known ? null : adding ? <AddPerson person={{ id: post.user, name: post.name }} save={save} onDone={onChange} /> : <SheetLink onClick={() => setAdding(true)}>Put {post.name} on your list</SheetLink>}
+          {adding ? <AddPerson person={{ id: post.user, name: post.name }} listed={people.find((person) => person.id === post.user)} save={save} onDone={() => setAdding(false)} /> : listed ? null : <SheetLink onClick={() => setAdding(true)}>Put {post.name} on your list</SheetLink>}
           {post.replies > 0 ? <Fold title={post.replies === 1 ? "1 answer" : `${post.replies} answers`}><Thread channel={channel} post={post} onSent={onChange} /></Fold> : null}
         </>
       }
@@ -189,19 +198,23 @@ function readers(talk: SlackTalkRow): { name: string; to: string; sees: string }
 export const quietOf = (talk: SlackTalkRow, now: number): string[] => [titleOf(talk).role, kindOf(talk), talk.at > 0 ? agoAt(talk.at, now) : null].filter((part) => part !== null);
 
 /** The colleague a direct message is with, their role and login to edit; null for a stranger, and for several people. */
-function whoPart(talk: SlackTalkRow, read: Read<{ posts: SlackTalkPost[] }>, people: readonly SlackColleague[], save: Save): FoldPart | null {
-  if (talk.kind !== DM || read.at !== "ready") return null;
-  const id = read.data.posts.find((post) => !post.mine)?.user;
+function whoPart(talk: SlackTalkRow, id: string | null, people: readonly SlackColleague[], save: Save): FoldPart | null {
+  if (talk.kind !== DM) return null;
   const person = people.find((each) => each.id === id);
-  return person ? { title: `Who ${person.name.split(" ")[0]} is`, holds: person.role, body: <PersonFields key={person.role} person={person} save={save} /> } : null;
+  return person ? { title: `Who ${person.name.split(" ")[0]} is`, holds: person.role, body: <PersonFields person={person} save={save} /> } : null;
 }
 
 /** An opened conversation, whole: its top-level posts, oldest first, read from Slack as they are now. A message written here goes to no task. */
 export function TalkSheet({ talk, people, save }: { talk: SlackTalkRow; people: readonly SlackColleague[]; save: Save }) {
   const rpc = useRpc<typeof rpcContract>();
   const now = useMinute();
-  // A move, a person added or a message sent reads the conversation again.
+  // A move, a message sent or a change of the people list reads the conversation again.
   const [read, again] = useReadAgain(() => rpc.call("slack_conversation", { channel: talk.channel }), [rpc, talk.channel]);
+  const keep = thenAgain(save, again);
+  // Who wrote stays known while a later read fails: what is typed of them would go with their fields.
+  const [author, setAuthor] = useState<string | null>(null);
+  const wrote = read.at === "ready" ? read.data.posts.find((post) => !post.mine)?.user : undefined;
+  if (wrote && wrote !== author) setAuthor(wrote);
   // Opened, a conversation is seen up to the last post it held then, which its sheet reads: it waits on the user no more
   // until a colleague posts after it. A post that comes while it is open is not on the sheet, so it still waits.
   const [unmarked, setUnmarked] = useState<string | null>(null);
@@ -222,10 +235,10 @@ export function TalkSheet({ talk, people, save }: { talk: SlackTalkRow; people: 
       why={unmarked ? <Failed reason={unmarked} /> : null}
       proof={
         <Reading read={read} what="The conversation">
-          {({ posts, tasks }) => <SaidPart last={posts.at(-1)?.ts}>{posts.map((post) => <TalkPost key={post.ts} channel={talk.channel} post={post} tasks={tasks} save={save} onChange={again} />)}</SaidPart>}
+          {({ posts, tasks }) => <SaidPart last={posts.at(-1)?.ts}>{posts.map((post) => <TalkPost key={post.ts} channel={talk.channel} post={post} tasks={tasks} people={people} save={keep} onChange={again} />)}</SaidPart>}
         </Reading>
       }
-      behind={[whoPart(talk, read, people, save)]}
+      behind={[whoPart(talk, author, people, keep)]}
       bar={
         <WriteBar
           keep={talk.channel}
@@ -248,7 +261,7 @@ const useTaskPosts = (threadId: string, channel: string) => {
 };
 
 /** The posts of a conversation that went to one task, oldest first, each under the posts right before it, in quiet ink. */
-function TaskPosts({ channel, read, save, onChange }: { channel: string; read: ReturnType<typeof useTaskPosts>[0]; save: Save; onChange: () => void }) {
+function TaskPosts({ channel, read, people, save, onChange }: { channel: string; people: readonly SlackColleague[]; read: ReturnType<typeof useTaskPosts>[0]; save: Save; onChange: () => void }) {
   const now = useMinute();
   return (
     <Reading read={read} what="The task's messages">
@@ -257,7 +270,7 @@ function TaskPosts({ channel, read, save, onChange }: { channel: string; read: R
           <SaidPart last={posts.at(-1)?.post.ts}>
             {posts.flatMap(({ post, before }) => [
               ...before.map((each) => <Post key={`${post.ts} ${each.ts}`} quiet who={whoSaid(each, now)}>{each.text}</Post>),
-              <TalkPost key={post.ts} channel={channel} post={post} tasks={tasks} save={save} onChange={onChange} />,
+              <TalkPost key={post.ts} channel={channel} post={post} tasks={tasks} people={people} save={save} onChange={onChange} />,
             ])}
           </SaidPart>
         )
@@ -267,15 +280,15 @@ function TaskPosts({ channel, read, save, onChange }: { channel: string; read: R
 }
 
 /** The same on its own, as it stands behind a draft that answers there. */
-export function TaskPostsRead({ threadId, channel, save }: { threadId: string; channel: string; save: Save }) {
+export function TaskPostsRead({ threadId, channel, people, save }: { threadId: string; channel: string; people: readonly SlackColleague[]; save: Save }) {
   const [read, again] = useTaskPosts(threadId, channel);
-  return <TaskPosts channel={channel} read={read} save={save} onChange={again} />;
+  return <TaskPosts channel={channel} read={read} people={people} save={thenAgain(save, again)} onChange={again} />;
 }
 
 const THROUGH_TASK = "It goes through this task: its session sees it, and the answers come back here.";
 
 /** A conversation as a task's tab shows it: only the posts that went to the task, and the way to the whole of it. A message written here goes through the task. */
-export function TaskTalkSheet({ talk, threadId, save, closed }: { talk: SlackTalkRow; threadId: string; save: Save; closed: boolean }) {
+export function TaskTalkSheet({ talk, threadId, people, save, closed }: { talk: SlackTalkRow; threadId: string; people: readonly SlackColleague[]; save: Save; closed: boolean }) {
   const rpc = useRpc<typeof rpcContract>();
   const now = useMinute();
   const navigate = useBbNavigate();
@@ -287,7 +300,7 @@ export function TaskTalkSheet({ talk, threadId, save, closed }: { talk: SlackTal
       quiet={quietOf(talk, now)}
       question={titleOf(talk).name}
       why={<SheetLink onClick={() => navigate.toPluginPanel(MESSAGES_PATH, { subPath: talk.channel })}>Open the whole conversation</SheetLink>}
-      proof={<TaskPosts channel={talk.channel} read={read} save={save} onChange={again} />}
+      proof={<TaskPosts channel={talk.channel} read={read} people={people} save={thenAgain(save, again)} onChange={again} />}
       bar={
         closed ? <SheetSays says="This task is closed: it sends no message." /> : (
           <WriteBar
@@ -312,6 +325,7 @@ export const MESSAGES_PATH = "messages";
 export function NewTalkSheet({ person, threadId = null, onSent }: { person: SlackPerson; threadId?: string | null; onSent: () => void }) {
   const rpc = useRpc<typeof rpcContract>();
   const first = person.name.split(" ")[0]!;
+  const stay = useStay();
   return (
     <Sheet
       calm
@@ -326,12 +340,27 @@ export function NewTalkSheet({ person, threadId = null, onSent }: { person: Slac
           follows={`${first} sees it at once. ${threadId ? THROUGH_TASK : ANSWERS_CHIEF}`}
           send={async (text) => {
             await (threadId ? rpc.call("outgoing_write", { threadId, channel: null, thread: null, person: person.id, text }) : rpc.call("slack_write", { thread: null, channel: null, person: person.id, text }));
-            onSent();
+            if (await stay()) onSent();
           }}
         />
       }
     />
   );
+}
+
+/** The first message to someone the people list does not hold: the workspace names them. */
+function FirstToStranger({ id, onSent }: { id: string; onSent: () => void }) {
+  const rpc = useRpc<typeof rpcContract>();
+  const workspace = useRead(() => rpc.call("slack_people", {}), [rpc]);
+  const person = workspace.at === "ready" ? workspace.data.find((each) => each.id === id) : undefined;
+  if (person) return <NewTalkSheet person={person} onSent={onSent} />;
+  return <Sheet calm quiet={["A new message"]} question="Who it goes to" proof={<Reading read={workspace} what="The workspace's people">{() => <EmptyState>No one in the workspace has this address.</EmptyState>}</Reading>} bar={null} />;
+}
+
+/** The first message to someone by their Slack id, which the page's address holds. */
+export function FirstMessage({ id, people, onSent }: { id: string; people: readonly SlackColleague[]; onSent: () => void }) {
+  const colleague = people.find((each) => each.id === id);
+  return colleague ? <NewTalkSheet key={id} person={personOf(colleague)} onSent={onSent} /> : <FirstToStranger key={id} id={id} onSent={onSent} />;
 }
 
 /** A colleague on the list, as the workspace's search gives a person: their role stands for their real name. */

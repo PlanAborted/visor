@@ -335,7 +335,9 @@ function PlanSheet({ threadId, task, artifact }: { threadId: string; task: Task;
       behind={backgroundOf(artifact, task, roots)}
       bar={
         writing ? (
+          // A key for each bar, as in go.tsx: a second press of a double one reaches nothing on the bar that arrives.
           <SheetBar
+            key="changes"
             field={<NoteField autoFocus value={note} disabled={press.pending} onChange={(event) => setNote(event.target.value)} placeholder="What should change?" aria-label="What should change" />}
             lines={["Claude changes the plan and comes back here."]}
             error={press.error}
@@ -350,6 +352,7 @@ function PlanSheet({ threadId, task, artifact }: { threadId: string; task: Task;
           </SheetBar>
         ) : (
           <SheetBar
+            key="decide"
             lines={[planFollows(plan, task.steps)]}
             error={press.error}
             quiet={<Button kind="quiet" disabled={press.pending} onClick={() => { setWriting(true); press.reset(); }}>Ask for changes</Button>}

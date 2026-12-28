@@ -13,7 +13,7 @@ import { othersSee, warned } from "./asks/parts";
 import { TickedPress, useTick } from "./asks/ticked";
 import { useMinute, usePeople } from "./data";
 import { useDraft } from "./draft";
-import { Button, ClaimRow, Claims, Letter, Letters, Markdown, NoteField, OwnWordsPress, QuietPress, Sheet, SheetAnchor, SheetBar, SheetFoot, SheetLink, SheetPart, SheetSays, useAct, WayLinks, type FoldPart } from "./ui";
+import { Button, ClaimRow, Claims, Letter, Letters, Markdown, NoteField, OwnWordsPress, QuietPress, Sheet, SheetAnchor, SheetBar, SheetFoot, SheetLink, SheetPart, SheetSays, still, useAct, WayLinks, type FoldPart } from "./ui";
 
 type Drafted = ListedReview & { draft: PeerDraft };
 
@@ -153,7 +153,7 @@ function CalmBar({ review }: { review: ListedReview }) {
   if (state !== REVIEW_STATE.ask && !again) return <SheetSays says="Nothing here needs you. The review comes to you once it is written." />;
   return (
     <SheetBar lines={["Claude reads the code and writes a review for you. Nobody else sees it."]} error={press.error}>
-      <Button kind="primary" pending={press.pending} disabled={press.pending} onClick={() => press.run(() => rpc.call("review_draft", { url: review.url }))}>{again ? "Let Claude read it again" : "Let Claude read it"}</Button>
+      <Button kind="primary" pending={press.pending} disabled={press.pending} onClick={() => press.run(async () => { await rpc.call("review_draft", { url: review.url }); await still(); })}>{again ? "Let Claude read it again" : "Let Claude read it"}</Button>
     </SheetBar>
   );
 }

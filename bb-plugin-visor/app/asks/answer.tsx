@@ -28,16 +28,25 @@ import type { AskSheet } from "./sheet";
 const DECIDED_BY: Record<DecidedBy, string> = { user: "You said it", chief: "The chief answered for you", code: "Read in the code", dropped: "Claude dropped the question" };
 
 /** The user's new answer to a question that was answered before. It stays on this device until it is sent. */
-function NewAnswer({ threadId, row, draft, onSent }: { threadId: string; row: Decided; draft: readonly [string, (text: string) => void]; onSent: () => void }) {
+function NewAnswer({ threadId, row, draft, onSent }: { threadId: string; row: Decided; draft: ReturnType<typeof useDraft>; onSent: () => void }) {
   const rpc = useRpc<typeof rpcContract>();
   const press = useAct();
-  const [text, setText] = draft;
+  const [text, setText, forget] = draft;
   const typed = text.trim();
-  const change = (words: string | null, showId?: string) =>
-    rpc.call("intent_answer", { threadId, id: row.id, words: words ?? "", ...(showId ? { showId } : {}) }).then(() => {
-      setText("");
-      onSent();
-    });
+  const change = (words: string | null, showId?: string) => {
+    // The record can move on, and draw this row anew from what the device keeps, before the call answers.
+    forget();
+    return rpc.call("intent_answer", { threadId, id: row.id, words: words ?? "", ...(showId ? { showId } : {}) }).then(
+      () => {
+        setText("");
+        onSent();
+      },
+      (cause: unknown) => {
+        setText(text);
+        throw cause;
+      },
+    );
+  };
   const send = () => {
     if (typed !== "") press.run(() => change(typed));
   };
@@ -77,7 +86,7 @@ function DecidedRow({ threadId, row }: { threadId: string; row: Decided }) {
       claim={
         <div className={cn("flex flex-col", space.gap[1])}>
           <span>{plainWords(row.title)}</span>
-          {changing && isAnswer ? <div id={field}><NewAnswer threadId={threadId} row={row} draft={[draft[0], draft[1]]} onSent={() => setChanging(false)} /></div> : null}
+          {changing && isAnswer ? <div id={field}><NewAnswer threadId={threadId} row={row} draft={draft} onSent={() => setChanging(false)} /></div> : null}
         </div>
       }
       proof={
@@ -174,12 +183,19 @@ function InterviewSheet({ threadId, task, interview, branch }: { threadId: strin
   const after = ready + waiting - 1;
   const [next] = interview.branches.filter((each) => each.whose === "user" && each.state === "open" && each.id !== branch.id);
   const last = next ? lowerFirst(next.plain ?? next.question) : null;
-  const answer = (words: string | null, showId?: string) =>
-    rpc.call("intent_answer", { threadId, id: branch.id, at: branch.at, words, ...(showId ? { showId } : {}) }).then(() => {
-      forgetDraft();
-      forgetPick();
-      setAnsweredAt(branch.at);
-    });
+  const answer = (words: string | null, showId?: string) => {
+    // As in NewAnswer: the page can go before the call answers, and the device would keep what was sent.
+    forgetDraft();
+    forgetPick();
+    return rpc.call("intent_answer", { threadId, id: branch.id, at: branch.at, words, ...(showId ? { showId } : {}) }).then(
+      () => setAnsweredAt(branch.at),
+      (cause: unknown) => {
+        setDraft(draft);
+        setPickedText(pickedText);
+        throw cause;
+      },
+    );
+  };
   const send = () => {
     if (sent && !taken) press.run(() => answer(sent.words));
   };
@@ -348,14 +364,17 @@ function IntentSheet({ threadId, task, interview }: { threadId: string; task: Ta
   const press = useAct();
   const [draft, setDraft] = useDraft(`work.answer.${threadId}.intent`);
   const field = useWordsField(draft.trim() !== "");
-  // A change went to Claude, which has not written the intent back yet: a yes now would agree the intent without it.
-  const [changeSent, setChangeSent] = useState(false);
   const typed = draft.trim();
   const agreed = press.pendingOn(AGREE) || press.doneOn(AGREE);
   const armed = press.armedOn(AGREE);
   const busy = press.pending || agreed;
   const parts = useIntentParts(threadId, task, { quotes: true, end: true, stands: standsOf(interview.understanding ?? NOTHING_STATED) });
   const { understanding, statedAt } = interview;
+  // A change went to Claude, which has not written the intent back yet: a yes now would agree the intent without it. The
+  // device keeps which intent it was on: Claude takes the sheet away while it works, and can rest before it wrote.
+  const [changedIntent, setChangedIntent] = useDraft(`work.answer.${threadId}.intent.changed`);
+  const changeSent = changedIntent === String(statedAt);
+  const keepChange = () => setChangedIntent(String(statedAt));
   if (!understanding) return null;
   const end = task.grounding?.end ?? null;
   const send = () => {
@@ -364,7 +383,7 @@ function IntentSheet({ threadId, task, interview }: { threadId: string; task: Ta
       await say(typed);
       setDraft("");
       field.shut();
-      setChangeSent(true);
+      keepChange();
     };
     press.run(sending, { key: SEND });
   };
@@ -392,7 +411,7 @@ function IntentSheet({ threadId, task, interview }: { threadId: string; task: Ta
             placeholder="What to change, in your own words"
             label="What to change"
             disabled={busy}
-            beside={<ShowBack threadId={threadId} note={typed} clearNote={() => setDraft("")} sendBack={(words, showId) => showSend(words, showId).then(() => setChangeSent(true))} disabled={busy} />}
+            beside={<ShowBack threadId={threadId} note={typed} clearNote={() => setDraft("")} sendBack={(words, showId) => showSend(words, showId).then(keepChange)} disabled={busy} />}
           />
         ) : null
       }

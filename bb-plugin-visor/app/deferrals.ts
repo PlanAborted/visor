@@ -7,9 +7,8 @@ import {
   type PluginThreadActionRegistration,
 } from "@get-bb/plugin-sdk/app";
 import type { Deferral } from "../model";
-import { dayShort } from "../read/time";
 import type { rpcContract } from "../server";
-import { CHOICES, type ChoiceId } from "./defer-dates";
+import { CHOICES, returnSaid, type ChoiceId } from "./defer-dates";
 import { useChief } from "./chief";
 import { useDeferrals } from "./data";
 
@@ -43,7 +42,7 @@ export function usePicking(): [string | null, (threadId: string | null) => void]
   return [threadId, setPicking];
 }
 
-export const untilText = (until: number) => `Until ${dayShort(until)}`;
+export const untilText = (until: number) => `Until ${returnSaid(until, Date.now())}`;
 
 function useDeferData(): DeferData {
   return { rpc: useRpc<typeof rpcContract>(), deferrals: useDeferrals().deferrals, chiefId: useChief()?.threadId ?? null };

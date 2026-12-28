@@ -9,7 +9,7 @@ import { goFollows, storeWords } from "../../read/follows";
 import { waitingDecisions } from "../../read/held";
 import { answerInput, GO_LABEL } from "../../read/presses";
 import { ago } from "../frame";
-import { Button, ClaimRow, Claims, NoteField, Sheet, SheetBar, SheetCode, SheetPart, sheetInk, sheetType, TargetRow, TickFirst, useAct } from "../ui";
+import { Button, ClaimRow, Claims, NoteField, Sheet, SheetBar, SheetCode, SheetPart, sheetInk, sheetType, still, TargetRow, TickFirst, useAct } from "../ui";
 import { undone, useQuietLine, warned } from "./parts";
 import type { AskSheet } from "./sheet";
 
@@ -70,9 +70,15 @@ function GoSheet({ threadId, task, decision }: { threadId: string; task: Task; d
   // A press spends the tick: a command that did not run is ticked again before another try.
   const run = () => {
     setTicked(false);
-    answer(runs, null);
+    // As in ticked.tsx: until the record moves on, the second press of a double one would reach Tick it first.
+    press.run(() => decide(runs, null).then(still));
   };
-  const answer = (choice: number, words: string | null) => press.run(() => rpc.call("decision_answer", answerInput(threadId, decision, choice, words)));
+  // The tick is a yes to run, and this press says no: Never mind comes back to a target to tick anew.
+  const decline = () => {
+    setTicked(false);
+    setDeclining(true);
+  };
+  const decide = (choice: number, words: string | null) => rpc.call("decision_answer", answerInput(threadId, decision, choice, words));
   return (
     <Sheet
       quiet={quiet}
@@ -96,7 +102,9 @@ function GoSheet({ threadId, task, decision }: { threadId: string; task: Task; d
       }
       bar={
         declining ? (
+          // Each bar has a key: one that takes the other's place arrives anew, and takes no second press of a double one.
           <SheetBar
+            key="decline"
             field={<NoteField autoFocus value={note} onChange={(event) => setNote(event.target.value)} placeholder="What should Claude do instead?" aria-label="What should Claude do instead?" />}
             lines={DECLINED}
             shown={note.trim() ? 1 : 0}
@@ -107,12 +115,13 @@ function GoSheet({ threadId, task, decision }: { threadId: string; task: Task; d
               </Button>
             }
           >
-            <Button kind="primary" pending={press.pending} disabled={press.pending} onClick={() => answer(declines, note.trim() || null)}>
+            <Button kind="primary" pending={press.pending} disabled={press.pending} onClick={() => press.run(() => decide(declines, note.trim() || null))}>
               Do not run it
             </Button>
           </SheetBar>
         ) : (
           <SheetBar
+            key="run"
             target={
               <TargetRow
                 label="Runs on"
@@ -130,7 +139,7 @@ function GoSheet({ threadId, task, decision }: { threadId: string; task: Task; d
             }
             error={press.error}
             quiet={
-              <Button kind="quiet" disabled={press.pending} onClick={() => setDeclining(true)}>
+              <Button kind="quiet" disabled={press.pending} onClick={decline}>
                 Do not run it
               </Button>
             }

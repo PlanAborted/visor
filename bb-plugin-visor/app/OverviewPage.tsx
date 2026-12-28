@@ -2,7 +2,7 @@
 // since they left. A phone shows the first question over the list, or its whole sheet when it is the only one. Where
 // nothing waits it says so, with what comes next and the last 7 days, and where that is not known it says that. Its
 // address opens the two pages behind it: /since, what went on since the user left, and /week, the last 7 days.
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { experimental_useProviders as useProviders, experimental_useSidebarThreads as useSidebarThreads, useBbNavigate, useRpc, type PluginNavPanelProps } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import { Icon } from "@/components/ui/icon";
@@ -24,15 +24,16 @@ import { agoAt, leftSaid } from "../read/time";
 import { usedOf } from "../read/usage";
 import { DecidedRows } from "./ChiefDecided";
 import { AttentionSwitches } from "./ChiefSwitches";
+import { createOverviewCache, type OverviewCache } from "./cache";
 import { useBeside, useChief, useFirstBecause, useTaskRows, useWaits, type TaskRow, type WaitsEntry } from "./chief";
 import { useMinute, usePeople, useRecords, useStands, type Read, type RecordsRead } from "./data";
 import { FirstRead, ReadFailed, WithAsOf } from "./frame";
-import type { Stands } from "./outage";
-import { useLastRead, useLive } from "./live";
+import { outage, type Stands } from "./outage";
+import { useLive } from "./live";
 import { useSeen } from "./seen";
 import { keyOf, nameOf, useOpenEntry } from "./entries";
 import { TasksUnder } from "./TaskList";
-import { Button, BackRow, ClaimRow, Claims, DayLine, DayOver, Hero, HeroCalm, HomeFrame, HomeScroll, HomeSheet, ListUnder, NextPress, NextUp, PageRow, QuietPress, reasonOf, Sheet, SheetAround, SheetBar, SheetPart, space, SheetLink, type MarkName } from "./ui";
+import { Button, BackRow, ClaimRow, Claims, DayLine, DayOver, Hero, HeroCalm, HomeFrame, HomeScroll, HomeSheet, ListUnder, NextPress, NextUp, PageRow, QuietPress, Sheet, SheetAround, SheetBar, SheetPart, space, SheetLink, type MarkName } from "./ui";
 import { useLeftAt } from "./visit";
 import { WaitsOnYou } from "./WaitsOnYou";
 import { donePart, WeekParts } from "./Week";
@@ -44,24 +45,28 @@ const HomePart = { since: "since", week: "week" } as const;
 /** How often the Overview reads the server again with no event: the usage moves on its own. */
 const OVERVIEW_READ_MS = 60_000;
 
-/** What the Overview reads past the tasks, read again when a task or the order changes, and each minute. */
+let overviewCache: OverviewCache | null = null;
+function overviewCacheOver(rpc: ReturnType<typeof useRpc<typeof rpcContract>>): OverviewCache {
+  overviewCache ??= createOverviewCache(() => outage.read(() => rpc.call("overview_get", null)));
+  return overviewCache;
+}
+
+/** What the Overview reads past the tasks, read anew at each visit, when a task or the order changes, and each minute, one read at a time. A press asks after the answer on its way, which can be from before what made the user press. */
 function useOverview(): { overview: Read<Overview>; reload: () => void } {
-  const rpc = useRpc<typeof rpcContract>();
-  const [read, setRead] = useState<{ at: "loading" } | { at: "failed"; why: string } | { at: "ready"; data: Overview }>({ at: "loading" });
-  const lastRead = useLastRead();
-  const load = useCallback(() => {
-    lastRead(() => rpc.call("overview_get", null)).then(
-      (data) => setRead({ at: "ready", data }),
-      (cause: unknown) => setRead({ at: "failed", why: reasonOf(cause) }),
-    );
-  }, [rpc, lastRead]);
+  const cache = overviewCacheOver(useRpc<typeof rpcContract>());
+  const { overview, failed } = useSyncExternalStore(cache.subscribe, cache.get);
   useEffect(() => {
-    load();
-    const timer = setInterval(load, OVERVIEW_READ_MS);
-    return () => clearInterval(timer);
-  }, [load]);
-  useLive([RANKS_CHANGED, TASKS_CHANGED], load);
-  return { overview: read.at === "failed" ? { ...read, retry: load } : read, reload: load };
+    cache.came();
+    cache.changed();
+    const timer = setInterval(() => cache.read(true), OVERVIEW_READ_MS);
+    return () => {
+      clearInterval(timer);
+      cache.left();
+    };
+  }, [cache]);
+  useLive([RANKS_CHANGED, TASKS_CHANGED], cache.changed);
+  const read: Read<Overview> = failed !== null ? { at: "failed", why: failed, retry: cache.changed } : overview ? { at: "ready", data: overview } : { at: "loading" };
+  return { overview: read, reload: cache.changed };
 }
 
 interface Home {

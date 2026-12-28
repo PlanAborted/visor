@@ -6,7 +6,7 @@
 import { CheckingState, DECIDED_KINDS, HoldHow, isUnlinkedWait, threadWaits, timeOf, landsOn, LandStage, itemKey, RestOn, type Rest, type AnswerArtifact, type Hold, type Interview, TICKET_KEYS, type Decision, type TurnWait, WaitsOn, type DecidedKind, type Pull, type PullThread, type RepliesArtifact, type Step, type Task, type Wait } from "../model/index.js";
 import { brainstormRuns, brainstorms, drawsSaid, nextNumber, waitingRound } from "./brainstorm.js";
 import { agreeKey, AGREE_MOVE, reactKey, reactMove, answerKey, answerMove, ASK_LIST, asksOf, commentsOnYou, isLive, livePulls, type AskEntry } from "./asks.js";
-import { awaitsMerge, textDiffers } from "./merge.js";
+import { awaitsMerge, mergeRefusal, textDiffers } from "./merge.js";
 import { HeldBy, heldBy, isHeld, waitingDecisions } from "./held.js";
 import { checkingOf, currentOf, doneLines, interviewRuns, sizingRefusal } from "./interview.js";
 import { planCovers } from "./tier.js";
@@ -346,6 +346,8 @@ export function claudeDoes(task: Task, stage: number): string {
   const { next } = progressOf(task.steps, hasLanded(task));
   const onStep = next ? `Claude works on step ${next.number}` : null;
   if (stage === INTENT_STAGE) {
+    // A mechanic task has no intent to find: with no step yet, all it holds is its ask.
+    if (task.kind === "mechanic") return "Claude does what you asked";
     if (!task.grounding) return READS_CODE;
     if (!task.brief) return "Claude writes the brief";
     if (brainstorms(task)) {
@@ -359,16 +361,17 @@ export function claudeDoes(task: Task, stage: number): string {
     if (task.plan?.status === "withdrawn") return "Claude proposes the plan again";
     if (task.built?.status === "sent-back") return "Claude fixes what you sent back";
     if (task.answer?.status === "sent-back") return "Claude researches your reply";
-    if (onStep) return onStep;
-    if (!task.plan) return "Claude drafts the plan";
+    // Steps no plan in force covers wait for one, as a task whose tier rose: Claude writes that first (planCovers).
+    if (onStep && planCovers(task)) return onStep;
+    if (!task.plan || !planCovers(task)) return "Claude drafts the plan";
     return task.reopened ? "Claude works on the change" : "Claude works on the plan";
   }
   if (stage !== OVER_STAGE && heldBy(task) === HeldBy.answer) return "Claude works on your answer";
   if (stage === BUILT_STAGE) {
-    if (task.kind === "answer") return "Claude writes the answer";
+    if (task.kind === "answer") return task.answer?.status === "waiting" ? "Claude works on the answer" : "Claude writes the answer";
     if (task.checking?.state === CheckingState.running) return CHECK_RUNS;
     if (task.checking?.state === CheckingState.refused) return "Claude fixes what the check refused";
-    return "Claude writes the report";
+    return task.built?.status === "waiting" ? "Claude works on the report" : "Claude writes the report";
   }
   const landedOnMain = task.land?.state === "landed";
   if (stage === LAND_STAGE) return landedOnMain && onStep ? `Landed: ${onStep}` : (onStep ?? "Claude is working");
@@ -618,6 +621,18 @@ function commandMove(task: Task, thread: ThreadState, next: Move): Move | null {
   const text = `${commandName(go)} runs in the terminal`;
   return { ...move("working", text), ...timedAtEnd(text), since: go.answeredAt, fact: MoveFact.runs };
 }
+
+/** What follows once a paused or rested task goes on: the step it takes up, and what comes after the last one. */
+export function goesOnSaid(task: Task): string {
+  const landed = hasLanded(task);
+  const { next, total } = progressOf(task.steps, landed);
+  if (next?.step.state !== "todo") return "Claude takes it up where it stopped.";
+  if (next.number < total) return "Claude does it, then goes on to the next.";
+  return landed ? "Claude does it, then the task is done." : task.kind === "answer" ? "Claude does it, then the answer comes to you." : "Claude does it, then the finished work comes to you.";
+}
+
+/** Since when a task waits, or was set aside, as its sheet's quiet line says it; `time` is how long ago that was. */
+export const waitedSaid = (held: boolean, time: string | null): string => (time === null ? (held ? "Set aside" : "Waits") : held ? `Set aside ${time} ago` : `Waits for ${time}`);
 
 /** The line of each hold of a session's turn. A retry and a place say more on a row, which has their time and reason (row.ts). */
 export const TURN_TEXT: Record<TurnHold, string> = {
@@ -988,6 +1003,13 @@ export function pullWaitOf(pull: Pull): PullWait | null {
   if (pull.review === "changes") return "again";
   return pull.review === "waiting" ? "review" : null;
 }
+
+/**
+ * The open pull request whose merge is the user's to take though no ask says so: nobody is asked to review it and nothing
+ * holds it. None while the task goes on, or while Claude has something to do on it first, as an open comment.
+ */
+export const freeToMerge = (task: Task, move: Pick<Move, "group" | "action">): Pull | undefined =>
+  task.hold || move.group === "working" || move.action ? undefined : task.opened.find((pull) => pull.state === "open" && pullWaitOf(pull) === null && mergeRefusal(pull) === null);
 
 /**
  * Whether a pull's failed checks wait on someone outside the task: a wait recorded on the same head commit, and no

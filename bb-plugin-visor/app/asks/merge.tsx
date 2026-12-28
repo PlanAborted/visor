@@ -1,6 +1,6 @@
 // A pull request ready to merge, on the sheet: who approved it and what its checks said, then the row that names the
 // branch and the commit. One whose text differs from its draft is settled first, on a sheet of its own.
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
@@ -15,7 +15,7 @@ import { reportRows } from "../../read/report";
 import { useConfig, useMinute, usePeople } from "../data";
 import { usePicking } from "../deferrals";
 import { ago } from "../frame";
-import { Button, ClaimRow, Claims, ExternalLink, Fold, line, Markdown, QuietPress, radius, Sheet, SheetBar, SheetPart, sheetInk, sheetType, space, surface, type, useAct, Words } from "../ui";
+import { Button, ClaimRow, Claims, ExternalLink, Fold, line, Markdown, QuietPress, radius, Sheet, SheetBar, SheetPart, still, sheetInk, sheetType, space, surface, type, useAct, Words } from "../ui";
 import { useDiffPart } from "../TaskDiff";
 import { userPhaseSince } from "../../read/overview";
 import { SeenRows } from "./built";
@@ -31,9 +31,13 @@ const readLine = (pull: Pull): string[] => (pull.readAt === null ? [] : [`Read $
 export function ReadAgain({ threadId, at }: { threadId: string; at: number | null }) {
   const rpc = useRpc<typeof rpcContract>();
   const press = useAct();
+  // A press reads each pull request of the task: this one can be read while another is not. A later read, whoever asked
+  // for it, takes away what the press missed.
+  const [endedAt, setEndedAt] = useState(0);
+  const missed = at === null || at <= endedAt ? press.error : null;
   return (
-    <QuietPress disabled={press.pending} onClick={() => press.run(() => rpc.call("pulls_refresh", { threadId }))}>
-      {press.pending ? "Reading GitHub" : press.error ? `GitHub was not read: ${press.error}` : at === null ? "Read GitHub" : `Read ${ago(at)} ago, read again`}
+    <QuietPress disabled={press.pending} onClick={() => press.run(() => rpc.call("pulls_refresh", { threadId }).finally(() => setEndedAt(Date.now())))}>
+      {press.pending ? "Reading GitHub" : missed ? `Not everything was read: ${missed}` : at === null ? "Read GitHub" : `Read ${ago(at)} ago, read again`}
     </QuietPress>
   );
 }
@@ -132,7 +136,7 @@ export function DiffersSheet({ threadId, task, pull, differs }: { threadId: stri
   const tick = useTick(words.target);
   const settle = (keep: boolean) => rpc.call("pull_update", { threadId, repo: pull.repo, keep, seen: { title: differs.title, body: differs.body } });
   const leave = (
-    <Button kind={words.target ? "quiet" : "primary"} pending={press.pendingOn(KEEP)} disabled={press.pending} onClick={() => press.run(() => settle(true), { key: KEEP })}>
+    <Button kind={words.target ? "quiet" : "primary"} pending={press.pendingOn(KEEP)} disabled={press.pending} onClick={() => press.run(() => settle(true).then(still), { key: KEEP })}>
       Leave it as it is
     </Button>
   );

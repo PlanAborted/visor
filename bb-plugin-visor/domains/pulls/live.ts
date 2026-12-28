@@ -64,14 +64,15 @@ export function createLive(bb: BbPluginApi, deps: PullsDeps) {
     ));
   }
 
-  /** Read each open pull request from GitHub. A read that fails keeps the last one, except for the repo named in `strict`, whose failed or empty read throws: a one-way act never judges a stale read. */
-  async function refreshPulls(threadId: string, task: Task, strict: string | null = null): Promise<Task> {
+  /** Read each open pull request from GitHub. A read that fails keeps the last one, except for the repo named in `strict`, whose failed or empty read throws: a one-way act never judges a stale read. `unread` takes why each one was not read. */
+  async function refreshPulls(threadId: string, task: Task, strict: string | null = null, unread: string[] = []): Promise<Task> {
     if (task.opened.length === 0) return task;
     const { hostId, repos } = await reposOf(threadId, task);
     const opened: Pull[] = [];
     for (const pull of task.opened) {
       const repo = repos.find((each) => each.name === pull.repo);
       if (!repo || pull.state === "merged" || pull.state === "closed") {
+        if (!repo && (pull.state === "open" || pull.state === "draft")) unread.push(`${pull.repo} is not a repo of this task`);
         opened.push(pull);
         continue;
       }
@@ -86,10 +87,12 @@ export function createLive(bb: BbPluginApi, deps: PullsDeps) {
       } catch (cause) {
         if (pull.repo === strict) throw new Error(`The ${pull.repo} pull request could not be read from GitHub, so nothing was done: ${messageOf(cause)}`);
         warnAwake(bb.log, `pull status failed for ${pull.url}`, cause);
+        unread.push(`the ${pull.repo} pull request: ${messageOf(cause)}`);
         opened.push(pull);
         continue;
       }
       if (!status && pull.repo === strict) throw new Error(`GitHub shows no ${pull.repo} pull request for the branch, so nothing was done`);
+      if (!status) unread.push(`GitHub shows no ${pull.repo} pull request for the folder's branch`);
       // A wait recorded on failed checks ends once they no longer fail.
       // A recorded difference is read again against its draft, so one settled on GitHub clears; with no approved draft to compare, it stays.
       opened.push(status ? { ...pull, ...status, differs: draft && pull.differs ? stillDiffers(pull.differs, status.differs) : pull.differs, outside: status.checks === "failing" ? pull.outside : null, readAt: Date.now() } : pull);
@@ -111,10 +114,10 @@ export function createLive(bb: BbPluginApi, deps: PullsDeps) {
   }
 
   /** A task's pull requests and tickets read now, unless it is merged and moved on: such a task is never read again. */
-  async function readNow(threadId: string): Promise<Task> {
+  async function readNow(threadId: string, unread: string[] = []): Promise<Task> {
     const stored = await requireTask(threadId);
     if (mergeOver(stored)) return stored;
-    const task = await refreshPulls(threadId, stored);
+    const task = await refreshPulls(threadId, stored, null, unread);
     return refreshTickets(threadId, task).catch(() => task);
   }
 
@@ -149,7 +152,11 @@ export function createLive(bb: BbPluginApi, deps: PullsDeps) {
 
   const handlers = {
     pulls_refresh: async ({ threadId }: RpcInput<"pulls_refresh">) => {
-      return afterMerge(threadId, await readNow(threadId)).catch(() => requireTask(threadId));
+      const unread: string[] = [];
+      const read = await afterMerge(threadId, await readNow(threadId, unread)).catch(() => requireTask(threadId));
+      // The user pressed for a read: one that found nothing must say so, or the page stands as it was with no word.
+      if (unread.length > 0) throw new Error(unread.join("; "));
+      return read;
     },
 
     pull_merge: async ({ threadId, repo: name, head, base }: RpcInput<"pull_merge">) => {

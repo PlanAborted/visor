@@ -168,7 +168,7 @@ export function createStore(bb: BbPluginApi, deps: StoreDeps) {
     if (!before || sessionKindOf(before) !== sessionKindOf(task)) {
       await deps.runAs(threadId, sessionKindOf(task)).catch((cause) => bb.log.warn(`${threadId} not set to its session kind: ${String(cause)}`));
     }
-    // The interview is written only through updateInterview. One kept inside an older task moves to its own key first.
+    // The interview is written only under its own key (updateInterview, updateTask). One kept inside an older task moves to its own key first.
     if (task.interview) await moveInterview(threadId);
     // The first write with a step out of todo stamps the build's start, which no later write takes back.
     const buildStarted = task.buildStarted ?? (task.steps.some((step) => step.state !== "todo") ? Date.now() : null);
@@ -200,9 +200,17 @@ export function createStore(bb: BbPluginApi, deps: StoreDeps) {
   function replaceTask(threadId: string, task: Task): Promise<Task> {
     return turn(threadId, () => putTask(threadId, task));
   }
-  /** Change a thread's task, in the thread's turn: the change reads the task as the last write left it. */
+  /**
+   * Change a thread's task, in the thread's turn: the change reads the task as the last write left it. An interview the
+   * change moved, as a yes taken back does, is written under its own key: putTask leaves it out of the task.
+   */
   function updateTask(threadId: string, change: (task: Task) => Task): Promise<Task> {
-    return turn(threadId, async () => putTask(threadId, change((await readTask(threadId)) ?? taskSchema.parse({}))));
+    return turn(threadId, async () => {
+      const task = (await readTask(threadId)) ?? taskSchema.parse({});
+      const changed = change(task);
+      if (changed.interview && changed.interview !== task.interview) await bb.storage.kv.set(interviewKey(threadId), changed.interview);
+      return putTask(threadId, changed);
+    });
   }
   /**
    * Change a thread's task and drop its interview, in the thread's turn: the task then finds its intent again

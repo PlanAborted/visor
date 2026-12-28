@@ -5,7 +5,7 @@
 import { CHIEF_CHANGED, HandOver, isHeldByWait, RestOn, TAKEN_BACK, type PermissionMode, type Rest } from "../../model/index.js";
 import { CHIEF_FIRST_PROMPT } from "../../kernel/said.js";
 import { code, type Notice } from "../../kernel/notice.js";
-import { messageOf, queuedBehind, serial } from "../../kernel/index.js";
+import { mapAtOnce, messageOf, queuedBehind, serial } from "../../kernel/index.js";
 import { sentOnKey } from "../sessions/index.js";
 import type { ChiefDeps } from "./index.js";
 import { isWorking, itemOf, landingStopped, MoveFact, moveOf, sentKeyOf, unlinkedWaitOf } from "../../read/move.js";
@@ -190,11 +190,11 @@ export function createWake(deps: ChiefDeps, store: ChiefStore) {
     if ((await bb.storage.kv.get<string>(sentOnKey(threadId))) === sentKeyOf(each.move)) await deps.refreshPulls(threadId);
   }
 
-  /** The same for every open task, at once, so what waits at a turn's end waits for one read at most. One that cannot be read is woken for on its stored read. */
+  /** The same for every open task, a few at a time. One that cannot be read is woken for on its stored read. */
   async function freshenAll(): Promise<void> {
-    await Promise.all((await deps.openThreads()).map((id) =>
+    await mapAtOnce(await deps.openThreads(), (id) =>
       freshen(id).catch((cause: unknown) => bb.log.warn(`the pull requests of ${id} are not read before the chief is woken: ${messageOf(cause)}`)),
-    ));
+    );
   }
 
   /** Why the chief is woken for a task now, once per item, or null. */

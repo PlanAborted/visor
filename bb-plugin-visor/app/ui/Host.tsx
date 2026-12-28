@@ -87,7 +87,7 @@ export function Picture({ threadId, root, file, caption }: { threadId: string; r
     holder.addEventListener("error", fail, true);
     return () => holder.removeEventListener("error", fail, true);
   }, []);
-  if (failed) return <p className={cn("[overflow-wrap:anywhere]", onSheet ? sheetType.aside : type.label, tone.bad)}>The picture does not load: {file}</p>;
+  if (failed) return <p data-picture-failed={file} className={cn("[overflow-wrap:anywhere]", onSheet ? sheetType.aside : type.label, tone.bad)}>The picture does not load: {file}</p>;
   const path = file.split("/").map(encodeURIComponent).join("/");
   return (
     <div ref={box} className={cn("overflow-hidden [&_img]:my-0! [&_img]:block [&_img]:max-w-full [&_p]:m-0 [&_video]:max-w-full", radius.box, line.all, surface.box)}>

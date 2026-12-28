@@ -28,6 +28,7 @@
 //   (intentPictures) shows another number, so a mock is hidden or drawn twice. And on any pane, a picture source's line in view (the
 //   grounding's "Page: " line, or a "File: " line whose path is an image) holds no picture (data-picture) in view
 //   under it, nor says it shows beside its answer (data-picture-elsewhere): the screenshot or the mock is hidden.
+//   And a picture that does not load, but one its sample means to be gone (pictures.mjs, isGone).
 // - unpressed: a question draws its fixed answers as a table (headed "If you answer") instead of one pick per answer.
 // - off centre: a press that centres its content (justify-content center) draws its shown label, text, icons and
 //   marks together, more than 1 px left or right of its centre: a label of a two-press act laid beside its hidden Confirm and Working….
@@ -59,6 +60,7 @@
 // the box the plugin gives the renderer, and diagram text, which reads the size the plugin's box draws a diagram at.
 import fs from 'node:fs';
 import path from 'node:path';
+import { isGone } from './pictures.mjs';
 
 export const MIN_TARGET = 44;
 /** The longest a tab may take to draw from what the window holds, while a read of its task has not landed. */
@@ -144,8 +146,10 @@ export function measureDock(page) {
     const presses = [...dock.querySelectorAll('h2 button')];
     const top = (el) => el.getBoundingClientRect().top;
     const slides = () => dock.getAnimations({ subtree: true }).filter((each) => each instanceof CSSTransition);
-    const press = async (button) => { button.click(); await frame(); await frame(); };
-    const half = () => { for (const each of slides()) { each.pause(); each.currentTime = each.effect.getComputedTiming().duration / 2; } };
+    const stop = () => { for (const each of slides()) each.pause(); };
+    // A slide is stopped in the task of its press: on a busy Mac two frames can take longer than the whole slide.
+    const press = async (button) => { button.click(); await null; stop(); await frame(); stop(); await frame(); };
+    const half = () => { for (const each of slides()) each.currentTime = each.effect.getComputedTiming().duration / 2; };
     const end = async () => { for (const each of slides()) each.finish(); await frame(); await frame(); };
     for (const open of presses.filter((each) => each.getAttribute('aria-expanded') === 'true')) { await press(open); await end(); }
     const rows = [...live.querySelectorAll('[data-task-row], h2, textarea')], were = rows.map(top), names = presses.map(top), from = live.scrollTop;
@@ -163,7 +167,7 @@ export function measureDock(page) {
       // Turned back on the way, it goes back from where it stands.
       const there = top(button);
       await press(button);
-      for (const each of slides()) { each.pause(); each.currentTime = 0; }
+      for (const each of slides()) each.currentTime = 0;
       if (Math.abs(top(button) - there) > 1) wrong.push(`${name} jumps ${Math.round(top(button) - there)} px when it is turned back on the way`);
       await end(); back(`once ${name} turned back`);
       await press(button); await end(); holds(`with ${name} open`);
@@ -415,7 +419,7 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
       return Math.abs(by) > OFF_CENTRE ? Math.round(by) : null;
     };
     const roots = [...document.querySelectorAll('[data-bb-plugin="visor"]')].filter((r) => !r.parentElement.closest('[data-bb-plugin="visor"]'));
-    const out = { overflow: [], faint: [], emptyContrast: [], small: [], zoom: [], cut: [], heading: [], order: [], doubled: [], hostSpill: [], offCentre: [], unpictured: [], unpressed: [], marks: [], bare: [], folds: [], opened: [], steps: 0, pictures: 0, regions: 0 };
+    const out = { overflow: [], faint: [], emptyContrast: [], small: [], zoom: [], cut: [], heading: [], order: [], doubled: [], hostSpill: [], offCentre: [], unpictured: [], failedPictures: [], unpressed: [], marks: [], bare: [], folds: [], opened: [], steps: 0, pictures: 0, regions: 0 };
     for (const root of roots) {
       // A region drawn off screen (the phone's closed sidebar) is read where it opens, not here.
       // A region can be display: contents, with no box of its own: its children's boxes say where it is.
@@ -429,6 +433,9 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
       for (const text of new Set(lines.filter((text, i) => lines.indexOf(text) !== i))) out.doubled.push({ label: text });
       out.steps += [...root.querySelectorAll('[data-step]')].filter(visible).length;
       out.pictures += [...root.querySelectorAll('[data-picture]')].filter(visible).length;
+      out.failedPictures.push(...[...root.querySelectorAll('[data-picture-failed]')].filter(visible).map((el) => el.dataset.pictureFailed));
+      // One in a document has no line of the plugin in its place.
+      out.failedPictures.push(...[...root.querySelectorAll('img')].filter((img) => img.complete && img.naturalWidth === 0 && img.currentSrc && visible(img)).map((img) => new URL(img.currentSrc).pathname));
       // A source on a sheet marks that it has a picture to show (app/Grounding.tsx, SourceProof).
       for (const el of root.querySelectorAll('[data-shows-picture]')) {
         if (visible(el) && ![...el.querySelectorAll('[data-picture]')].some(visible)) out.unpictured.push({ label: label(el) });
@@ -696,6 +703,7 @@ export function findings(captures, moves, { steps: stepsOf, pictures: picturesOf
     if (c.surface === 'build' && c.variant === 'seen' && c.read.steps > 0 && c.read.steps < stepsOf[c.name]) lines.push(`folded: the Build sheet shows ${c.read.steps} of the seed's ${stepsOf[c.name]} steps (${at})`);
     if (c.surface === 'built' && c.variant === 'full' && c.read.pictures !== picturesOf[c.name]) lines.push(`picture: the Evaluate sheet shows ${c.read.pictures} of the report's ${picturesOf[c.name]} pictures with its folds open (${at})`);
     if (c.surface === 'intent' && c.variant === 'seen' && c.name in intentPictures && c.read.pictures !== intentPictures[c.name]) lines.push(`picture: the Intent sheet shows ${c.read.pictures} of the question's ${intentPictures[c.name]} pictures without a press (${at})`);
+    for (const file of c.read.failedPictures ?? []) if (!isGone(`/${file}`)) lines.push(`picture: ${file} does not load, and its sample does not mean it to (pictures.mjs) (${at})`);
     for (const u of c.read.unpictured ?? []) lines.push(`picture: the source "${u.label}" shows no picture under its line (${at})`);
     for (const t of c.read.unpressed ?? []) lines.push(`unpressed: a question draws its answers as a table "${t.label}", with no press per answer (${at})`);
     for (const o of c.read.offCentre ?? []) lines.push(`off centre: ${o.what} "${o.label}" draws its label ${Math.abs(o.by)} px ${o.by < 0 ? 'left' : 'right'} of its centre (${at})`);

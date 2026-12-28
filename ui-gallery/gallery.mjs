@@ -29,6 +29,7 @@ import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { LAG_DRAW_MS, MIN_TARGET, PAGE_NAME, SIDEWAYS_WIDTH, collect, collectSideways, findings, guarded, measurePress, openDisclosures, showGroup, writeReport } from './checks.mjs';
 import { PICTURES } from './docs.mjs';
+import { pictureAt } from './pictures.mjs';
 import { openScenes } from './scenes.mjs';
 import { patiently, stallClock } from './stall.mjs';
 import { LIGHT_SEEDS, CHIEF_ANSWERS, PAGE_PARTS, PAGE_READ, PAGES, REVIEW_SHEETS, TWO_PRESS, withPhases, chiefStateList, closeBrowser, shootActs, shootAnswer, shootReview, shootTakeBack, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
@@ -160,7 +161,7 @@ const pendingReads = (page, held = null) => [...new Set([...inFlight.get(page)].
 const stalls = new WeakMap();
 /**
  * Waits until no read of the plugin is in flight, but the one held on purpose, two frames apart, and then until no
- * Loading spinner of the plugin is left; false when that does not happen within DRAW_MS, tried again while bb stalled.
+ * Loading spinner of the plugin is left and each of its pictures loaded or failed: one on its way has no height; false when that does not happen within DRAW_MS, tried again while bb stalled.
  */
 async function drawn(page, held = null) {
   const { done, stalled } = await patiently(clock, () => drawnOnce(page, held));
@@ -170,7 +171,7 @@ async function drawn(page, held = null) {
 /** Why the page's last drawn() wait failed: what did not land, and how long bb answered nothing meanwhile. */
 const notLanded = (page, held = null) => {
   const stalled = stalls.get(page) ?? 0;
-  return `${pendingReads(page, held) || 'a Loading spinner'} did not land in ${DRAW_MS / 1000} s${stalled > 0 ? ` on any of its tries, while bb answered nothing for ${Math.round(stalled / 1000)} s` : ''}`;
+  return `${pendingReads(page, held) || 'a Loading spinner or a picture'} did not land in ${DRAW_MS / 1000} s${stalled > 0 ? ` on any of its tries, while bb answered nothing for ${Math.round(stalled / 1000)} s` : ''}`;
 };
 async function drawnOnce(page, held) {
   const until = Date.now() + DRAW_MS;
@@ -183,7 +184,12 @@ async function drawnOnce(page, held) {
   }
   if (pendingReads(page, held) !== '') return false;
   if (held) return true;
-  return page.waitForFunction(() => !document.querySelector('[data-bb-plugin="visor"] [aria-label="Loading"]'), null, { timeout: Math.max(1, until - Date.now()) })
+  return page.waitForFunction(() => {
+    const images = [...document.querySelectorAll('[data-bb-plugin="visor"] img')];
+    // bb loads a picture only as it comes near the view, and one further down has no height until then.
+    for (const image of images) if (image.loading === 'lazy') image.loading = 'eager';
+    return !document.querySelector('[data-bb-plugin="visor"] [aria-label="Loading"]') && images.every((image) => image.complete);
+  }, null, { timeout: Math.max(1, until - Date.now()) })
     .then(() => true, () => false);
 }
 
@@ -204,6 +210,10 @@ async function context(kind) {
     still.textContent = '*, *::before, *::after { animation: none !important; transition: none !important; }';
     document.head.append(still);
   }));
+  await ctx.route(/\/api\/v1\/threads\/[^/]+\/(thread-storage\/files|host-files)\//, (route) => {
+    const picture = pictureAt(route.request().url(), (thread) => seeded.files?.[thread]);
+    return route.fulfill(picture ? { contentType: picture.type, body: picture.body } : { status: 404 });
+  });
   return ctx;
 }
 

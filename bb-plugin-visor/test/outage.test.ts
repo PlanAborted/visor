@@ -3,6 +3,7 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createOutage } from "../app/outage.js";
+import { notReadAgain } from "../read/blind.js";
 
 const START = new Date(2026, 11, 25, 12, 32).getTime();
 const SECOND = 1000;
@@ -231,4 +232,9 @@ test("a machine bb cannot reach is an answer, though a gateway's status brings i
   const came = followed(outage.read(async () => { throw Object.assign(new Error("The machine is off."), { status: 502, code: "host_unavailable" }); }));
   await settled();
   assert.deepEqual(came, { refused: "The machine is off." });
+});
+
+test("an open task whose read failed is named as not read again, and more of them are counted", () => {
+  assert.equal(notReadAgain(["Add tips at checkout"]), "Add tips at checkout was not read again. It is drawn as it was before.");
+  assert.equal(notReadAgain(["Add tips at checkout", "Bake queue"]), "2 tasks were not read again. They are drawn as they were before.");
 });

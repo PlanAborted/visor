@@ -15,6 +15,9 @@
 # A change of the plugin or of ui-gallery also has each listed two-press control pressed once (bin/ui-gallery
 # --presses, whose header states its budget): one that the change moved, renamed or hid fails check, wherever in the
 # plugin the change is. A stamp does not say this, as it is asked for the UI's folders alone and a run of any surface makes it.
+# A change of a file a walk names (ui-gallery/walk/) has that screen walked in a fenced practice bb, and one of a screen's
+# file that no walk names has them all, as any press can rest on it (ui-gallery/practice/reached.mjs): each press once at both widths, within two minutes (bin/press-walk --brief). What the time leaves is printed and keeps no pass, and the nightly run
+# walks it all.
 # A quick change (the visor plugin's quick tier) runs --quick: each suite only when the change reaches
 # its files, and the plugin's tests only those whose imports or reads reach a changed file
 # (bb-plugin-visor/test/support/select.mjs). A suite the change cannot reach has nothing to find.
@@ -116,7 +119,7 @@ state_of() { { echo "$version"; files_of "$1"; } | /sbin/sha1 -q; }
 keep() { [ -z "$record" ] || printf '%s\t%s\tcheck/%s\n' "$1" "$this_run" "$2" >> "$record"; }
 # The suites whose pass stays in its worktree, as each reads something its state does not name: the user's home, the
 # installed Chrome, and this Mac's Swift tools with a fresh clone from GitHub.
-LOCAL="|hook tests gate-read-only|gallery node tests|show-tell tests at its pin|"
+LOCAL="|hook tests gate-read-only|gallery node tests|the walk of the screens the change reaches|show-tell tests at its pin|"
 shares() { [ -n "$shared" ] && [[ "$LOCAL" != *"|$1|"* ]]; }
 keep_pass() {
     keep "$1" "$2"
@@ -230,7 +233,7 @@ left_by() {
 
 # take <number> <status>: keep how a suite ended, with what it left running stopped, and fail when it failed.
 take() {
-    local n=$1 title="${NAME[$1]} ($((SECONDS - BEGAN[$1])) s)" slowest left
+    local n=$1 title="${NAME[$1]} ($((SECONDS - BEGAN[$1])) s)" slowest left late
     left=$(left_by "$n")
     [ -z "$left" ] || stop_groups "$n"
     left=${left:+$'\n'"    left running, now stopped: $left"}
@@ -240,8 +243,10 @@ take() {
         return 1
     fi
     slowest=$(grep '^slowest:' "$work/$n.out" | sed 's/^/    /')
-    SAID[n]="  ✓ $title${slowest:+$'\n'$slowest}$left"
-    [ -z "${STATE[n]}" ] || moved_since "${REACHED[n]}" || keep_pass "${STATE[n]}" "${NAME[n]}"
+    # A walk whose time was up did not press it all.
+    late=$(grep '^The time was up' "$work/$n.out" | sed 's/^/    /')
+    SAID[n]="  ✓ $title${slowest:+$'\n'$slowest}${late:+$'\n'$late}$left"
+    [ -z "${STATE[n]}" ] || [ -n "$late" ] || moved_since "${REACHED[n]}" || keep_pass "${STATE[n]}" "${NAME[n]}"
     return 0
 }
 
@@ -304,6 +309,12 @@ suite() {
         esac
     fi
     start "$name" "$state" "$paths" "$@"
+}
+
+WALK="the walk of the screens the change reaches"
+# The walks the change reaches, or all of them under --all: their screens on a line, then the paths they rest on.
+walked_by_change() {
+    if [ "$ALL" = true ] || [ "$BASE_READ" = false ]; then echo bin/press-walk; else printf '%s' "$CHANGED"; fi | node ui-gallery/practice/reached.mjs ui-gallery/walk
 }
 
 # always <name> <command...>: a suite no pass is kept of, once a run.
@@ -411,6 +422,7 @@ suites() {
     tests_of heavy-suite "$PARTS"
     tests_of npm-ready
     tests_of practice-bb bin/npm-ready
+    tests_of practice-fence bin/practice-bb bin/npm-ready ui-gallery/practice
     tests_of papercut
     # The plugin's name, over every tracked file, at every run: one git grep, under a second.
     always "the plugin's name" bin/name-check
@@ -442,6 +454,16 @@ suites() {
     # It keeps its own passes, one per control, in the same record.
     if touches bb-plugin-visor || touches ui-gallery || touches bin/ui-gallery; then
         always "the two-press controls" bin/ui-gallery --presses
+    fi
+    # Each walk names the files it rests on, so no suite of it runs for a change that reaches none.
+    if touches bb-plugin-visor || touches ui-gallery || touches bin; then
+        local walked
+        if walked=$(walked_by_change); then
+            # shellcheck disable=SC2086 # neither a screen nor a path holds a space
+            [ -z "$walked" ] || suite "$WALK" "${walked#*$'\n'}" bin/press-walk --brief ${walked%%$'\n'*}
+        else
+            suite "$WALK" "ui-gallery/walk ui-gallery/practice" false
+        fi
     fi
     # Even under --all, only a change of the UI needs a gallery run: main itself has no change to stamp.
     if changed bb-plugin-visor/app || changed bb-plugin-visor/components; then

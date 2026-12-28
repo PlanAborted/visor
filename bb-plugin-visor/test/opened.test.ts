@@ -593,6 +593,25 @@ test("a read of the pull request from GitHub keeps the recorded difference when 
   assert.deepEqual(pull?.differs, DIFFERS);
 });
 
+test("a press that reads GitHub says why a pull request was not read", async (t) => {
+  let read: () => object | null = () => null;
+  const { harness, taskNow } = await pluginWith(t, { opened: [PULL] }, null, [VOICED], { pullStatus: () => read() });
+  await assert.rejects(harness.callRpc("pulls_refresh", { threadId: TASK }), /GitHub shows no shop pull request for the folder's branch/);
+  read = () => {
+    throw new Error("error connecting to api.github.com");
+  };
+  await assert.rejects(harness.callRpc("pulls_refresh", { threadId: TASK }), /the shop pull request: error connecting to api.github.com/);
+  read = () => ({ ...PULL, checks: "running" });
+  await harness.callRpc("pulls_refresh", { threadId: TASK });
+  assert.equal((await taskNow()).opened[0]?.checks, "running");
+});
+
+test("a press that reads GitHub names the pull request it did not read, and keeps what it read of the other", async (t) => {
+  const { harness, taskNow } = await pluginWith(t, { opened: [PULL, { ...PULL, repo: "gone", url: "https://github.com/me/gone/pull/2" }] }, { checks: "running" });
+  await assert.rejects(harness.callRpc("pulls_refresh", { threadId: TASK }), { message: "gone is not a repo of this task" });
+  assert.deepEqual((await taskNow()).opened.map((pull) => pull.checks), ["running", "passing"]);
+});
+
 test("a push that fails is told to the resting session once per commit, with what failed", async (t) => {
   const { harness, called, sent } = await pluginWith(t, { opened: [PULL] }, { checks: "running", head: "aaa", push: { from: "aaa", to: "bbb", forced: false } }, [VOICED], {
     pushPull: () => {

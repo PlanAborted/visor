@@ -1,4 +1,5 @@
 // The days Defer sets a thread aside until, each the local midnight that starts the day it returns.
+import { clockOf, dayShort } from "../read/time.js";
 
 const MONDAY = 1;
 
@@ -22,6 +23,13 @@ export const laterChoices = (now: Date): { label: string; until: number }[] => [
   ...(now.getHours() < EVENING ? [{ label: "This evening", until: midnightAfter(now, 0) + EVENING * HOUR_MS }] : []),
   { label: "Monday", until: CHOICES["next-week"].until(now) },
 ];
+
+/** When a task set aside returns: "15:21" today, "Tue 29 Dec" as a later day starts, "Tue 29 Dec, 00:21" within it. */
+export function returnSaid(until: number, now: number): string {
+  const at = new Date(until);
+  if (at.toDateString() === new Date(now).toDateString()) return clockOf(until);
+  return until === midnightAfter(at, 0) ? dayShort(until) : `${dayShort(until)}, ${clockOf(until)}`;
+}
 
 /** Local midnight that starts the day an `<input type="date">` value (YYYY-MM-DD) names. */
 export function midnightOf(day: string): number {

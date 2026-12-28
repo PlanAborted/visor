@@ -83,6 +83,7 @@ test("each stage's words name what Claude does there, one input for each", () =>
     [planned, 1, "Claude works on the plan"],
     [{ ...reopened(landed, { quote: "change it", reason: null }, 1), plan: planned.plan }, 1, "Claude works on the change"],
     [seedTask("x-answer-replied"), 2, "Claude writes the answer"],
+    [seedTask("answer"), 2, "Claude works on the answer"],
     [checking, 2, "The plugin runs the check"],
     [seedTask("checking-refused"), 2, "Claude fixes what the check refused"],
     [seedTask("x-report-writing"), 2, "Claude writes the report"],
