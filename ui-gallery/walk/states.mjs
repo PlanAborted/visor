@@ -47,7 +47,8 @@ export const PAGES = {
   'the plan was withdrawn, the session rests': ['Goes on by itself', 'Withdrawn: a step back took it back.'],
   'the plan was sent back, the session works': ['Changes the plan as asked', 'Too wide'],
   'the plan was sent back, the session rests': ['Goes on by itself', 'You asked for a change', 'Too wide'],
-  'the intent is found, no step yet, at rest': ['Goes on by itself', 'Claude drafts the plan', { not: 'In this step' }],
+  // Its page also lists what its session did, once another walk's press gave it a turn.
+  'the intent is found, no step yet, at rest': ['Goes on by itself', 'Claude drafts the plan'],
   'the intent is found, no step yet, at work': ['Plans the change', 'In this step'],
   'on main: waits for Claude to rest': ['Merges once Claude is done', 'Landing: waits for Claude to rest', { not: 'Last check' }],
   'on main: behind another task': ['It lands after Staff calendar view'],
@@ -168,6 +169,9 @@ async function rowIn(list, name, id) {
 const CUT = "it rests on the user's reaction";
 const MEANWHILE = 'ask: one question';
 const STOPS = 'at work on step 1';
+/** A session the plugin sends on, closed and opened again; and the most its two turns may take. */
+const REOPENED = 'every step done, no report';
+const SENT_ON_MS = 30_000;
 /**
  * The window says from 2 s to 32 s in view that it reconnects, and then that it gets no answer (app/outage.ts). bb tries
  * its socket again up to 30 s after the last try, and the tasks are read after that. Each has room for a busy Mac.
@@ -218,6 +222,28 @@ export const screens = {
       await page.close();
       record({ kind: 'rows', name: `the rows of ${states.length} states`, faults });
     }),
+  },
+  'states-reopened': {
+    reaches: ['bb-plugin-visor/domains/sessions/', 'bb-plugin-visor/domains/tasks/store.ts', 'bb-plugin-visor/app/chief.ts', 'bb-plugin-visor/read/queue.ts'],
+    walk: ({ open, record, inTime, hold, fresh, bb, thread, phone }) =>
+      hold(REOPENED, () => inTime('the row of a task opened again', async () => {
+        const id = thread(REOPENED);
+        await fresh(REOPENED);
+        // Its turn ends with nothing done, so the plugin sends it on once, and it rests there again.
+        const words = `Go on, at ${Date.now()}.`;
+        await bb('thread', 'tell', id, words);
+        const sentOn = async () => (await bb('thread', 'log', id, '--limit', '20')).split(words)[1]?.includes('visor_report_built') ?? false;
+        const rests = async () => (await sentOn()) && (await threadOf(bb, id)).status === 'idle';
+        const faults = [];
+        if (!(await until(rests, SENT_ON_MS))) faults.push('the plugin never sent the session on');
+        await bb('thread', 'archive', id);
+        const page = await open(LIST);
+        await bb('thread', 'unarchive', id);
+        let said = null;
+        if (!(await until(async () => (said = await rowIn(listOf(page, phone), REOPENED, id)) === 'Rests, no reason given'))) faults.push(`its row says "${said}", not "Rests, no reason given"`);
+        await page.close();
+        record({ kind: 'rows', name: 'the row of a task opened again', faults });
+      })),
   },
   'states-pages': pagesFrom(0),
   'states-pages-more': pagesFrom(1),

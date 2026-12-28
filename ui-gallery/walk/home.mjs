@@ -115,15 +115,15 @@ const answered = (page, reads, change, over = async () => false) => page.route(r
     await route.fulfill({ response, json: { ...said, result: change(said.result) } });
   } catch { await route.abort().catch(() => {}); }
 });
-/** The page as it stands where each of these reads failed, or answered `change` of its result; each works again from the press on, as one another task's change asks for before it would take the press away. meanwhile: what happens once the page is drawn, to have it read. */
-async function unread(page, again, fails, meanwhile) {
+/** The page as it stands where each of these reads failed, or answered `change` of its result; each works again from the press on, as one another task's change asks for before it would take the press away. meanwhile: what happens once the page is drawn, to have it read. of: the one thread whose read fails, as walks beside this one change other tasks. */
+async function unread(page, again, fails, meanwhile, of) {
   page.setDefaultTimeout(STEP_MS);
   await page.addInitScript(() => addEventListener('pointerdown', () => { window.walkPressed = true; }, true));
   let over = false;
   const pressed = async () => (over ||= await page.evaluate(() => window.walkPressed === true).catch(() => false));
   for (const [name, change] of Object.entries(fails)) {
     if (change) await answered(page, readOf(name), change, pressed);
-    else await page.route(readOf(name), async (route) => ((await pressed()) ? route.continue() : route.fulfill(json({ ok: false, error: { message: REFUSED } }, 500))));
+    else await page.route(readOf(name), async (route) => ((of && route.request().postDataJSON().threadId !== of) || (await pressed()) ? route.continue() : route.fulfill(json({ ok: false, error: { message: REFUSED } }, 500))));
   }
   await page.reload();
   await meanwhile?.(page);
@@ -140,8 +140,8 @@ export const screens = {
       const left = Date.now() - 3 * 60 * 60 * 1000;
       const lacks = (part) => (said) => ({ ...said, [part]: { ok: false, why: REFUSED } });
       /** One read that failed is said on the page, and a press reads it again. */
-      const again = (name, on, fails, { before = async () => {}, meanwhile = null, thing = readAgain, gone = REFUSED, ...ends } = {}) =>
-        press({ name: `read ${name} again`, on, steps: async (page) => { await before(page); await unread(page, thing, fails, meanwhile); }, press: thing }, { act: null, gone, ...ends });
+      const again = (name, on, fails, { before = async () => {}, meanwhile = null, of = null, thing = readAgain, gone = REFUSED, ...ends } = {}) =>
+        press({ name: `read ${name} again`, on, steps: async (page) => { await before(page); await unread(page, thing, fails, meanwhile, of); }, press: thing }, { act: null, gone, ...ends });
       // The read of every task took 2.4 to 3.5 s in this bb of over a hundred, on a laptop with other walks, and what the Overview reads as long (2026-12-27).
       const slow = { within: STEP_MS };
       await again('every task, never read', OVERVIEW, { tasks_all: null }, slow);
@@ -180,13 +180,14 @@ export const screens = {
         await again('a closed task', OVERVIEW, { task_get: null }, { thing: (page) => page.locator('[data-sidebar="sidebar"] [role="alert"]').filter({ hasText: /closed task/ }).getByRole('button', { name: 'Read again' }), gone: /closed tasks? did not load/, sidebar: true });
         // The page of an open task reads it anew: the list keeps what it read before, and names the task.
         const named = (page) => page.locator('[data-sidebar="sidebar"] [role="alert"]').filter({ hasText: 'Add tips at checkout was not read again' }).getByRole('button', { name: 'Read again' });
-        await again('an open task in the list', aboutOf(thread, 'day-tips'), { task_get: null }, { thing: named, gone: 'was not read again', sidebar: true });
+        await again('an open task in the list', aboutOf(thread, 'day-tips'), { task_get: null }, { of: thread('day-tips'), thing: named, gone: 'was not read again', sidebar: true });
       }
       // The practice bb's chief says no status line of its own, so its last answer is one here.
       const chat = `/threads/${(await rpc('chief_get', null)).threadId}`;
       const says = (line) => async (page) => {
         page.setDefaultTimeout(STEP_MS);
-        await page.route((url) => url.pathname === `/api/v1${chat}/timeline`, async (route) => {
+        // A long chat reads its older messages as a page of its own, which keeps its words: a second card there would stand above the screen.
+        await page.route((url) => url.pathname === `/api/v1${chat}/timeline` && !url.searchParams.has('beforeAnchorId'), async (route) => {
           try {
             const response = await route.fetch();
             const said = await response.json();
@@ -196,7 +197,8 @@ export const screens = {
         });
       };
       const task = `::task{id="${thread('day-merged')}"}`;
-      await again("a status line's task", chat, { task_get: null }, { before: says(task) });
+      // The read of every task holds this one too, and would take the failure away before the press.
+      await again("a status line's task", chat, { task_get: null, tasks_all: null }, { before: says(task), ...slow });
       await again("a status line's date", chat, { deferrals_all: null }, { before: says(task) });
       await again('what waits, in a message', chat, { tasks_all: null }, { before: says('::on-you'), ...slow });
       const beside = `::on-you\n\n::task{id="${thread('day-tips')}"}`;
@@ -207,7 +209,7 @@ export const screens = {
         await fresh('day-tips');
       };
       const named = (page) => page.locator(`${ON_PAGE} [role="alert"]`).filter({ hasText: 'Add tips at checkout was not read again' }).getByRole('button', { name: 'Read again' });
-      await hold('day-tips', () => again('an open task beside what waits', chat, { task_get: null }, { before: says(beside), meanwhile: changes, thing: named, gone: 'was not read again' }));
+      await hold('day-tips', () => again('an open task beside what waits', chat, { task_get: null }, { of: thread('day-tips'), before: says(beside), meanwhile: changes, thing: named, gone: 'was not read again' }));
     },
   },
   'beside-tasks': {

@@ -128,8 +128,10 @@ export interface TasksDeps {
   isDeferred(threadId: string): Promise<boolean>;
   /** A task's landing, a step's state or its hold changed: end the waits this ends (the sessions domain). */
   waitFactsChanged(threadId: string): Promise<void>;
-  /** A thread's task, or with null the set of open tasks, changed (the ranks and deferrals domains). */
+  /** A thread's task, or with null the set of open tasks, changed (the ranks and deferrals domains, and with null each window's copy of the chief's state). */
   changed(threadId: string | null): void;
+  /** Forget the move the session was last sent on (the sessions domain). */
+  dropSent(threadId: string): Promise<void>;
 }
 
 /** The children read in one call of bb's threads.list, the page the plugin reads bb's lists by (kernel/said.ts). */
@@ -831,6 +833,8 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
         // The interview lives under its own key: a task set with one replaces it there too.
         const { interview } = parsed.data;
         if (interview) await store.updateInterview(threadId!, () => ({ interview, out: null }));
+        // What the session was sent on was a move of the task before.
+        await deps.dropSent(threadId!);
         return { exitCode: 0, stdout: "Set." };
       },
     },

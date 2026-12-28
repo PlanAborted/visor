@@ -50,7 +50,7 @@ export interface StoreDeps {
   waitFactsChanged: (threadId: string) => Promise<void>;
   /** The task's ticket keys changed: the waits on it take its new name (the tasks domain). */
   keysChanged: (threadId: string) => Promise<void>;
-  /** A thread's task, or with null the set of open tasks, changed (the ranks and deferrals domains). */
+  /** A thread's task, or with null the set of open tasks, changed (the ranks and deferrals domains, and with null each window's copy of the chief's state). */
   changed: (threadId: string | null) => void;
 }
 

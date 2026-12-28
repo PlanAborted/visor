@@ -6,6 +6,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { useStill } from "./Button";
 import { BLED, BLEED, COLUMNS, INSET, PROOF } from "./columns";
 import { control, corner, edge, frame, rhythm, sheetInk, sheetType } from "./tokens";
 
@@ -99,6 +100,8 @@ export function Fold({ title, holds = null, under = null, defaultOpen = false, s
   const depth = useContext(FoldDepth);
   const place = useContext(HoldPlace);
   const row = useRef<HTMLButtonElement>(null);
+  // It can come under the finger where the press that redrew the sheet stood, as "Send the new answer".
+  const still = useStill();
   const turn = () => {
     if (open) place?.hold();
     setDrawn(true);
@@ -112,7 +115,7 @@ export function Fold({ title, holds = null, under = null, defaultOpen = false, s
   return (
     <div data-fold-part className="min-w-0">
       {open && place ? <Pinned row={row} title={title} holds={holds} onShut={shutFromPin} /> : null}
-      <button ref={row} type="button" data-fold-row aria-expanded={open} onClick={turn} className={FOLD_ROW}>
+      <button ref={row} type="button" data-fold-row inert={still} aria-expanded={open} onClick={turn} className={FOLD_ROW}>
         <Icon name="ChevronRight" aria-hidden="true" className={cn(FOLD_SIGN, "transition-transform duration-[180ms] motion-reduce:transition-none", open && "rotate-90")} />
         <FoldWords title={title} holds={holds} under={under} />
       </button>
@@ -134,8 +137,10 @@ export function Fold({ title, holds = null, under = null, defaultOpen = false, s
 
 /** A row on the columns of the folds that goes to another page: its sign stands on the right, as a fold's stands on the left. */
 export function GoRow({ title, holds = null, onClick }: { title: string; holds?: ReactNode; onClick: () => void }) {
+  // As a fold: it can come under the finger, and would take the user to its page.
+  const still = useStill();
   return (
-    <button type="button" onClick={onClick} className={cn(FOLD_ROW, "relative pr-8")}>
+    <button type="button" inert={still} onClick={onClick} className={cn(FOLD_ROW, "relative pr-8")}>
       <span aria-hidden="true" />
       <FoldWords title={title} holds={holds} />
       <Icon name="ChevronRight" aria-hidden="true" className={cn("absolute top-3 right-2 h-[1lh] w-4", sheetInk[2])} />

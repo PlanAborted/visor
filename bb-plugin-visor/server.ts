@@ -9,7 +9,7 @@
 // serves the rpc contract, the tools per thread and the bb visor command line from what the domains return.
 import { dirname, join } from "node:path";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { hostClient, rpcContract, sleepAware } from "./model/index.js";
+import { CHIEF_CHANGED, hostClient, rpcContract, sleepAware } from "./model/index.js";
 import { createContext } from "./domains/context/index.js";
 import { createSettings } from "./domains/settings/index.js";
 import { createRepos } from "./domains/repos/index.js";
@@ -128,10 +128,12 @@ export default async function plugin(bb: BbPluginApi) {
     isDeferred: (threadId) => deferrals.isDeferred(threadId),
     // The sessions and swarm domains are made below: a task's first write that can end a wait comes once the plugin runs.
     waitFactsChanged: async (threadId) => void (await Promise.all([sessions.taskChanged(threadId), swarm.changed(threadId)])),
+    dropSent: (threadId) => sessions.markSent(threadId, null),
     // The ranks and deferrals domains are made below: a task's write reaches them only after the plugin loaded.
     changed: (threadId) => {
       void ranks.republish();
-      if (!threadId) return;
+      // The chief's state holds what each open task was sent on, so a task opened again is read there anew.
+      if (!threadId) return void bb.realtime.publish(CHIEF_CHANGED, {});
       void deferrals.outgrow(threadId);
       void wakeOnAsk(threadId).catch((cause: unknown) => bb.log.warn(`nobody told of what ${threadId} asks: ${String(cause)}`));
     },

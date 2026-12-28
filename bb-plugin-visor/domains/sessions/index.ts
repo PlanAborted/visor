@@ -351,7 +351,7 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
       // something over waits, as before, for whoever holds the move.
       const next = moveOf(task, { working: false, pending: false });
       if (next.action) {
-        await bb.storage.kv.set(sentOnKey(threadId), sentKeyOf(next));
+        await markSent(threadId, sentKeyOf(next));
         await notice(threadId, {
           title: cleared ? "Your context was cleared to keep it small, and the task goes on" : "Your context was not cleared, and the task goes on",
           lines: cleared
@@ -546,6 +546,13 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     return (await readTask(thread.id))?.hold ? { wait: HELD_RETRY, recheckAt: Date.now() + HELD_RETRY_RECHECK_MS } : null;
   });
 
+  /** Keep the move a session was last sent on, or null for none. Each window then reads it: that mark alone tells a row that goes on by itself from one that rests there again. */
+  async function markSent(threadId: string, move: string | null): Promise<void> {
+    if (((await bb.storage.kv.get<string>(sentOnKey(threadId))) || null) === move) return;
+    await bb.storage.kv.set(sentOnKey(threadId), move ?? "");
+    bb.realtime.publish(CHIEF_CHANGED, {});
+  }
+
   /**
    * Send a resting session on when its move only sends it on and decides
    * nothing: the next step, the report, a plan, the pull request draft, failing
@@ -568,8 +575,7 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     // Nor after a turn that failed for good: that stop is the user's, as their list says.
     if (next.group !== "needs-you" || !next.action || next.fact) return false;
     if (alreadySent(await bb.storage.kv.get<string>(sentOnKey(threadId)), next)) return false;
-    await bb.storage.kv.set(sentOnKey(threadId), sentKeyOf(next));
-    bb.realtime.publish(CHIEF_CHANGED, {});
+    await markSent(threadId, sentKeyOf(next));
     await notice(threadId, sentOn(next.action.message));
     return true;
   }
@@ -604,7 +610,7 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
   async function forgetSent(threadId: string, restAt?: number): Promise<void> {
     const at = restAt ?? (await readTask(threadId))?.rest?.at;
     if (at !== undefined) await updateTask(threadId, (latest) => (latest.rest?.at === at ? { ...latest, rest: null } : latest));
-    await bb.storage.kv.set(sentOnKey(threadId), "");
+    await markSent(threadId, null);
   }
 
   async function sentMoves(): Promise<Record<string, string>> {
@@ -750,5 +756,5 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     return threadId;
   }
 
-  return { read, runAs, startedAs, startTask: start, askBuildReset, askReset, resetAsked: async (threadId: string) => (await bb.storage.kv.get<string>(resetKey(threadId))) === "asked", moved, sendOnce, watchBackground, settleWaiters, settleAll, settleDue, taskChanged, forgetSent, sentMoves, sendMissed, takeUp: saved.takeUp, restartForNewNames, turnOf: turns.turnOf, turnHandlers: turns.handlers, waitsOnBackground: (threadId: string) => waitsOnBackground(bb, threadId) };
+  return { read, runAs, startedAs, startTask: start, askBuildReset, askReset, resetAsked: async (threadId: string) => (await bb.storage.kv.get<string>(resetKey(threadId))) === "asked", moved, sendOnce, watchBackground, settleWaiters, settleAll, settleDue, taskChanged, markSent, forgetSent, sentMoves, sendMissed, takeUp: saved.takeUp, restartForNewNames, turnOf: turns.turnOf, turnHandlers: turns.handlers, waitsOnBackground: (threadId: string) => waitsOnBackground(bb, threadId) };
 }
