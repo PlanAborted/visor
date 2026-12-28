@@ -136,7 +136,7 @@ test("a base the remote does not have fails, and never shows an empty diff", asy
   const { dir, checkout } = project(t);
   const worktree = cut(dir, checkout);
   commit(worktree, "NOTES.md", "a note\n");
-  await assert.rejects(changes(worktree, "develop"));
+  await assert.rejects(changes(worktree, "develop"), /No branch develop to diff against/);
 });
 
 test("a repo with no remote reads its diff against the local main", async (t) => {
@@ -230,4 +230,36 @@ test("a landed file is read at both ends of its range, whatever the checkout hol
   const head = git(checkout, "rev-parse", "HEAD").trim();
   commit(checkout, "README.md", "moved on\n");
   assert.deepEqual(await sides({ path: checkout, base, head, was: "README.md", now: "README.md" }), { was: "one\n", now: "one\ntwo\n" });
+});
+
+/** A part's worktree, cut from its swarm's branch, which holds a commit that main lacks and that only this machine has. */
+function cutPart(dir: string, checkout: string) {
+  const worktree = join(dir, "part");
+  git(checkout, "checkout", "-q", "-b", "swarm/lead");
+  commit(checkout, "SWARM.md", "another part\n");
+  git(checkout, "worktree", "add", "-q", "-b", "part", worktree, "swarm/lead");
+  commit(worktree, "README.md", "one\ntwo\n");
+  return worktree;
+}
+
+test("a base branch that only this machine holds gives the change against it, in a repo with an origin", async (t) => {
+  const { dir, checkout } = project(t);
+  const worktree = cutPart(dir, checkout);
+  assert.deepEqual(await paths(worktree, "swarm/lead"), ["README.md"]);
+  assert.deepEqual(await sides({ path: worktree, base: "swarm/lead", head: null, was: "README.md", now: "README.md" }), { was: "one\n", now: "one\ntwo\n" });
+});
+
+test("a remote that cannot be reached fails the read, also for a base branch this machine holds", async (t) => {
+  const { dir, checkout } = project(t);
+  const worktree = cutPart(dir, checkout);
+  git(checkout, "remote", "set-url", "origin", join(dir, "gone.git"));
+  await assert.rejects(changes(worktree, "swarm/lead"), /gone\.git/);
+});
+
+test("a fetch that fails for a base branch the remote holds fails the read, and shows no change against the old base", async (t) => {
+  const { dir, elsewhere, checkout } = project(t);
+  const worktree = cut(dir, checkout);
+  moveBase(elsewhere, "OTHER.md");
+  writeFileSync(join(checkout, ".git/refs/remotes/origin/main.lock"), "");
+  await assert.rejects(changes(worktree, "main"), /main\.lock/);
 });

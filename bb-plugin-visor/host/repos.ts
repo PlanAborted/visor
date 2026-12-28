@@ -10,12 +10,17 @@ import { run, MAX, git, GIT } from "./run.js";
  * Where the branch left its base: the newest commit that HEAD and the base branch both hold.
  * The base holds a commit when its branch holds it on this machine or on the remote, as for
  * a task's work left; the remote branch is fetched first, so a base that moved since counts.
- * A repo with no origin has only its branch on this machine.
+ * A repo with no origin has only its branch on this machine, and so has a swarm's branch, which is never pushed.
  */
 async function forkPoint(path: string, base: string): Promise<string> {
   const name = base.replace(/^origin\//, "");
   const remotes = (await git(path, "remote")).split("\n");
-  if (remotes.includes("origin")) await git(path, "fetch", "--quiet", "origin", name);
+  if (remotes.includes("origin")) {
+    await git(path, "fetch", "--quiet", "origin", name).catch(async (cause: unknown) => {
+      // git's exit code is the same for a branch the remote lacks and a remote it cannot reach: only the remote's own list tells them apart.
+      if (await git(path, "ls-remote", "origin", `refs/heads/${name}`)) throw cause;
+    });
+  }
   const refs: string[] = [];
   for (const ref of [`refs/heads/${name}`, `refs/remotes/origin/${name}`]) {
     if (await git(path, "rev-parse", "--verify", "--quiet", ref).then(() => true, () => false)) refs.push(ref);
