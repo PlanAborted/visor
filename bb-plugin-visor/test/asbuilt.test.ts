@@ -102,6 +102,9 @@ test("visor_report_built refuses a report without the outline and the flow its p
   // A state the report's own ER field does not hold is refused.
   const machine = { field: "lists.state", states: [{ name: "draft" }, { name: "public" }], transitions: [] };
   assert.match(await refusal(harness, "visor_report_built", { ...BUILT, outline: OUTLINE, flow: FLOW, rules: RULES, er: STATUS_ER, states: [machine] }, context), /names "public", which lists\.state does not hold/);
+  // A container the plan never drew asks for the design that plan does not hold.
+  const mailer = { level: "container", scope: "the shop", elements: [{ id: "mail", name: "Mailer", kind: "container", does: "Mails the link", change: "added" }, { id: "shop-web", name: "Shop web", kind: "container", does: "Shows the prices", change: "changed" }], links: [] };
+  assert.match(await refusal(harness, "visor_report_built", { ...BUILT, structure: [C4_COMPONENT, mailer] }, context), /The work adds Mailer, which the plan did not draw and holds no design for/);
   // A change of six files is told in chapters, whose files it holds.
   assert.match(await refusal(harness, "visor_report_built", BUILT, context), /6 files beside its tests and small edits/);
   const chapters = [{ title: "The list opens by its link", why: "A client reads the prices with no account.", files: ["src"] }];

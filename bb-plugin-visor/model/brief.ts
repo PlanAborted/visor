@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { line } from "./line.js";
 
-const httpUrl = z.string().trim().regex(/^https?:\/\/\S+$/, "A web address: http or https, no spaces.").max(500);
+export const httpUrl = z.string().trim().regex(/^https?:\/\/\S+$/, "A web address: http or https, no spaces.").max(500);
 
 export const briefLinkSchema = z.object({ label: line, url: httpUrl });
 

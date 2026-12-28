@@ -190,6 +190,9 @@ The session plans the work as thin steps. Each step changes something you can te
 proves it. A heavy plan waits for your yes. A lighter plan waits only when it holds a choice of yours, changes your
 settings or what the guards let through, starts a swarm (section 6), or comes back after you sent it back.
 
+Large or repeated work gets its shape first. An agent that never gets your ask or Claude's first idea reads the goal and the facts, and returns
+two or three ways to do the whole work. The plan says which one won, against what, and why.
+
 ![A heavy plan: what cannot be undone, then two choices of yours, each with the recommended answer](img/plan-approval.png)
 
 > **Why it works this way** (principle 5).
@@ -272,7 +275,7 @@ flowchart TD
 |---|---|---|---|---|
 | Sources opened and a brief written | no | yes | yes | yes |
 | Intent interview, when the ask is not clear, or a brainstorm, when you ask to see what is possible | no | yes | yes | yes |
-| Plan | the intent and one step | plus a C4 view of the parts it changes | plus every view the report will draw | plus a doubt pass on its decisions |
+| Plan | the intent and one step | plus a C4 view of the parts it changes | plus every view the report will draw | plus a doubt pass on its decisions, as on a swarm's split |
 | The plan waits for your yes | only in a case named under Build | with a choice of yours, or a case named under Build | with a choice of yours, or a case named under Build | always |
 | Review agents | 1 | 1, or 2 when it shows on a screen or is in a work project | 2 | 3, then a last pass on the finished code |
 | The project's check: its quick form at hand-over, whole at the landing | yes | yes | yes | yes |

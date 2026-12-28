@@ -8,7 +8,7 @@ import { sessionKindOf } from "../read/tier.js";
 import { givesRefusal, splitProblem } from "../read/split.js";
 import { readWaitEnd } from "../read/waits.js";
 import plugin from "../server.js";
-import { BRIEF, call, DRAWN, GROUNDING, listedOpen, refusal, workHost } from "./support/host.js";
+import { BRIEF, call, DRAWN, GROUNDING, listedOpen, refusal, SHAPED, workHost } from "./support/host.js";
 import { commit, git } from "./support/repo.js";
 import { TASK, taskOnMain } from "./support/task-on-main.js";
 
@@ -116,8 +116,8 @@ async function chiefOn(t: TestContext, project: Record<string, unknown> = {}) {
     harness, spawned, taskNow, agreed,
     start: (more: object = {}) => call(harness, "visor_chief_start", input(more), asChief),
     refusedStart: (more: object) => refusal(harness, "visor_chief_start", input(more), asChief),
-    propose: (more: object = {}) => call(harness, "visor_propose_plan", { ...PLAN, split: SPLIT, ...more }, asLead),
-    refusedPlan: (more: object) => refusal(harness, "visor_propose_plan", { ...PLAN, split: SPLIT, ...more }, asLead),
+    propose: (more: object = {}) => call(harness, "visor_propose_plan", { ...PLAN, ...SHAPED, split: SPLIT, ...more }, asLead),
+    refusedPlan: (more: object) => refusal(harness, "visor_propose_plan", { ...PLAN, ...SHAPED, split: SPLIT, ...more }, asLead),
     decide: async () => {
       await harness.callAgentTool("visor_chief_tasks", { task: LEAD }, asChief);
       return harness.callAgentTool("visor_chief_decide", { goal: { fit: "none" }, task: LEAD, decision: "approve", reason: "It serves the agreed intent." }, asChief);
@@ -144,6 +144,9 @@ test("a lead's split is checked, waits on the user, and a later one with the sam
   await agreed();
   assert.match(await refusedPlan({ split: [] }), /give split/);
   assert.match(await refusedPlan({ split: [part("store", ["src"]), part("page", ["src/page"])] }), /both claim src:/);
+  const bare = await refusedPlan({ design: null, doubts: [] });
+  assert.match(bare, /splits the work over several sessions, and names no other shape/);
+  assert.match(bare, /Several sessions build on this split\. Spawn one doubt-pass agent/);
   assert.match(await propose(), /first split waits/);
   assert.deepEqual([(await taskNow()).plan?.status, (await taskNow()).swarm?.split], ["waiting", []], "no split is in force before it is approved");
   const off = await decide();

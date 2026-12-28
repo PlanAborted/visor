@@ -9,7 +9,7 @@ import { noticePart, type Kernel } from "../../kernel/index.js";
 import { until } from "./until.js";
 import { BRIEF, call, fakeSdk, GO, GROUNDING, WORK_PLUGIN_THREAD } from "./tools.js";
 
-export { BRIEF, call, DRAWN, GO, GROUNDING, INSTALLED_HERE, OPENED, REASONS, refusal, WORK_PLUGIN_THREAD } from "./tools.js";
+export { BRIEF, call, DRAWN, GO, GROUNDING, INSTALLED_HERE, OPENED, REASONS, refusal, SHAPED, WORK_PLUGIN_THREAD } from "./tools.js";
 
 
 type HostCall = Parameters<NonNullable<CreateFakePluginHostOptions["experimental_callHostRpc"]>>[0];

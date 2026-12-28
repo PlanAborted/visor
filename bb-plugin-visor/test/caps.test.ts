@@ -38,7 +38,7 @@ const IDENTIFIERS = new Set([
   "visor_intent.branches[].dependsOn[]",
   "visor_intent.branches[].rests[]",
   "visor_intent.branches[].changes[].rests[]",
-  ...["approach[].repo", "structure[].elements[].id", "outline.units[].id", "steps[].repo", "steps[].files[]", "split[].repo", "renames[].name", "renames[].left[].path", "states[].field"].map((path) => `visor_propose_plan.${path}`),
+  ...["approach[].repo", "structure[].elements[].id", "outline.units[].id", "steps[].repo", "steps[].files[]", "split[].repo", "renames[].name", "renames[].left[].path", "states[].field", "design.tools[].doc"].map((path) => `visor_propose_plan.${path}`),
   ...["changes[].repo", "structure[].elements[].id", "outline.units[].id", "doneWhen[].evidence[].file", "media[].file", "media[].before", "states[].field"].map((path) => `visor_report_built.${path}`),
   ...["document", "mockups[].file", "media[].file", "media[].before"].map((path) => `visor_report_answer.${path}`),
   "visor_propose_pulls.pulls[].repo",
@@ -64,6 +64,7 @@ const STORED_IDENTIFIERS = new Set([
   "task.outgoing.body.person",
   "task.plan.body.renames[].name",
   "task.plan.body.states[].field",
+  "task.plan.body.design.tools[].doc",
   ...["body.doneWhen[].evidence[].file", "body.media[].file", "body.media[].before", "body.states[].field", "body.landTitles[].repo", "ahead[]"].map((path) => `task.built.${path}`),
   // A report whose check runs keeps the same body until the plugin records it.
   ...["doneWhen[].evidence[].file", "media[].file", "media[].before", "states[].field", "landTitles[].repo"].map((path) => `task.checking.body.${path}`),

@@ -40,7 +40,13 @@ BODY = {
     "steps": [{"title": "Bring the parts together", "owner": "claude", "check": "The three places show one price on a local shop.", "serves": [1, 2, 3]},
               {"title": "Fix what the whole test run finds", "owner": "claude", "check": "Every test passes on the finished branch.", "serves": [1]}],
     "risk": {"reversible": True, "undo": "A revert brings back the three price files.", "reach": "Every customer who reads a price.", "unverified": []},
-    "notDoing": ["No price per shop."], "stakes": {"approachOpen": False, "wideReach": False}, "split": SPLIT,
+    "notDoing": ["No price per shop."],
+    "design": {"shapes": [{"shape": "One table holds each price, and the receipt, the page and the till read it.", "cost": "Nine files, and one place to change a price later."},
+                          {"shape": "A nightly job copies the prices into the three files.", "cost": "Four files, and a price is a day late."}],
+               "why": "A price is right everywhere at once, with nothing to keep in step.",
+               "tools": [{"tool": "Stripe Prices", "doc": "https://docs.stripe.com/products-prices/overview", "verdict": "Not taken: the till has no internet in the yard."}],
+               "proof": "The price rules are tested once on the table, and one press on each place proves it reads there. A run takes a minute."},
+    "stakes": {"approachOpen": False, "wideReach": False}, "split": SPLIT,
 }
 
 

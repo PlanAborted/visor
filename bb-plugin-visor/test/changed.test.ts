@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { decidedBuilt, decidedPlan, openRows, planChange, reportChange } from "../read/changed.js";
 import { doneLines } from "../read/interview.js";
+import { SHAPED } from "./support/host.js";
 import { seedTask } from "./support/seeds.js";
 
 const report = seedTask("x-built-back");
@@ -35,6 +36,7 @@ test("a first report, and one with no line as it was, is read whole", () => {
 
 test("a plan names the steps that changed by their place, and those that are gone", () => {
   assert.deepEqual([planChange(plan)?.steps, planChange(plan)?.gone, planChange(plan)?.sameReach], [{ changed: [2], same: [0, 1, 3] }, [], true]);
+  assert.deepEqual([planChange(plan)?.sameDesign, planChange({ ...plan, body: { ...plan.body, design: SHAPED.design } })?.sameDesign], [true, false]);
   const shorter = planChange({ ...plan, body: { ...plan.body, steps: plan.body.steps.slice(0, 2), notDoing: ["No partial refund."] } })!;
   assert.deepEqual([shorter.steps.changed, shorter.gone.length, shorter.count, shorter.sameLeftOut], [[], 2, 2, false]);
 });

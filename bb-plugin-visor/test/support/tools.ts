@@ -106,3 +106,17 @@ export function fakeSdk(given: CreateFakePluginHostOptions["sdk"] = {}): never {
     },
   } as never;
 }
+
+/** How a test's large plan was shaped, and what doubted it: a swarm's split gives both. */
+export const SHAPED = {
+  design: {
+    shapes: [
+      { shape: "One store serves every price, and each page reads it.", cost: "Four files, and one page to change later." },
+      { shape: "Each page keeps its own prices.", cost: "Twelve files, and every page to change later." },
+    ],
+    why: "One price is changed in one place.",
+    tools: [{ tool: "PriceDesk", doc: "https://pricedesk.example/docs/lists", verdict: "Ours wins: it holds no price per loaf." }],
+    proof: "The store's rules are tested once on the store, and one press proves the page. A run takes a minute.",
+  },
+  doubts: [{ claim: "Each page can read the store.", holds: true, reason: "They run in one app." }],
+};

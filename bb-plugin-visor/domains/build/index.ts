@@ -13,6 +13,7 @@ import { draftMessage, hasLanded, nothingToLand, progressOf } from "../../read/m
 import { chaptersRefusal, FILES_IN_VIEW, SMALL_EDIT_LINES } from "../../read/chapters.js";
 import { derivedBuilt } from "../../read/derive.js";
 import { builtProblems, DIAGRAM_FLOOR, doneWhenRefusal, realLeftOf, refusalOf } from "../../read/plan.js";
+import { undesignedRefusal } from "../../read/design.js";
 import { leadRefusal, takeBranch } from "../../read/split.js";
 import { needsLastPass, reviewAgents } from "../../read/tier.js";
 import { PLAIN_MAX, PLAIN_RULE } from "../../read/plain.js";
@@ -290,7 +291,7 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
       // A swarm's split is its chapters, and its lead reads a part by the files the split gives it.
       const told = task?.swarm || task?.part ? null : await untoldOf(threadId, task, built);
       // Every check of the report's shape runs before any refuses, so a refused report names all its problems at once.
-      const unanswered = refusalOf([...builtProblems(built, provenLines(task), task?.plan?.body ?? null), told?.refusal ?? null]);
+      const unanswered = refusalOf([...builtProblems(built, provenLines(task), task?.plan?.body ?? null), undesignedRefusal(task?.plan?.body ?? null, built, { threadId, level: task?.tier?.level ?? "medium", task }), told?.refusal ?? null]);
       if (unanswered) return refuse(unanswered);
       if (built.media.length > 0) {
         const storage = await bb.sdk.threads.storageLocation({ threadId });

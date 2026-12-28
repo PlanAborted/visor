@@ -178,6 +178,7 @@ export default async function plugin(bb: BbPluginApi) {
     askBuildReset: (threadId) => sessions.askBuildReset(threadId),
     namesIn: (threadId, names) => repos.namesIn(threadId, names),
     splitRepos: repos.splitRepos,
+    reposOf: repos.reposOf,
     describeCard: tickets.describeCard,
     mirrorSteps: tickets.mirrorSteps,
     // The swarm domain is made below: a split comes into force only once the plugin runs.

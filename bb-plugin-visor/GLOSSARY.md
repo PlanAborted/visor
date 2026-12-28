@@ -106,7 +106,8 @@ the panes use these words and define none of them again. Each term serves one li
   at the landing. In *crunch mode* it runs neither.
 - **Crunch mode**: a project whose checks and review agents are off for a while. Only your word turns it on or off.
 - **Test slot**: the turn a heavy test run takes on the Mac, so parallel sessions' runs queue (`bin/heavy-suite`).
-- **Doubt pass**: the agent that doubts a heavy plan's decisions before you read it.
+- **Design pass**: the agent that finds the shapes of a large or repeated work from its goal and facts, without the ask or what the brief builds, before it is planned.
+- **Doubt pass**: the agent that doubts the decisions of a heavy plan or a swarm's split before you read it.
 - **Review agents**: agents that read the task's diff without the session's reasoning. The tier
   names them. A heavy task ends on a **last pass**: a new correctness-critic that reads the finished code whole.
 - **Drift**: a place where the work departs from the plan or the ticket in a way that changes what

@@ -6,7 +6,7 @@ import { useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../../server";
 import { userPhaseSince } from "../../read/overview";
-import { count, type Plan, type PlanArtifact, type Task } from "../../model";
+import { count, type Design, type Plan, type PlanArtifact, type Task } from "../../model";
 import { planChange, type PlanChange } from "../../read/changed";
 import { doneLines } from "../../read/interview";
 import { drawnOf, drawsAny } from "../../read/mermaid";
@@ -20,13 +20,14 @@ import { earlierRevisions, failingDoubts, heldDoubts, planStateLines } from "../
 import { ShowBack } from "../ShowAction";
 import { Diagrams } from "../Structure";
 import { HowItRuns, SplitRows } from "../swarm";
-import { Behind, Button, ClaimRow, Claims, Mark, NoteField, RowNumber, Sheet, SheetBar, SheetChoice, SheetQuestion, SheetQuestions, PartsLine, SheetPart, sheetInk, space, type, useAct, Written, type FoldPart } from "../ui";
+import { Behind, Button, ClaimRow, Claims, ExternalLink, Mark, NoteField, RowNumber, Sheet, SheetBar, SheetChoice, SheetQuestion, SheetQuestions, PartsLine, SheetPart, sheetInk, space, type, useAct, Written, type FoldPart } from "../ui";
 import { undone, useHoldsRow, useQuietLine, warned } from "./parts";
 import type { AskSheet } from "./sheet";
 
 /** The mark of a row that states a fact and claims no check. */
 const PLAIN = <Mark name="none" />;
 const LOCK = <Mark name="lock" />;
+const SHAPE_LABEL = "The shape of the work";
 
 /** A plan's steps in order, or those at `places` alone, each beside its check. A step that a revert does not undo says so there. */
 function StepRows({ plan, task, places = null, gone = [] }: { plan: Plan; task: Task; places?: readonly number[] | null; gone?: readonly string[] }) {
@@ -135,6 +136,26 @@ function Touches({ plan, task }: { plan: Plan; task: Task }) {
   );
 }
 
+const Shape = ({ design }: { design: Design }) => (
+  <Claims>
+    <ClaimRow mark={PLAIN} claim={design.shapes[0]!.shape} proof={design.why} />
+  </Claims>
+);
+
+function Weighed({ design }: { design: Design }) {
+  const [chosen, ...others] = design.shapes;
+  return (
+    <Claims>
+      <ClaimRow mark={PLAIN} claim="What the chosen shape costs" proof={chosen!.cost} />
+      {others.map((other, index) => <ClaimRow key={index} mark={PLAIN} claim={`Not chosen: ${other.shape}`} proof={other.cost} />)}
+      {design.tools.map((tool, index) => <ClaimRow key={`tool-${index}`} mark={PLAIN} claim={<ExternalLink url={tool.doc} dense>{tool.tool}</ExternalLink>} proof={tool.verdict} />)}
+      <ClaimRow mark={PLAIN} claim="How it is proven" proof={design.proof} />
+    </Claims>
+  );
+}
+
+const weighedOf = ({ shapes, tools }: Design) => [count(shapes.length - 1, "other shape"), tools.length > 0 ? count(tools.length, "tool") : null].filter((each) => each !== null).join(", ");
+
 const keptNames = (plan: Plan) => plan.renames.flatMap((rename) => rename.left.map((file) => ({ ...file, name: rename.name })));
 const leavesOut = (plan: Plan): boolean => plan.notDoing.length + keptNames(plan).length > 0;
 
@@ -169,6 +190,7 @@ function backgroundOf(artifact: PlanArtifact, task: Task, roots: PathRoots): rea
   const repos = spansRepos([...plan.steps.map((step) => step.repo), ...plan.approach.map((change) => change.repo)]);
   const claims = (rows: ReactNode) => <Claims>{rows}</Claims>;
   return [
+    plan.design ? { title: "What it was weighed against", holds: weighedOf(plan.design), body: <Weighed design={plan.design} /> } : null,
     plan.context.length > 0
       ? {
           title: "What the plan rests on",
@@ -251,6 +273,7 @@ export function usePlanParts(threadId: string, task: Task): readonly (FoldPart |
           ),
         }
       : null,
+    plan.design ? { title: SHAPE_LABEL, body: <Shape design={plan.design} /> } : null,
     plan.split.length > 0 ? { title: "The split", holds: count(plan.split.length, "part"), body: <SplitRows split={plan.split} /> } : null,
     { title: "What it touches", body: <Touches plan={plan} task={task} /> },
     leavesOut(plan) ? { title: "Not in this plan", body: <LeftOut plan={plan} roots={roots} /> } : null,
@@ -300,7 +323,7 @@ function PlanSheet({ threadId, task, artifact }: { threadId: string; task: Task;
         <div className={cn("flex flex-col", space.gap[1])}>
           {undo ? <p>{plan.risk.undo}</p> : null}
           {parts > 0 ? <p>They are built at the same time, on one branch of their own. Main does not change until you accept the whole.</p> : undo ? null : <p>{task.intent ?? plan.intent}</p>}
-          {change ? <p>{change.note ? <>You asked: <b className={cn("font-semibold", sheetInk[1])}>{change.note}</b>. </> : null}{change.count === 0 ? "No step changed since you read it." : `${upperFirst(count(change.count, "step"))} changed since you read it.`}</p> : null}
+          {change ? <p>{change.note ? <>You asked: <b className={cn("font-semibold", sheetInk[1])}>{change.note}</b>. </> : null}{change.count === 0 ? "No step changed since you read it." : `${upperFirst(count(change.count, "step"))} changed since you read it.`}{change.sameDesign ? null : " The shape of the work changed."}</p> : null}
           {planStateLines(artifact).map((line) => <p key={line}>{line}</p>)}
         </div>
       }
@@ -320,6 +343,7 @@ function PlanSheet({ threadId, task, artifact }: { threadId: string; task: Task;
       ))}</SheetQuestions> : null}
       proof={
         <>
+        {plan.design ? <SheetPart label={SHAPE_LABEL}><Shape design={plan.design} /></SheetPart> : null}
         {split.length > 0 ? <><SheetPart label={`The ${split.length} parts`}><SplitRows split={split} /></SheetPart><HowItRuns split={split} /></> : null}
         {change ? (
           <ChangedPlan plan={plan} task={task} roots={roots} change={change} />

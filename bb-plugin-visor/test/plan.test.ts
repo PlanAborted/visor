@@ -467,6 +467,19 @@ test("a plan decision is written before the session hears of it, approved or sen
   }
 });
 
+test("repeated steps ask for a design while they are ahead, and never once they started", async (t) => {
+  const { call, setUp } = await host(t);
+  await setUp("visor_begin", { title: "The task" });
+  await setUp("visor_ground", GROUNDING);
+  await setUp("visor_brief", BRIEF);
+  await setUp("visor_intent", { ask: "Fix the ovens", asStated: true });
+  const fixes = (count: number) => ({ ...BODY, steps: ["door", "fan", "lamp", "timer"].slice(0, count).map((name) => planned(`Fix the ${name}`)) });
+  assert.match((await call("visor_propose_plan", fixes(4))).text, /repeats "fix" in 4 steps or more/);
+  await setUp("visor_propose_plan", fixes(3));
+  await setUp("visor_step", { number: 1, state: "doing" });
+  assert.match((await call("visor_propose_plan", { ...fixes(4), revision: "The timer fails too." })).text, /Plan v2 applies now/);
+});
+
 test("steps sized again keep what the steps of the same title did, and never drop one that started", async (t) => {
   const { call, task, setUp } = await host(t);
   await setUp("visor_begin", { title: "The task" });

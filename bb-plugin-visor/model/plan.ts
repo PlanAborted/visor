@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { frame } from "./artifact.js";
 import { optionSchema } from "./decisions.js";
+import { designSchema } from "./design.js";
 import { line, repoName } from "./line.js";
 import { approverSchema } from "./records.js";
 import { splitPartSchema } from "./split.js";
@@ -103,7 +104,9 @@ export const planSchema = z.object({
   realSystems: z.array(realSystemSchema).max(MAX_REAL_SYSTEMS).default([]),
   /** Null on a plan proposed before tiers; the tool that proposes one requires it. */
   stakes: stakesSchema.nullable().default(null),
-  /** A heavy plan's claims, doubted before the user sees them. */
+  /** How the work was shaped, on a large or repeated one (read/design.ts); null on any other plan. */
+  design: designSchema.nullable().default(null),
+  /** The claims of a heavy plan or a swarm's split, doubted before the user sees them. */
   doubts: z.array(doubtSchema).max(8).default([]),
 });
 export type Plan = z.infer<typeof planSchema>;

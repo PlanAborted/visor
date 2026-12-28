@@ -72,6 +72,7 @@ export interface PlanChange {
   steps: Split<number>;
   /** The titles of the steps that are gone. */
   gone: string[];
+  sameDesign: boolean;
   sameReach: boolean;
   sameLeftOut: boolean;
 }
@@ -92,6 +93,7 @@ export function planChange({ before, body }: Pick<PlanArtifact, "before" | "body
     count: steps.changed.length + gone.length,
     steps,
     gone,
+    sameDesign: alike(body.design, was.design),
     sameReach: alike([body.risk, body.realSystems, body.structure.at(-1)], [was.risk, was.realSystems, was.structure.at(-1)]),
     sameLeftOut: alike([body.notDoing, body.renames], [was.notDoing, was.renames]),
   };

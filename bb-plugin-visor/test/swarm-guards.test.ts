@@ -9,7 +9,7 @@ import { storedTaskSchema, type SplitPart } from "../model/index.js";
 import { planIsUsers } from "../read/asks.js";
 import { leadRefusal, NeedState, partBrief, partChanges, partOf, splitRefusal } from "../read/split.js";
 import { reviewAgents } from "../read/tier.js";
-import { BRIEF, DRAWN, GROUNDING, REASONS, refusal } from "./support/host.js";
+import { BRIEF, DRAWN, SHAPED, GROUNDING, REASONS, refusal } from "./support/host.js";
 import { commit, git } from "./support/repo.js";
 import { asks, BRANCH, CHIEF, draft, LANDED, LEAD, LEAD_2, part, STORE, swarmOn } from "./support/swarm.js";
 import { TASK, taskOnMain } from "./support/task-on-main.js";
@@ -198,7 +198,7 @@ for (const how of ["ends in the part", "goes with the part's restart"]) test(`a 
   assert.equal(await until(statusNow, (status) => status !== "waiting", "the question's end"), "withdrawn");
 });
 
-const plan = (split: SplitPart[]) => ({ revision: "Two repos.", intent: "The shop shows its price list.", split, steps: [{ title: "Bring the parts together", owner: "claude", check: "It loads." }], context: [{ text: "No price." }], approach: [{ text: "Two parts." }], changesData: false, renames: [], realSystems: [], ...DRAWN, risk: { reversible: true, undo: "A revert undoes it.", reach: "One page." }, stakes: { approachOpen: false, wideReach: false } });
+const plan = (split: SplitPart[]) => ({ revision: "Two repos.", intent: "The shop shows its price list.", split, steps: [{ title: "Bring the parts together", owner: "claude", check: "It loads." }], context: [{ text: "No price." }], approach: [{ text: "Two parts." }], changesData: false, renames: [], realSystems: [], ...DRAWN, ...SHAPED, risk: { reversible: true, undo: "A revert undoes it.", reach: "One page." }, stakes: { approachOpen: false, wideReach: false } });
 
 test("a split is refused where a part would run a whole check, or land another way than its lead", async (t) => {
   const noQuick = await swarmOn(t, [STORE, SEARCH], {}, { quickCheck: undefined });

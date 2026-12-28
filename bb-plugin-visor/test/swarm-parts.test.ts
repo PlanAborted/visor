@@ -11,7 +11,7 @@ import type { ChiefState, SplitPart } from "../model/index.js";
 import { moveOf } from "../read/move.js";
 import { queueOf, shownMoveOf } from "../read/queue.js";
 import { splitRefusal } from "../read/split.js";
-import { DRAWN } from "./support/host.js";
+import { DRAWN, SHAPED } from "./support/host.js";
 import { commit, git } from "./support/repo.js";
 import { asks, BRANCH, CHIEF, DONE, draft, LANDED, LEAD, PAGE, part, REPORT, STORE, swarmOn } from "./support/swarm.js";
 import { GO } from "./support/tools.js";
@@ -486,7 +486,7 @@ test("a lead whose context was cleared finds its split and each part's state in 
 test("a split names each repo once, by its folder, and refuses one that is no project", async (t) => {
   const { refused, settled } = await swarmOn(t, [STORE, PAGE]);
   await settled();
-  const plan = (split: SplitPart[]) => ({ revision: "Two repos.", intent: "The shop shows its price list.", split, steps: [{ title: "Bring the parts together", owner: "claude", check: "It loads." }], context: [{ text: "No price." }], approach: [{ text: "Two parts." }], changesData: false, renames: [], realSystems: [], ...DRAWN, risk: { reversible: true, undo: "A revert undoes it.", reach: "One page." }, stakes: { approachOpen: false, wideReach: false } });
+  const plan = (split: SplitPart[]) => ({ revision: "Two repos.", intent: "The shop shows its price list.", split, steps: [{ title: "Bring the parts together", owner: "claude", check: "It loads." }], context: [{ text: "No price." }], approach: [{ text: "Two parts." }], changesData: false, renames: [], realSystems: [], ...DRAWN, ...SHAPED, risk: { reversible: true, undo: "A revert undoes it.", reach: "One page." }, stakes: { approachOpen: false, wideReach: false } });
   assert.match(await refused("visor_propose_plan", plan([STORE, { ...part("page"), repo: "nowhere" }])), /page: No bb project named nowhere/);
   assert.match(await refused("visor_propose_plan", plan([{ ...STORE, repo: "shop" }, { ...part("page"), owns: ["src/store"] }])), /both claim src\/store/);
 });

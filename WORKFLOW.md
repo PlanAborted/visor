@@ -184,7 +184,10 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
    main check still runs on each new main commit. The chief's row and `visor_chief_tasks` name each folder in it (`domains/settings/index.ts#crunchFolders`). A task above light builds only on a plan proposed at
    its tier (`read/tier.ts#planCovers`). The plan waits for you only when it is heavy, follows one you sent back, holds a decision you did not take, or changes a settings
      profile or the policy file, which the chief cannot approve for you
-   (`read/asks.ts#planWaits`). A light plan draws a C4 view of the parts it changes, and a medium or heavy plan every view its report draws (`read/plan.ts#planViewsRefusal`). When a plan renames what you or an agent see, one
+   (`read/asks.ts#planWaits`). A light plan draws a C4 view of the parts it changes, and a medium or heavy plan every view its report draws (`read/plan.ts#planViewsRefusal`). A plan that splits the work over a swarm, adds a container or repeats one verb in four steps or more holds its `design`:
+   the shapes that were compared, why one won, the standard tools read and what proves it (`read/design.ts#designRefusal`). The `design-pass` agent finds the shapes from `bb visor design <thread>`, which prints the goal and the facts and
+   never the ask nor what the brief builds (`read/design.ts#designBrief`). A quick task, an answer task and a part of a swarm give none, and a report that adds a container its plan never drew is sent back for one (`read/design.ts#undesignedRefusal`). A heavy plan and a swarm's split also hold
+   the claims a `doubt-pass` agent doubted. When a plan renames what you or an agent see, one
    step names every file of the task's repos that holds the old name, or the plan keeps the
    file with why (`read/plan.ts#sweepRefusal`). Each change the work makes to what a real system
    holds (a budget, a transfer, a ticket, a deploy) is in the plan's `realSystems`, with the step that proposes
@@ -904,11 +907,11 @@ What each decision rests on, and who holds it. The principles are in `./claude/`
 
 | Decision | Its sources | Held by |
 |---|---|---|
-| Code structure | `./claude/ENGINEERING.md#Non-negotiables across all code`, `./claude/STANDARDS.md#The layered contract`, the repo's `AGENTS.md`, `CLAUDE.md` and records | Every change task, `correctness-critic`, `doubt-pass` |
+| Code structure | `./claude/ENGINEERING.md#Non-negotiables across all code`, `./claude/STANDARDS.md#The layered contract`, the repo's `AGENTS.md`, `CLAUDE.md` and records | Every change task, `correctness-critic`, `design-pass`, `doubt-pass` |
 | UI | *A UI builds on a design system* (`./claude/ENGINEERING.md#A UI builds on a design system`), the repo file that names its design system | Every change task, `correctness-critic` |
 | Data | *One-off scripts & data migrations* (`./claude/STANDARDS.md#One-off scripts & data migrations`), *Real systems run on my go* (`./claude/rules/working-rules.md#Real systems run on the user's go`) | Every change task; `gate-real-systems.sh` refuses the run |
 | Scope | The ticket, the agreed intent, `./claude/ENGINEERING.md#A steer outside the intent is a change of intent` | Every task, `verification-skeptic`, the chief |
-| Tests | `./claude/STANDARDS.md#Tests describe behavior, not implementation`, `./claude/rules/working-rules.md#Goal-Driven Execution` | Every change task, `correctness-critic` |
+| Tests | `./claude/STANDARDS.md#Tests describe behavior, not implementation`, `./claude/STANDARDS.md#Test each behaviour once, at the lowest level that can prove it`, `./claude/rules/working-rules.md#Goal-Driven Execution` | Every change task, `correctness-critic` |
 | A finding in a peer review | `STANDARDS.md`, the repo's records, `CLAUDE.md` and `AGENTS.md` | The peer review's session, `survival-pass` |
 
 Still open, in a work folder whose `CLAUDE.md` the plugin hands:

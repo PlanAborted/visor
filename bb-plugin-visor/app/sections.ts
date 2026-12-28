@@ -264,7 +264,9 @@ export const PLAN_SHEET: SheetMap = {
     // Each choice opens on the option the user took in an earlier version, and unpicked where they took none.
     choice: ["body.decisions", "taken"],
     proof: [
-      // On the plan of a swarm's lead: a row for each part, first.
+      // On a large or repeated work: the shape that won and why, then the others behind a press.
+      "body.design",
+      // On the plan of a swarm's lead: a row for each part.
       "body.split",
       "body.steps:all",
       "body.risk:reach",

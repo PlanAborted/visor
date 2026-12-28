@@ -10,7 +10,7 @@ import plugin from "../server.js";
 import type { Row } from "../kernel/said.js";
 import { TASK_COMMAND } from "../read/move.js";
 import { commit, fixture, git } from "./support/repo.js";
-import { workHost } from "./support/host.js";
+import { BRIEF, GROUNDING, workHost } from "./support/host.js";
 
 const TASK = "thr_task";
 const shop = fixture("cli-", (dir) => {
@@ -136,6 +136,20 @@ test("link records a worktree that exists, and a checkout bb does not know fails
   assert.equal(unknown.exitCode, 1);
   assert.ok((unknown.stderr ?? "").length > 0);
   assert.equal((await harness.runCli(["link", TASK, "a", "b"])).exitCode, 1);
+});
+
+test("design prints a task's goal, facts and repos, and never its ask nor what its brief builds", async (t) => {
+  const { harness, repo } = await host(t);
+  await harness.runCli(["set", TASK, JSON.stringify(STEPS)]);
+  assert.match((await harness.runCli(["design", TASK])).stderr ?? "", /no grounding and no brief yet/);
+  // The task's own ticket is the ask in another place.
+  const ticket = { id: "ticket", kind: "ticket", ref: "SHOP-1", seen: "It asks for a crawler of our own." };
+  const interview = { ask: "Press every button with a crawler.", asStated: true, branches: [] };
+  const brief = { ...BRIEF, build: "A crawler of our own that presses each button.", version: 1, at: 1 };
+  await harness.runCli(["set", TASK, JSON.stringify({ ...STEPS, keys: ["SHOP-1"], repos: [{ name: "api", path: "/tmp/api-task", base: "main" }], interview, brief, grounding: { ...GROUNDING, sources: [...GROUNDING.sources, ticket], facts: [{ ...GROUNDING.facts[0], sources: ["export-code", "ticket"] }], at: 1 } })]);
+  const printed = out(await harness.runCli(["design", TASK]));
+  for (const text of [BRIEF.problem, GROUNDING.end.after, GROUNDING.end.today, GROUNDING.end.who, GROUNDING.consumers[0]!.who, GROUNDING.consumers[0]!.via, "/tmp/api-task", GROUNDING.facts[0]!.text, GROUNDING.sources[0]!.seen, repo]) assert.ok(printed.includes(text), text);
+  assert.doesNotMatch(printed, /crawler|Build it|SHOP-1/);
 });
 
 test("plan proposes a plan and refuses one that does not parse", async (t) => {

@@ -4,6 +4,7 @@ export * from "./steps.js";
 export * from "./structure.js";
 export * from "./rules.js";
 export * from "./tier.js";
+export * from "./design.js";
 export * from "./decisions.js";
 export * from "./interview.js";
 export * from "./brief.js";

@@ -470,7 +470,26 @@ seeds["x-plan-sweep"] = dict(project="kit", title="Rename Task pane", task=base(
 
 # ── A medium plan that waits: long decisions, and no context, approach, diagram or doubt ──
 NO_TRACKER = "Not read: This project names no tracker in the plugin's projects setting."
+# The longest design a plan holds: three shapes, four tools, an address with no space to break at.
+LONG_DESIGN = {
+    "shapes": [
+        {"shape": "The booking service owns every booking, and the calendar, the till, the staff app and the reminder job each ask it for the ones they show, through the one endpoint it already serves to the customer app.",
+         "cost": "Fourteen files in two repos, one more request each time the calendar opens, and a contract that four callers rest on from then on."},
+        {"shape": "Each app keeps its own copy of the bookings and a queue tells every copy of a change, so no app ever waits on another one.",
+         "cost": "Twenty-six files, a queue to run and watch, and a copy that can be a few seconds late on a busy Saturday."},
+        {"shape": "One read-only view in the database joins what every app needs, and each app reads the view with a query of its own.",
+         "cost": "Six files, and every later change to a table has to keep the view's columns for apps nobody can see from the database."}],
+    "why": "It is the only one where a double booking is refused in one place, and it adds nothing to run at night when nobody is there to look at it.",
+    "tools": [
+        {"tool": "PostgreSQL exclusion constraints with a tstzrange per bay", "doc": "https://www.postgresql.org/docs/current/ddl-constraints.html#DDL-CONSTRAINTS-EXCLUSION", "verdict": "Taken: it refuses two bookings of one bay at one time, with no code of ours."},
+        {"tool": "Debezium", "doc": "https://debezium.io/documentation/reference/stable/connectors/postgresql.html", "verdict": "Not taken: it needs a Kafka cluster for one shop's bookings."},
+        {"tool": "Temporal", "doc": "https://docs.temporal.io/workflows", "verdict": "Not taken: no step of a booking waits longer than a request."},
+        {"tool": "Playwright", "doc": "https://playwright.dev/docs/test-parallel", "verdict": "Taken for the four end to end runs, one for each app."}],
+    "proof": "Overlaps, cancels and moves are tested once on the booking service. A check reads that all four apps call it. One end to end run in each app proves its own press. Together they take ninety seconds.",
+}
+
 medium_body = {
+    "design": LONG_DESIGN,
     "intent": "A customer who moves their booking to another shop keeps their place in that shop's queue and their bake credits.",
     "context": [], "approach": [], "diagram": None, "structure": [], "outline": None, "changesData": False, "er": None,
     "decisions": [
@@ -544,6 +563,7 @@ seeds["x-go-early"] = dict(project="shop", title="Check staging", task=base(
 
 # ── A plan the user approved with a note: C4 and the code outline drawn open, a doubt that holds and one that does not ──
 approved_body = {
+    "design": LONG_DESIGN,
     "intent": "A customer sees a receipt for each bake in the app.",
     "context": [{"text": "Receipts are emailed only.", "source": "src/receipts.ts:8"}],
     "approach": [{"text": "The API serves a receipt per booking, and the app lists them.", "repo": "shop"}],
