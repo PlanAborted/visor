@@ -1,6 +1,6 @@
 // The sheet beside a task's stages: what waits on the user in the stage shown, or, when nothing does, a calm sheet that
 // says where the stage stands and what Claude does now, over the stage's own record (record.tsx).
-import { useContext, useState } from "react";
+import { useContext } from "react";
 import { useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import { cn } from "@/lib/utils";
@@ -197,14 +197,13 @@ function SwarmSheet({ threadId, task, swarm }: { threadId: string; task: Task; s
 function CommandSheet({ threadId, task, move, stage }: { threadId: string; task: Task; move: Move; stage: StageId }) {
   const now = useClock(clockStep(true));
   const navigate = useBbNavigate();
-  const [failed, setFailed] = useState<string | null>(null);
+  const press = useAct();
   const go = runningGo(task);
   if (!go) return null;
   const ran = `The command runs for ${lastedFor(now - go.answeredAt)}`;
-  const open = () => void navigate.experimental_openTerminal({ terminalId: go.terminal }).then(
-    (opened) => setFailed(opened ? null : "bb did not open the terminal. It is in the task's chat."),
-    (cause: unknown) => setFailed(cause instanceof Error ? cause.message : String(cause)),
-  );
+  const open = () => press.run(async () => {
+    if (!(await navigate.experimental_openTerminal({ terminalId: go.terminal }))) throw new Error("bb did not open the terminal. It is in the task's chat.");
+  });
   return (
     <StageRecord
       threadId={threadId}
@@ -215,7 +214,7 @@ function CommandSheet({ threadId, task, move, stage }: { threadId: string; task:
       quiet={go.goAsks ? ["The terminal asks you", ran] : [ran]}
       question={go.goAsks ? go.goAsks.text : `${move.text}`}
       why={go.question}
-      bar={<SheetBar error={failed} lines={[go.goAsks ? "The command goes on once you answer in the terminal." : "Claude goes on by itself once the command ends."]}><Button kind={go.goAsks ? "primary" : "quiet"} onClick={open}>Open the terminal</Button></SheetBar>}
+      bar={<SheetBar error={press.error} lines={[go.goAsks ? "The command goes on once you answer in the terminal." : "Claude goes on by itself once the command ends."]}><Button kind={go.goAsks ? "primary" : "quiet"} pending={press.pending} disabled={press.pending} onClick={open}>Open the terminal</Button></SheetBar>}
     />
   );
 }

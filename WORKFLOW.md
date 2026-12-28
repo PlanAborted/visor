@@ -987,7 +987,7 @@ browser on another machine show no Show: it shows in bb Desktop on the Mac, and 
 ## What leaves the laptop, and when
 
 Each act the plugin runs is logged when it starts and ends (`bb visor acts`, `kernel/index.ts#outward`). A one-way
-press holds for eight seconds, then must be pressed again (`app/ui/Button.tsx#useAct`). On the sheet
+press holds for eight seconds, then must be pressed again (`app/ui/act.ts#useAct`). On the sheet
 its first press is a tick on the row that names the target (`app/ui/Sheet.tsx#TargetRow`): it stands until
 what goes out changes. The
 presses are each decision's count in `read/asks.ts`, or the pane's press the row names.
@@ -1052,11 +1052,12 @@ and its `README.md` says how a change reaches the other laptop.
   a line, and `ui-gallery/seed/stub-gh.mjs` stands in for gh. `./bin/gate-bb reset` undoes every press on it.
 - `./bin/press-walk [screen ...]`: presses visor's screens in a real browser at 390 and 1440 wide, on a practice bb that
   holds the sample day and a task in every state of the model, and fails on a press that ends in the wrong place or a
-  state that reads wrong. An area's walk is a file of `ui-gallery/walk/`, on the tools of `./ui-gallery/walk.mjs#toolsAt`,
+  state that reads wrong. Playwright Test runs it (`./ui-gallery/walk.config.mjs`): each press and each state is a test at each
+  width, and a failed one leaves a trace, which `npx playwright show-trace <trace>` in `ui-gallery` opens. An area's walk is a file of `ui-gallery/walk/`, on the tools of `./ui-gallery/walk.mjs#toolsAt`,
   and a state no real bb can be put in is named with its reason (`./ui-gallery/practice/seeds.mjs#uncovered`).
   `--list` prints every press and state in the code beside what the last walks tried, and a press no walk takes stands
-  there as left out. `bin/check` runs `--brief` on the screens a change reaches (`./bin/check#walked_by_change`), all of them for a shared file of the UI (`./ui-gallery/practice/reached.mjs#RUNS_ALL`) or one that no walk names, each press
-  once in two minutes, and `./bin/ui-gallery-nightly#walk` walks every screen of the checkout it runs in.
+  there as left out. `bin/check` runs `--brief` on the screens a change reaches (`./bin/check#walked_by_change`), all of them for a shared file of the UI (`./ui-gallery/practice/reached.mjs#RUNS_ALL`) or one that no walk names, for
+  two minutes, and `./bin/ui-gallery-nightly#walk` walks every screen of the checkout it runs in.
 - `./bin/practice-fence open [<worktree>]`: the practice bb of that walk, which nothing can leave
   (`./ui-gallery/practice/fence.sb`): it reaches its own two ports alone of any network, writes in its own folder alone, and reads nothing else of the user's home but
   the programs it runs, and gh, acli

@@ -8,9 +8,9 @@
 import { globSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-const RUNS_ALL = ['ui-gallery/walk.mjs', 'ui-gallery/practice', 'ui-gallery/seed', 'ui-gallery/package.json', 'ui-gallery/package-lock.json', 'bin/press-walk', 'bin/practice-fence', 'bin/practice-bb',
+const RUNS_ALL = ['ui-gallery/walk.mjs', 'ui-gallery/walk.spec.mjs', 'ui-gallery/walk.config.mjs', 'ui-gallery/walk-reporter.mjs', 'ui-gallery/practice', 'ui-gallery/seed', 'ui-gallery/package.json', 'ui-gallery/package-lock.json', 'bin/press-walk', 'bin/practice-fence', 'bin/practice-bb',
   // Shared code of the screens, which a walk also names for a part of its own.
-  ...['ui', 'cache.ts', 'asks/index.ts', 'asks/sheet.ts'].map((path) => `bb-plugin-visor/app/${path}`)];
+  ...['app.tsx', 'app/asks/index.ts', 'app/asks/sheet.ts', 'app/cache.ts', 'app/ui'].map((path) => `bb-plugin-visor/${path}`)];
 /** The code of the screens. */
 const SCREENS = ['bb-plugin-visor/app', 'bb-plugin-visor/app.tsx', 'bb-plugin-visor/components'];
 /** The states of the model against the practice bb (walk.mjs, statesStand), which no file of a walk names. */

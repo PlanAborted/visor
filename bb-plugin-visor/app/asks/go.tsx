@@ -9,7 +9,7 @@ import { goFollows, storeWords } from "../../read/follows";
 import { waitingDecisions } from "../../read/held";
 import { answerInput, GO_LABEL } from "../../read/presses";
 import { ago } from "../frame";
-import { Button, ClaimRow, Claims, NoteField, Sheet, SheetBar, SheetCode, SheetPart, sheetInk, sheetType, still, TargetRow, TickFirst, useAct } from "../ui";
+import { Button, ClaimRow, Claims, NoteField, Sheet, SheetBar, SheetCode, SheetPart, sheetInk, sheetType, TargetRow, TickFirst, useAct } from "../ui";
 import { undone, useQuietLine, warned } from "./parts";
 import type { AskSheet } from "./sheet";
 
@@ -70,8 +70,7 @@ function GoSheet({ threadId, task, decision }: { threadId: string; task: Task; d
   // A press spends the tick: a command that did not run is ticked again before another try.
   const run = () => {
     setTicked(false);
-    // As in ticked.tsx: until the record moves on, the second press of a double one would reach Tick it first.
-    press.run(() => decide(runs, null).then(still));
+    press.run(() => decide(runs, null));
   };
   // The tick is a yes to run, and this press says no: Never mind comes back to a target to tick anew.
   const decline = () => {

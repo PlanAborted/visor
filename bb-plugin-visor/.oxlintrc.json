@@ -7,6 +7,8 @@
     "design-system/no-raw": "error",
     "design-system/no-side-accent": "error",
     "design-system/one-fold": "error",
+    "design-system/one-act": "error",
+    "design-system/act-says-failure": "error",
     "no-restricted-imports": [
       "error",
       {

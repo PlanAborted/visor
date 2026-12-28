@@ -15,7 +15,7 @@ import { reportRows } from "../../read/report";
 import { useConfig, useMinute, usePeople } from "../data";
 import { usePicking } from "../deferrals";
 import { ago } from "../frame";
-import { Button, ClaimRow, Claims, ExternalLink, Fold, line, Markdown, QuietPress, radius, Sheet, SheetBar, SheetPart, still, sheetInk, sheetType, space, surface, type, useAct, Words } from "../ui";
+import { Button, ClaimRow, Claims, ExternalLink, Fold, line, Markdown, QuietPress, radius, Sheet, SheetBar, SheetPart, sheetInk, sheetType, space, surface, type, useAct, Words } from "../ui";
 import { useDiffPart } from "../TaskDiff";
 import { userPhaseSince } from "../../read/overview";
 import { SeenRows } from "./built";
@@ -136,7 +136,7 @@ export function DiffersSheet({ threadId, task, pull, differs }: { threadId: stri
   const tick = useTick(words.target);
   const settle = (keep: boolean) => rpc.call("pull_update", { threadId, repo: pull.repo, keep, seen: { title: differs.title, body: differs.body } });
   const leave = (
-    <Button kind={words.target ? "quiet" : "primary"} pending={press.pendingOn(KEEP)} disabled={press.pending} onClick={() => press.run(() => settle(true).then(still), { key: KEEP })}>
+    <Button kind={words.target ? "quiet" : "primary"} pending={press.pendingOn(KEEP)} disabled={press.pending} onClick={() => press.run(() => settle(true), { key: KEEP })}>
       Leave it as it is
     </Button>
   );

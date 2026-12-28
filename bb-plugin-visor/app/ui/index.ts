@@ -1,5 +1,6 @@
 // The visor plugin's design system: direction C, Pipeline. Every pane builds from these and from tokens.ts only.
-export { Button, ButtonBar, Failed, Labels, still, STILL_MS, useAct, useArming, useStay, useStill, type ButtonKind, type Press } from "./Button";
+export { useAct, useArming, useHere, type Press } from "./act";
+export { Button, ButtonBar, Failed, Labels, type ButtonKind } from "./Button";
 export { reasonOf } from "./reason";
 export { AsOf, AsOfLine } from "./AsOf";
 export { Card } from "./Card";

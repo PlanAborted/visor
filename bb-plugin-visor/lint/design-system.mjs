@@ -144,4 +144,73 @@ const noSideAccent = {
   },
 };
 
-export default { meta: { name: "design-system" }, rules: { "no-raw": noRaw, "no-side-accent": noSideAccent, "one-fold": oneFold } };
+/** The calls no press waits on: a view's own reads, and the marks of what the user saw. Each says or makes good its own failure. */
+const NO_ACT = /^(?:seen_|visit_)|^(?:slack_seen|slack_talks|change_read|sessions_now|notifications_get|reviews_list|records_all)$/;
+const isFunction = (node) => node.type === "ArrowFunctionExpression" || node.type === "FunctionExpression" || node.type === "FunctionDeclaration";
+const isHandler = (node) => node?.type === "JSXExpressionContainer" && node.parent.type === "JSXAttribute" && /^on[A-Z]/.test(node.parent.name.name);
+
+/** Whether a handler of an element holds a node. */
+const inHandler = (node) => Boolean(node) && (isHandler(node) || isHandler(node.parent) || inHandler(node.parent));
+
+/** The function that hands a call's promise back, or null when the call is dropped where it stands. */
+function handedBackBy(call) {
+  let at = call;
+  while ((at.parent.type === "MemberExpression" && at.parent.object === at) || (at.parent.type === "CallExpression" && at.parent.callee === at)) at = at.parent;
+  for (; at.parent; at = at.parent) {
+    if (isFunction(at)) return at;
+    if (at.parent.type === "ExpressionStatement" || (at.type === "UnaryExpression" && at.operator === "void")) {
+      if (at.type !== "AwaitExpression" && at.type !== "AssignmentExpression") return null;
+    }
+  }
+  return at;
+}
+
+const oneAct = {
+  meta: { type: "problem", docs: { description: "An act of the user's runs through useAct, which runs it once and keeps why it failed." } },
+  create(context) {
+    if (!bound(context.filename)) return {};
+    const named = [];
+    const pressed = new Set();
+    const report = (node, name) => context.report({ node, message: `An act around useAct ("${name}"): give it to run or confirm of useAct from app/ui, which runs it once for a double tap and keeps why it failed.` });
+    return {
+      JSXExpressionContainer(node) {
+        if (isHandler(node) && node.expression.type === "Identifier") pressed.add(node.expression.name);
+      },
+      CallExpression(node) {
+        if (node.callee.type === "Identifier") {
+          const by = handedBackBy(node);
+          if (by === null ? inHandler(node) : isHandler(by.parent)) pressed.add(node.callee.name);
+        }
+        const name = node.arguments[0]?.value;
+        if (node.callee.type !== "MemberExpression" || node.callee.object.name !== "rpc" || node.callee.property.name !== "call" || typeof name !== "string" || NO_ACT.test(name)) return;
+        const by = handedBackBy(node);
+        if (by === null || isHandler(by.parent)) report(node, name);
+        else named.push({ node, name, by: by.id?.name ?? by.parent?.id?.name });
+      },
+      "Program:exit"() {
+        for (const { node, name, by } of named) if (pressed.has(by)) report(node, name);
+      },
+    };
+  },
+};
+
+const actSaysFailure = {
+  meta: { type: "problem", docs: { description: "Whoever runs an act draws why it failed." } },
+  create(context) {
+    if (!inApp(context.filename)) return {};
+    return {
+      VariableDeclarator(node) {
+        if (node.init?.type !== "CallExpression" || node.init.callee.name !== "useAct") return;
+        if (node.id.type !== "Identifier") {
+          if (!node.id.properties.some((each) => ["error", "errorOn"].includes(each.key?.name))) context.report({ node, message: "An act whose failure says nothing: take its error as well, and draw it." });
+          return;
+        }
+        const says = ({ identifier: { parent }, identifier }) => identifier !== node.id && (parent.type !== "MemberExpression" || ["error", "errorOn"].includes(parent.property.name));
+        const [variable] = context.sourceCode.getDeclaredVariables(node);
+        if (!variable.references.some(says)) context.report({ node, message: `An act whose failure says nothing: draw ${node.id.name}.error, by Failed or the error of its bar.` });
+      },
+    };
+  },
+};
+
+export default { meta: { name: "design-system" }, rules: { "no-raw": noRaw, "no-side-accent": noSideAccent, "one-fold": oneFold, "one-act": oneAct, "act-says-failure": actSaysFailure } };

@@ -24,7 +24,7 @@ SHARE="$HOME/.local/share"
 # The most fenced bbs at once: one that holds every sample took 2.9 GB, and the browser that walks it 0.9 GB
 # (2026-12-27), so four take 15 of this laptop's 32 GB and leave the rest to the daily bb and its sessions.
 LIMIT=4
-# The minutes a bb left up keeps its place with no walk on it (bin/press-walk touches its mark as one ends).
+# The minutes a bb left up keeps its place with no walk on it (bin/press-walk touches its mark while one runs).
 IDLE_AFTER=30
 # The exit code of an open that found no room: bin/press-walk waits on it.
 NO_ROOM=3
@@ -99,11 +99,10 @@ close_idle() {
     local mark port
     for mark in "$SHARE"/bb-practice-*/fenced; do
         [ -f "$mark" ] || continue
-        # Each walk begins with the proof of the fence, which writes this file.
+        # Each walk begins with the proof of the fence, which writes this file, and then touches the mark while it runs.
         [ -z "$(find "$mark" "$(dirname "$mark")/tmp/said" -mmin "-$IDLE_AFTER" 2> /dev/null)" ] || continue
         port="$(basename "$(dirname "$mark")")"
         port="${port#bb-practice-}"
-        pgrep -f -- "walk.mjs $port " > /dev/null && continue
         echo "practice-fence: closed the bb on port $port, which no walk used for $IDLE_AFTER minutes" >&2
         close_one "$port"
     done

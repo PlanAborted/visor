@@ -10,7 +10,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, type KeyboardE
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { AsOf, AsOfLine } from "./AsOf";
-import { Button, InBar, Labels, useStill } from "./Button";
+import { Button, InBar, Labels } from "./Button";
 import { COLUMNS, HANG, PROOF, SIDES, SIGN } from "./columns";
 import { OnSheet } from "./Field";
 import { Behind, FoldDepth, HoldPlace, type FoldPart } from "./Fold";
@@ -543,8 +543,6 @@ export function SheetBar({ target = null, field = null, lines = [], shown = 0, e
   both?: boolean;
   children: ReactNode;
 }) {
-  // One sheet takes another's place under the finger: the second press of a double one on "Open it again" accepted the work.
-  const still = useStill();
   const failed = error ? <p role="alert" className={cn("min-w-0 basis-full pl-7 [overflow-wrap:anywhere]", sheetType.aside, tone.bad)}>{error}</p> : null;
   return (
     <InBar.Provider value={true}>
@@ -553,11 +551,11 @@ export function SheetBar({ target = null, field = null, lines = [], shown = 0, e
         {failed}
         {both && !failed && lines.length > 0 ? <p className={cn("min-w-0 basis-full text-pretty", sheetType.aside, sheetInk[2])}>{lines[shown]}</p> : null}
         {both ? (
-          <div inert={still} className="grid w-full grid-cols-2 gap-3 max-md:gap-2.5 [&>button]:min-h-[60px] [&>button]:items-start [&>button]:justify-start [&>button]:px-4 [&>button]:py-[9px] max-md:[&>button]:px-3 max-md:[&>button]:py-2">{children}</div>
+          <div className="grid w-full grid-cols-2 gap-3 max-md:gap-2.5 [&>button]:min-h-[60px] [&>button]:items-start [&>button]:justify-start [&>button]:px-4 [&>button]:py-[9px] max-md:[&>button]:px-3 max-md:[&>button]:py-2">{children}</div>
         ) : (
           <>
             {target ? (
-              <div inert={still} className="-ml-3 min-w-0 grow basis-full max-md:ml-0 md:@xl:basis-0">
+              <div className="-ml-3 min-w-0 grow basis-full max-md:ml-0 md:@xl:basis-0">
                 <Follows.Provider value={failed ? null : lines[shown]}>{target}</Follows.Provider>
               </div>
             ) : (
@@ -565,7 +563,7 @@ export function SheetBar({ target = null, field = null, lines = [], shown = 0, e
                 {failed ? null : <Labels start items={lines} shown={shown} />}
               </div>
             )}
-            <div inert={still} className="ml-auto flex min-w-0 items-center gap-5 max-md:w-full max-md:gap-3">
+            <div className="ml-auto flex min-w-0 items-center gap-5 max-md:w-full max-md:gap-3">
               {quiet}
               {children}
             </div>
@@ -588,8 +586,6 @@ export function DidBar({ mark, said, heard = null, error = null, back = null, ne
   back?: ReactNode;
   next: ReactNode;
 }) {
-  // Next takes the place of the press that decided.
-  const still = useStill();
   return (
     <InBar.Provider value={true}>
       <footer data-sheet-bar="did" className={cn("flex min-h-[76px] flex-wrap items-center gap-x-5 gap-y-2 max-md:min-h-0 max-md:gap-x-3 md:@xl:flex-nowrap", line.top, BAR_PAD)}>
@@ -600,7 +596,7 @@ export function DidBar({ mark, said, heard = null, error = null, back = null, ne
           </p>
           <p className={cn("mt-1 min-h-[1lh] pl-7", sheetType.aside, error ? tone.bad : sheetInk[2])} role={error ? "alert" : undefined}>{error ?? heard}</p>
         </div>
-        <div inert={still} className="ml-auto flex min-w-0 items-center gap-5 max-md:w-full max-md:gap-3">
+        <div className="ml-auto flex min-w-0 items-center gap-5 max-md:w-full max-md:gap-3">
           {back}
           {next}
         </div>
@@ -626,7 +622,6 @@ export function NextPress({ name, onClick }: { name: string | null; onClick: () 
 
 /** The foot of a calm sheet: the one thing that still waits on the user, as a row that goes to it, or a link. The whole foot is the press. */
 export function SheetFoot({ sign = null, children, href = null, onClick }: { sign?: MarkName | null; children: ReactNode; href?: string | null; onClick?: () => void }) {
-  const still = useStill();
   const row = cn("flex min-h-14 w-full shrink-0 cursor-pointer items-center py-3 pr-8 pl-8 text-left max-md:px-4 max-md:pb-[max(12px,env(safe-area-inset-bottom))]", line.top, sheetType.body, control.focus, frame.hover, sheetInk[1]);
   const inside = (
     <>
@@ -635,17 +630,15 @@ export function SheetFoot({ sign = null, children, href = null, onClick }: { sig
       <Icon name={href ? "ArrowUpRight" : "ArrowRight"} aria-hidden="true" className={cn("ml-3 size-4 shrink-0", sheetInk[2])} />
     </>
   );
-  return href ? <a data-sheet-foot inert={still} href={href} target="_blank" rel="noreferrer" className={row}>{inside}</a> : <button type="button" data-sheet-foot inert={still} onClick={onClick} className={row}>{inside}</button>;
+  return href ? <a data-sheet-foot href={href} target="_blank" rel="noreferrer" className={row}>{inside}</a> : <button type="button" data-sheet-foot onClick={onClick} className={row}>{inside}</button>;
 }
 
 /** The foot of a calm sheet that says how a setting stands, and the quiet press that turns it. */
 export function SheetSays({ says, error = null, children }: { says: string; error?: string | null; children?: ReactNode }) {
-  // "Read GitHub again" comes under the finger where "See the reviews" stood.
-  const still = useStill();
   return (
     <footer data-sheet-says className={cn("flex min-h-14 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 py-3 pr-5 pl-[60px] max-md:justify-between max-md:px-4 max-md:pb-[max(12px,env(safe-area-inset-bottom))]", line.top, sheetType.aside, sheetInk[1])}>
       {says ? <span>{says}</span> : null}
-      {children ? <div inert={still} className="contents">{children}</div> : null}
+      {children}
       {error ? <span role="alert" className={cn("basis-full", sheetType.aside, tone.bad)}>{error}</span> : null}
     </footer>
   );

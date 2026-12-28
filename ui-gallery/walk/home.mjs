@@ -14,8 +14,10 @@ const STEP_MS = 10_000;
 const ANSWER_MS = 30_000;
 /** The most until a page says that bb gives no answer: 32 s in view (app/outage.ts), with room. */
 const NO_ANSWER_MS = 60_000;
-/** The most until a press asks bb: half a second of a double press, and under the 5 s in which the page asks by itself. */
+/** The most until a press asks bb: under the 5 s in which the page asks by itself. */
 const ASKS_MS = 2000;
+/** Past the half second in which a second tap is one of a double one, with what it would run. */
+const LANDS_MS = 1200;
 /** A finger held on a row, in ms: past the 500 of useLongPress. */
 const HOLD_MS = 700;
 const visible = (locator) => locator.filter({ visible: true }).first();
@@ -26,7 +28,7 @@ const anHourOn = () => (new Date().getHours() < LAST_HOUR ? /until \d\d:\d\d/i :
 const aboutOf = (thread, on) => `/plugins/visor/task/${thread(on)}/about`;
 
 /** What walks of a task's menu share: the task as it began, with no date and no rank, and its menu open. */
-function menuOf({ press, rpc, thread, fresh, hold, phone, hit }, on) {
+function menuOf({ press, rpc, thread, fresh, phone, hit }, on) {
   const threadId = thread(on);
   const free = async (page) => {
     page.setDefaultTimeout(STEP_MS);
@@ -50,7 +52,7 @@ function menuOf({ press, rpc, thread, fresh, hold, phone, hit }, on) {
   const act = (name, before, thing, { said = null, ...ends }) => {
     // The page draws the sample as it began a moment after it was set.
     const steps = async (page) => { await before(page); await visible(typeof thing === 'function' ? thing(page) : page.getByRole('button', { name: thing })).waitFor(); };
-    return hold(on, () => press({ name, on: aboutOf(thread, on), steps, press: thing }, { reload: { shows: ends.shows, gone: ends.gone }, ...ends, shows: [...(ends.shows ?? []), ...(phone && said ? [said] : [])] }));
+    return press({ name, on: aboutOf(thread, on), holds: [threadId], steps, press: thing }, { ...ends, shows: [...(ends.shows ?? []), ...(phone && said ? [said] : [])] });
   };
   return { threadId, free, show, open, later, act };
 }
@@ -94,8 +96,9 @@ async function played(page, { left = null, used = null, keep = null }) {
   if (keep !== null) {
     await page.route(rpc('tasks_all'), (route) => changed(route, (said) => ({ ...said, result: Object.fromEntries(Object.entries(said.result).filter(([id]) => keep.includes(id))) })));
     await page.route(THREADS, (route) => changed(route, (said) => only(said, keep)));
-    // The walk of the chief's pane, beside this one, puts questions of the chief's in the same list.
+    // The tests of the chief's pane and of the reviews, beside this one, put theirs in the same list.
     await page.route(rpc('chief_get'), (route) => changed(route, (said) => ({ ...said, result: { ...said.result, asks: [] } })));
+    await page.route(rpc('reviews_list'), (route) => changed(route, (said) => ({ ...said, result: { ...said.result, reviews: [] } })));
   }
   await page.reload();
 }
@@ -115,7 +118,7 @@ const answered = (page, reads, change, over = async () => false) => page.route(r
     await route.fulfill({ response, json: { ...said, result: change(said.result) } });
   } catch { await route.abort().catch(() => {}); }
 });
-/** The page as it stands where each of these reads failed, or answered `change` of its result; each works again from the press on, as one another task's change asks for before it would take the press away. meanwhile: what happens once the page is drawn, to have it read. of: the one thread whose read fails, as walks beside this one change other tasks. */
+/** The page as it stands where each of these reads failed, or answered `change` of its result; each works again from the press on, as one another task's change asks for before it would take the press away. meanwhile: what happens once the page is drawn, to have it read. of: the one thread whose read fails, as other tests have the page read theirs. */
 async function unread(page, again, fails, meanwhile, of) {
   page.setDefaultTimeout(STEP_MS);
   await page.addInitScript(() => addEventListener('pointerdown', () => { window.walkPressed = true; }, true));
@@ -133,57 +136,48 @@ async function unread(page, again, fails, meanwhile, of) {
 export const screens = {
   'reads-again': {
     reaches: inPlugin('app/OverviewPage.tsx', 'app/Week.tsx', 'app/TaskFacts.tsx', 'app/TaskList.tsx', 'app/StatusLine.tsx', 'app/frame.tsx'),
-    async walk(tools) {
-      const { press, phone, rpc, thread, hold, fresh, settled, hit, inTime } = tools;
+    walk(tools) {
+      const { press, phone, chief, thread, fresh, settled, hit } = tools;
       const SINCE = `${OVERVIEW}/since`;
       const WEEK = `${OVERVIEW}/week`;
       const left = Date.now() - 3 * 60 * 60 * 1000;
       const lacks = (part) => (said) => ({ ...said, [part]: { ok: false, why: REFUSED } });
       /** One read that failed is said on the page, and a press reads it again. */
-      const again = (name, on, fails, { before = async () => {}, meanwhile = null, of = null, thing = readAgain, gone = REFUSED, ...ends } = {}) =>
-        press({ name: `read ${name} again`, on, steps: async (page) => { await before(page); await unread(page, thing, fails, meanwhile, of); }, press: thing }, { act: null, gone, ...ends });
-      // The read of every task took 2.4 to 3.5 s in this bb of over a hundred, on a laptop with other walks, and what the Overview reads as long (2026-12-27).
-      const slow = { within: STEP_MS };
-      await again('every task, never read', OVERVIEW, { tasks_all: null }, slow);
+      const again = (name, on, fails, { before = async () => {}, meanwhile = null, of = null, thing = readAgain, gone = REFUSED, holds = [], ...ends } = {}) =>
+        press({ name: `read ${name} again`, on, holds, steps: async (page) => { await before(page); await unread(page, thing, fails, meanwhile, of); }, press: thing }, { act: null, gone, ...ends });
+      again('every task, never read', OVERVIEW, { tasks_all: null });
       // bb answers nothing from the start: after 32 s in view the page says so, asks again by itself every 5 s, and at a press.
-      await inTime('read the tasks again, never answered', async () => {
-        const page = await tools.open(OVERVIEW);
-        const faults = [];
-        let asked = 0;
+      tools.trial('read the tasks again, never answered', OVERVIEW, async (page, fault) => {
         const reads = readOf('tasks_all');
-        try {
-          await page.route(reads, (route) => { asked += 1; return route.abort(); });
-          await page.reload();
-          const thing = visible(readAgain(page));
-          await thing.waitFor({ timeout: NO_ANSWER_MS });
-          // Pressed just after it asked by itself, so what it asks next is the press's.
-          await page.waitForRequest((request) => reads(new URL(request.url())), { timeout: STEP_MS });
-          const before = asked;
-          await hit(thing);
-          await page.waitForRequest((request) => reads(new URL(request.url())), { timeout: ASKS_MS }).catch(() => faults.push(`the press asked nothing: ${asked - before} reads`));
-          await page.unroute(reads);
-          await thing.waitFor({ state: 'hidden', timeout: STEP_MS });
-        } catch (cause) { faults.push(cause.message.split('\n')[0]); }
-        await page.close();
-        tools.record({ kind: 'press', name: 'read the tasks again, never answered', on: OVERVIEW, faults });
-      });
-      await again('what the chief decided', SINCE, { records_all: null });
-      await again('the tasks that ended', SINCE, { overview_get: lacks('done') }, { before: (page) => played(page, { left }), ...slow });
-      await again('the usage', WEEK, { overview_get: lacks('usage') }, slow);
-      await again('the tasks of the week', WEEK, { overview_get: lacks('done') }, slow);
-      await again('the week', WEEK, { overview_get: null }, slow);
-      await again('the priority', aboutOf(thread, 'day-tips'), { ranks_all: null }, { thing: (page) => page.getByRole('button', { name: /priority is not read/ }), gone: 'Priority not read' });
+        await page.route(reads, (route) => route.abort());
+        await page.reload();
+        const thing = visible(readAgain(page));
+        await thing.waitFor({ timeout: NO_ANSWER_MS });
+        // Pressed just after it asked by itself, so what it asks next is the press's.
+        await page.waitForRequest((request) => reads(new URL(request.url())), { timeout: STEP_MS });
+        const asked = page.waitForRequest((request) => reads(new URL(request.url())), { timeout: ASKS_MS }).catch(() => fault('the press asked nothing'));
+        await hit(thing);
+        await asked;
+        await page.unroute(reads);
+        await thing.waitFor({ state: 'hidden', timeout: STEP_MS });
+      }, { timeout: 2 * NO_ANSWER_MS });
+      again('what the chief decided', SINCE, { records_all: null });
+      again('the tasks that ended', SINCE, { overview_get: lacks('done') }, { before: (page) => played(page, { left }) });
+      again('the usage', WEEK, { overview_get: lacks('usage') });
+      again('the tasks of the week', WEEK, { overview_get: lacks('done') });
+      again('the week', WEEK, { overview_get: null });
+      again('the priority', aboutOf(thread, 'day-tips'), { ranks_all: null }, { thing: (page) => page.getByRole('button', { name: /priority is not read/ }), gone: 'Priority not read' });
       if (!phone) {
         const inList = (page) => page.locator('[data-sidebar="sidebar"]').getByRole('button', { name: 'Read again' });
-        await again('every task in the list', OVERVIEW, { tasks_all: null }, { thing: inList, sidebar: true, ...slow });
+        again('every task in the list', OVERVIEW, { tasks_all: null }, { thing: inList, sidebar: true });
         // A closed task is read on its own, as the read of every task holds the open ones.
-        await again('a closed task', OVERVIEW, { task_get: null }, { thing: (page) => page.locator('[data-sidebar="sidebar"] [role="alert"]').filter({ hasText: /closed task/ }).getByRole('button', { name: 'Read again' }), gone: /closed tasks? did not load/, sidebar: true });
+        again('a closed task', OVERVIEW, { task_get: null }, { thing: (page) => page.locator('[data-sidebar="sidebar"] [role="alert"]').filter({ hasText: /closed task/ }).getByRole('button', { name: 'Read again' }), gone: /closed tasks? did not load/, sidebar: true });
         // The page of an open task reads it anew: the list keeps what it read before, and names the task.
         const named = (page) => page.locator('[data-sidebar="sidebar"] [role="alert"]').filter({ hasText: 'Add tips at checkout was not read again' }).getByRole('button', { name: 'Read again' });
-        await again('an open task in the list', aboutOf(thread, 'day-tips'), { task_get: null }, { of: thread('day-tips'), thing: named, gone: 'was not read again', sidebar: true });
+        again('an open task in the list', aboutOf(thread, 'day-tips'), { task_get: null }, { of: thread('day-tips'), thing: named, gone: 'was not read again', sidebar: true });
       }
       // The practice bb's chief says no status line of its own, so its last answer is one here.
-      const chat = `/threads/${(await rpc('chief_get', null)).threadId}`;
+      const chat = `/threads/${chief}`;
       const says = (line) => async (page) => {
         page.setDefaultTimeout(STEP_MS);
         // A long chat reads its older messages as a page of its own, which keeps its words: a second card there would stand above the screen.
@@ -198,9 +192,9 @@ export const screens = {
       };
       const task = `::task{id="${thread('day-merged')}"}`;
       // The read of every task holds this one too, and would take the failure away before the press.
-      await again("a status line's task", chat, { task_get: null, tasks_all: null }, { before: says(task), ...slow });
-      await again("a status line's date", chat, { deferrals_all: null }, { before: says(task) });
-      await again('what waits, in a message', chat, { tasks_all: null }, { before: says('::on-you'), ...slow });
+      again("a status line's task", chat, { task_get: null, tasks_all: null }, { before: says(task) });
+      again("a status line's date", chat, { deferrals_all: null }, { before: says(task) });
+      again('what waits, in a message', chat, { tasks_all: null }, { before: says('::on-you') });
       const beside = `::on-you\n\n::task{id="${thread('day-tips')}"}`;
       // The read of every task holds it: it is read on its own once its record changes.
       const changes = async (page) => {
@@ -209,12 +203,12 @@ export const screens = {
         await fresh('day-tips');
       };
       const named = (page) => page.locator(`${ON_PAGE} [role="alert"]`).filter({ hasText: 'Add tips at checkout was not read again' }).getByRole('button', { name: 'Read again' });
-      await hold('day-tips', () => again('an open task beside what waits', chat, { task_get: null }, { of: thread('day-tips'), before: says(beside), meanwhile: changes, thing: named, gone: 'was not read again' }));
+      again('an open task beside what waits', chat, { task_get: null }, { of: thread('day-tips'), before: says(beside), meanwhile: changes, thing: named, gone: 'was not read again', holds: [thread('day-tips')] });
     },
   },
   'beside-tasks': {
     reaches: inPlugin('app/BesideSheet.tsx', 'app/WaitsOnYou.tsx', 'app/TaskList.tsx', 'app/ListTab.tsx', 'read/beside.ts', 'read/swarm.ts'),
-    async walk({ press, phone, thread, task, hold, fresh, settled }) {
+    walk({ press, phone, thread, task, fresh, settled }) {
       // No Slack is linked here, and no sample leads a swarm: what the page reads of them is played.
       const CHANNEL = 'C0WALK';
       const MESSAGES = `/plugins/visor/messages/${CHANNEL}`;
@@ -229,8 +223,8 @@ export const screens = {
       };
       const list = (page) => (phone ? page.locator('[data-list-flat]') : page.locator('[data-list-live], [data-dock]'));
       const row = (name) => (page) => list(page).locator('[data-task-row]').filter({ hasText: name }).getByRole('button');
-      await press({ name: 'open a message that waits, in the list', on: OVERVIEW, steps: wrote(), press: row('Julia') }, { act: null, at: MESSAGES });
-      await press({ name: 'open a message that waits, on its sheet', on: OVERVIEW, steps: wrote([]), press: (page) => page.locator(ON_PAGE).getByRole('button', { name: 'Open it and answer' }) }, { act: null, at: MESSAGES });
+      press({ name: 'open a message that waits, in the list', on: OVERVIEW, steps: wrote(), press: row('Julia') }, { act: null, at: MESSAGES });
+      press({ name: 'open a message that waits, on its sheet', on: OVERVIEW, steps: wrote([]), press: (page) => page.locator(ON_PAGE).getByRole('button', { name: 'Open it and answer' }) }, { act: null, at: MESSAGES });
 
       const tips = thread('day-tips');
       const changed = (more) => async (page) => {
@@ -247,12 +241,12 @@ export const screens = {
         await settled(page);
       };
       const swarm = { branch: 'swarm/walk', split: [{ name: 'Tip choices', builds: 'The choices of a tip.', repo: null, owns: ['src/tips'], needs: [] }], threads: {}, startedAt: at, landed: [], work: false, failedRuns: [] };
-      await press({ name: 'open a part that did not start', on: OVERVIEW, steps: changed({ swarm }), press: row('Tip choices') }, { act: null, at: `/plugins/visor/task/${tips}` });
+      press({ name: 'open a part that did not start', on: OVERVIEW, steps: changed({ swarm }), press: row('Tip choices') }, { act: null, at: `/plugins/visor/task/${tips}` });
       const about = aboutOf(thread, 'day-tips');
       const slack = [{ thread: `${CHANNEL}:1790000000.000100`, kind: 'im', people: ['Julia'], authors: [], text: 'Can you look at the tips?', at, last, dropped: null }];
-      await press({ name: "open a task's conversation", on: about, steps: changed({ slack }), press: 'Julia' }, { act: null, at: MESSAGES, back: { at: about } });
+      press({ name: "open a task's conversation", on: about, steps: changed({ slack }), press: 'Julia' }, { act: null, at: MESSAGES });
       const replaced = { answer: task('the answer is agreed').answer, intent: 'Where tips belong', done: [] };
-      await press({ name: "read the research's answer", on: about, steps: changed({ replaced }), press: "Read the research's answer" }, { act: null, shows: 'The research before this change', reload: {}, back: { at: about } });
+      press({ name: "read the research's answer", on: about, steps: changed({ replaced }), press: "Read the research's answer" }, { act: null, shows: 'The research before this change' });
 
       // An ask that was answered stays on its sheet until the user goes on.
       const on = 'ask: one question';
@@ -264,95 +258,74 @@ export const screens = {
         await visible(page.locator(ON_PAGE).getByRole('button', { name: /^Answer/ })).click();
         await visible(page.locator('button[data-next]')).waitFor({ timeout: ANSWER_MS });
       };
-      await hold(on, async () => {
-        await press({ name: 'go on from what was answered', on: OVERVIEW, steps: decided, press: (page) => page.locator('button[data-next]') }, { act: null, gone: 'Which rate holds on a refund?' });
-      });
-      await press({ name: 'go on once nothing else waits', on, steps: decided, press: (page) => page.locator('button[data-next]') }, { act: null, at: OVERVIEW, gone: 'Which rate holds on a refund?', reload: {}, back: { at: new RegExp(thread(on)) } });
+      press({ name: 'go on from what was answered', on: OVERVIEW, holds: [thread(on)], steps: decided, press: (page) => page.locator('button[data-next]') }, { act: null, gone: 'Which rate holds on a refund?' });
+      press({ name: 'go on once nothing else waits', on, steps: decided, press: (page) => page.locator('button[data-next]') }, { act: null, at: OVERVIEW, gone: 'Which rate holds on a refund?' });
 
       if (phone) return;
       const chief = async (page) => { page.setDefaultTimeout(STEP_MS); await page.getByRole('link', { name: 'Chief', exact: true }).click(); await page.waitForURL(/\/threads\/thr_\w+$/); await settled(page); await visible(page.locator(ON_PAGE).getByRole('button', { name: 'Next', exact: true })).waitFor(); };
-      await press({ name: "step to the next ask on the chief's page", on: OVERVIEW, steps: chief, press: (page) => page.locator(ON_PAGE).getByRole('button', { name: 'Next', exact: true }) }, { act: null, shows: /^2 of \d/m, reload: {} });
+      press({ name: "step to the next ask on the chief's page", on: OVERVIEW, steps: chief, press: (page) => page.locator(ON_PAGE).getByRole('button', { name: 'Next', exact: true }) }, { act: null, shows: /^2 of \d/m });
     },
   },
   'task-menu': {
     reaches: inPlugin('app/TaskMenu.tsx', 'app/TaskFacts.tsx', 'domains/ranks/'),
-    async walk(tools) {
+    walk(tools) {
       const { rpc } = tools;
       const { threadId, free, show, open, act } = menuOf(tools, 'the next step is in doing, the session rests');
-      await act('mark urgent', async (page) => { await open(page); await visible(item('Mark urgent')(page)).waitFor(); }, item('Mark urgent'), { act: 'priority_set', shows: [/^Urgent$/m], said: 'Marked urgent' });
-      await act('not urgent any more', async (page) => { await free(page); await rpc('priority_set', { threadId, level: 'urgent' }); await show(page); await visible(item('Not urgent any more')(page)).waitFor(); }, item('Not urgent any more'), { act: 'priority_set', gone: [/^Urgent$/m], said: 'Not urgent any more' });
-      // The second press of a double one reaches nothing under the menu, and what the act says leaves the three dots alive.
-      const twiceUrgent = async (page) => {
-        await open(page);
-        await visible(item('Mark urgent')(page)).dblclick();
-        await page.getByRole('menu').waitFor({ state: 'detached' });
-        if (tools.phone) await page.getByRole('status').filter({ hasText: 'Marked urgent' }).waitFor();
-      };
-      const on = 'the next step is in doing, the session rests';
-      await act('open the menu after a double press', twiceUrgent, (page) => page.getByRole('button', { name: MENU }), { act: null, at: aboutOf(tools.thread, on), shows: ['Not urgent any more'], reload: {}, back: {} });
-      await act('pause claude', open, item('Pause Claude'), { act: 'task_hold', shows: [/Paused/i], said: 'Claude is paused' });
+      act('mark urgent', async (page) => { await open(page); await visible(item('Mark urgent')(page)).waitFor(); }, item('Mark urgent'), { act: 'priority_set', shows: [/^Urgent$/m], said: 'Marked urgent' });
+      act('not urgent any more', async (page) => { await free(page); await rpc('priority_set', { threadId, level: 'urgent' }); await show(page); await visible(item('Not urgent any more')(page)).waitFor(); }, item('Not urgent any more'), { act: 'priority_set', gone: [/^Urgent$/m], said: 'Not urgent any more' });
+      act('pause claude', open, item('Pause Claude'), { act: 'task_hold', shows: [/Paused/i], said: 'Claude is paused' });
       const held = menuOf(tools, 'held by the user');
-      await held.act('let claude go on', async (page) => { await held.free(page); await held.show(page); }, item('Let Claude go on'), { act: null, gone: [/Paused/i], within: STEP_MS });
+      held.act('let claude go on', async (page) => { await held.free(page); await held.show(page); }, item('Let Claude go on'), { act: null, gone: [/Paused/i] });
       const over = menuOf(tools, 'every step done, no report');
-      await over.act('end the task', async (page) => { await over.open(page); await page.waitForTimeout(2000); }, item('End the task'), { act: 'task_close', shows: ['This task is closed.'], said: 'The task is ended', within: STEP_MS });
+      over.act('end the task', async (page) => { await over.open(page); }, item('End the task'), { act: 'task_close', shows: ['This task is closed.'], said: 'The task is ended' });
     },
   },
   'task-later': {
     reaches: inPlugin('app/TaskMenu.tsx', 'app/TaskEnds.tsx', 'app/DeferDialog.tsx', 'app/defer-dates.ts', 'app/deferrals.ts', 'domains/deferrals/'),
-    async walk(tools) {
-      const { rpc, hold } = tools;
-      const { threadId, free, show, open, later, act } = menuOf(tools, 'the next step is to start');
-      // A double press on For later opens its choices, and takes none of them.
-      await act('for later pressed twice', async (page) => { await open(page); await visible(item('For later')(page)).dblclick(); await page.waitForTimeout(STEP_MS / 10); }, item('Never mind'), { act: null, gone: ['Never mind', 'Bring it back'] });
+    walk(tools) {
+      const { rpc } = tools;
+      const on = 'the next step is to start';
+      const { threadId, free, show, open, later, act } = menuOf(tools, on);
       const back = 'Bring it back';
+      // The guard of a second tap is tested alone: this shows that visor's page has it, where the choices come at once under the finger.
+      tools.trial('ask for later with two quick taps', aboutOf(tools.thread, on), async (page, fault) => {
+        await open(page);
+        await tools.twice(page, visible(item('For later')(page)));
+        await page.waitForTimeout(LANDS_MS);
+        if ((await item('Never mind')(page).count()) === 0) fault('the second tap takes one of the choices that came under it');
+      }, { holds: [threadId] });
       const dialog = (page) => page.getByRole('dialog', { name: 'Defer until' });
       const picks = async (page) => { await later(page); await tools.hit(visible(item('On a day I pick')(page))); await dialog(page).waitFor(); };
-      await act('put off an hour', later, item('In an hour'), { act: 'defer_set', shows: [anHourOn(), back], said: 'Put off until' });
-      await act('put off to monday', later, item('Monday'), { act: 'defer_set', shows: [/Until Mon \d/, back], said: 'Put off until Mon' });
-      await act('put off until my word', later, item('When I say so'), { act: 'task_defer', shows: ['Until you bring it back', back], said: 'Put off until you bring it back' });
-      await act('never mind', later, item('Never mind'), { act: null, gone: ['Never mind'] });
+      act('put off an hour', later, item('In an hour'), { act: 'defer_set', shows: [anHourOn(), back], said: 'Put off until' });
+      act('put off to monday', later, item('Monday'), { act: 'defer_set', shows: [/Until Mon \d/, back], said: 'Put off until Mon' });
+      act('put off until my word', later, item('When I say so'), { act: 'task_defer', shows: ['Until you bring it back', back], said: 'Put off until you bring it back' });
+      act('never mind', later, item('Never mind'), { act: null, gone: ['Never mind'] });
       if (tools.phone) {
-        await hold('the next step is to start', async () => {
-          const page = await tools.open(aboutOf(tools.thread, 'the next step is to start'));
-          const faults = [];
-          try {
-            await open(page);
-            // The menu stands at the foot: a tap near the top is on the page behind it.
-            await page.touchscreen.tap(195, 120);
-            await page.getByRole('menu').waitFor({ state: 'detached', timeout: STEP_MS });
-          } catch (cause) { faults.push(cause.message.split('\n')[0]); }
-          await page.close();
-          tools.record({ kind: 'press', name: 'shut the menu by a tap beside it', on: 'the next step is to start', faults });
-        });
+        tools.trial('shut the menu by a tap beside it', aboutOf(tools.thread, on), async (page) => {
+          await open(page);
+          // The menu stands at the foot: a tap near the top is on the page behind it.
+          await page.touchscreen.tap(195, 120);
+          await page.getByRole('menu').waitFor({ state: 'detached', timeout: STEP_MS });
+        }, { holds: [threadId] });
       }
-      const twiceDay = async (page) => { await later(page); await visible(item('On a day I pick')(page)).dblclick(); await page.waitForTimeout(STEP_MS / 10); };
-      await act('ask for a day, pressed twice', twiceDay, (page) => dialog(page).getByRole('button', { name: 'Cancel' }), { act: null, gone: ['Defer until'] });
-      await act('ask for a day', later, item('On a day I pick'), { act: null, shows: ['Defer until'], gone: ['Never mind'], reload: {} });
-      await act('put off to the day picked', picks, (page) => dialog(page).getByRole('button', { name: 'Defer', exact: true }), { act: 'defer_set', shows: [/Until \w{3} \d/, back], said: 'Put off until' });
-      await act('leave the day', picks, (page) => dialog(page).getByRole('button', { name: 'Cancel' }), { act: null, gone: ['Defer until'] });
-      await hold('the next step is to start', async () => {
-        const page = await tools.open(aboutOf(tools.thread, 'the next step is to start'));
-        const faults = [];
-        try {
-          await picks(page);
-          // A press outside the dialog shuts it only after its first moment, as it can be the second one of a double press.
-          await page.waitForTimeout(STEP_MS / 10);
-          await page.mouse.click(5, 5);
-          await dialog(page).waitFor({ state: 'detached' });
-        } catch (cause) { faults.push(cause.message.split('\n')[0]); }
-        await page.close();
-        tools.record({ kind: 'press', name: 'leave the day by a press outside it', on: 'the next step is to start', faults });
-      });
+      act('ask for a day', later, item('On a day I pick'), { act: null, shows: ['Defer until'], gone: ['Never mind'] });
+      act('put off to the day picked', picks, (page) => dialog(page).getByRole('button', { name: 'Defer', exact: true }), { act: 'defer_set', shows: [/Until \w{3} \d/, back], said: 'Put off until' });
+      act('leave the day', picks, (page) => dialog(page).getByRole('button', { name: 'Cancel' }), { act: null, gone: ['Defer until'] });
+      tools.trial('leave the day by a press outside it', aboutOf(tools.thread, on), async (page) => {
+        await picks(page);
+        await page.mouse.click(5, 5);
+        await dialog(page).waitFor({ state: 'detached', timeout: STEP_MS });
+      }, { holds: [threadId] });
       const aside = async (page) => { await free(page); await rpc('defer_set', { threadId, until: Date.now() + LATER_MS }); await visible(page.getByRole('button', { name: back })).waitFor(); };
-      await act('bring back from a date', aside, back, { act: 'defer_clear', gone: [back] });
-      await act('bring back from the menu', async (page) => { await aside(page); await show(page); }, item(back), { act: 'defer_clear', gone: [/Until \w{3} \d/], said: 'It is back' });
+      act('bring back from a date', aside, back, { act: 'defer_clear', gone: [back] });
+      act('bring back from the menu', async (page) => { await aside(page); await show(page); }, item(back), { act: 'defer_clear', gone: [/Until \w{3} \d/], said: 'It is back' });
       const word = menuOf(tools, 'deferred');
-      await word.act('bring back on my word', word.free, back, { act: null, gone: [back], within: STEP_MS });
+      word.act('bring back on my word', word.free, back, { act: null, gone: [back] });
     },
   },
   'task-list': {
     reaches: inPlugin('app/TaskList.tsx', 'app/entries.ts', 'app/ui/Dock.tsx', 'app/ui/TaskRow.tsx', 'app/ui/useLongPress.ts', 'read/sidebar.ts', 'read/queue.ts'),
-    async walk({ press, phone, thread, rpc, hold, fresh, hit }) {
+    walk({ press, phone, thread, rpc, fresh, hit }) {
       // A desk has the list in bb's sidebar, and a phone's Overview draws it on the page: there the sidebar is shut.
       const sidebar = !phone;
       const listed = (page) => (phone ? page.locator('[data-list-flat]') : page.locator('[data-list-live], [data-dock]'));
@@ -362,22 +335,24 @@ export const screens = {
       const unfold = (name, held) => async (page) => { page.setDefaultTimeout(STEP_MS); const shut = visible(group(name)(page)); if (await shut.count()) await hit(shut); await visible(rows(page, held)).waitFor(); };
 
       for (const [name, title, on] of [['a task that asks', 'ask: the plan', 'ask: the plan'], ['a task at work', 'Add tips at checkout', 'day-tips'], ['a task that waits', 'Bake queue on the TV', 'day-review']]) {
-        await press({ name: `open ${name}`, on: OVERVIEW, press: row(title) }, { act: null, at: `/plugins/visor/task/${thread(on)}` });
+        press({ name: `open ${name}`, on: OVERVIEW, press: row(title) }, { act: null, at: `/plugins/visor/task/${thread(on)}` });
       }
-      for (const [name, held, on] of [['Done', 'Text the receipt', 'day-merged'], ['For later', 'Gift card as a PDF', 'day-until']]) {
-        await press({ name: `open the group ${name}`, on: OVERVIEW, press: group(name) }, { act: null, sidebar, shows: held, back: { at: OVERVIEW } });
-        await press({ name: `open a task of ${name}`, on: OVERVIEW, steps: unfold(name, held), press: row(held) }, { act: null, at: `/plugins/visor/task/${thread(on)}` });
+      for (const [name, held, on] of [['Done', 'Text the receipt', 'day-merged'], ['For later', 'held by the user', 'held by the user']]) {
+        // Another test can have taken it out of its group.
+        const set = async (page) => { await fresh(on); await visible(group(name)(page)).waitFor(); await visible(rows(page, held)).waitFor({ state: 'hidden' }); };
+        press({ name: `open the group ${name}`, on: OVERVIEW, holds: [thread(on)], steps: set, press: group(name) }, { act: null, sidebar, shows: held });
+        press({ name: `open a task of ${name}`, on: OVERVIEW, holds: [thread(on)], steps: async (page) => { await set(page); await unfold(name, held)(page); }, press: row(held) }, { act: null, at: `/plugins/visor/task/${thread(on)}` });
       }
       const other = 'a thread with no task, at rest';
-      await press({ name: 'open the group Other threads', on: OVERVIEW, press: group('Other threads') }, { act: null, sidebar, shows: other });
-      await press({ name: 'open a thread with no task', on: OVERVIEW, steps: unfold('Other threads', other), press: row(other) }, { act: null, at: new RegExp(`/threads/${thread(other)}$`) });
-      if (!phone) await press({ name: 'open the chief', on: OVERVIEW, press: (page) => page.getByRole('link', { name: 'Chief', exact: true }) }, { act: null, at: /\/threads\/thr_\w+$/ });
+      press({ name: 'open the group Other threads', on: OVERVIEW, press: group('Other threads') }, { act: null, sidebar, shows: other });
+      press({ name: 'open a thread with no task', on: OVERVIEW, steps: unfold('Other threads', other), press: row(other) }, { act: null, at: new RegExp(`/threads/${thread(other)}$`) });
+      if (!phone) press({ name: 'open the chief', on: OVERVIEW, press: (page) => page.getByRole('link', { name: 'Chief', exact: true }) }, { act: null, at: /\/threads\/thr_\w+$/ });
 
       // A read that fails is said in the list's place, and read again on a press.
       const listAgain = (page) => (phone ? page.locator(ON_PAGE) : page.locator('[data-sidebar="sidebar"]')).getByRole('button', { name: /again/i });
       // The read of the slots goes through the folders of every task, and this bb holds over a hundred: 1.8 to 3 s (2026-12-27).
       for (const [name, read] of [['the deferrals', 'deferrals_all'], ['the slots', 'slot_waits']]) {
-        await press({ name: `read ${name} again`, on: OVERVIEW, steps: (page) => unread(page, listAgain, { [read]: null }), press: listAgain }, { act: null, sidebar, shows: 'ask: the plan', gone: REFUSED, within: STEP_MS });
+        press({ name: `read ${name} again`, on: OVERVIEW, steps: (page) => unread(page, listAgain, { [read]: null }), press: listAgain }, { act: null, sidebar, shows: 'ask: the plan', gone: REFUSED });
       }
 
       if (!phone) return;
@@ -399,13 +374,12 @@ export const screens = {
         await hit(visible(item('For later')(page)));
         await page.getByRole('menuitem', { name: 'In an hour', disabled: false }).first().waitFor();
       };
-      await hold(on, () => press({ name: 'put off a row held', on: OVERVIEW, steps: held, press: item('In an hour') }, { act: 'defer_set', shows: ['Put off until'], at: OVERVIEW, reload: { at: OVERVIEW } }));
-      await rpc('defer_clear', { threadId: thread(on) });
+      press({ name: 'put off a row held', on: OVERVIEW, holds: [thread(on)], steps: held, press: item('In an hour') }, { act: 'defer_set', shows: ['Put off until'], at: OVERVIEW, kept: () => rpc('defer_clear', { threadId: thread(on) }) });
     },
   },
   'row-menu': {
     reaches: inPlugin('app/TaskList.tsx', 'app/deferrals.ts', 'app/ranks.ts', 'app/holds.ts', 'app/DeferDialog.tsx'),
-    async walk({ press, phone, thread, rpc, hold, fresh }) {
+    walk({ press, phone, thread, rpc, fresh, after }) {
       // bb's menu of a thread opens on a right-click: a finger held on a row opens the task's own menu (task-list).
       if (phone) return;
       const on = 'the next step waits on someone, no link';
@@ -429,54 +403,53 @@ export const screens = {
         await visible(page.locator('[data-dock] [data-task-row]').filter({ hasText: on })).waitFor();
       };
       const defer = async (page) => { await open()(page); await visible(entry(/^Defer/)(page)).click(); await visible(entry(/^Tomorrow/)(page)).waitFor(); };
-      const act = (name, steps, thing, ends) => hold(on, () => press({ name, on: `/plugins/visor/task/${threadId}/about`, steps, press: thing }, { act: null, ...ends }));
-      await act('defer to tomorrow', defer, entry(/^Tomorrow/), { shows: [/Until \w{3} \d/, 'Bring it back'] });
-      await act('defer to next week', defer, entry(/^Next week/), { shows: [/Until Mon \d/, 'Bring it back'] });
-      await act('defer to a day', defer, entry(/^Pick a date/), { shows: 'Defer until', reload: {} });
+      const act = (name, steps, thing, ends) => press({ name, on: `/plugins/visor/task/${threadId}/about`, holds: [threadId], steps, press: thing }, { act: null, ...ends });
+      act('defer to tomorrow', defer, entry(/^Tomorrow/), { shows: [/Until \w{3} \d/, 'Bring it back'] });
+      act('defer to next week', defer, entry(/^Next week/), { shows: [/Until Mon \d/, 'Bring it back'] });
+      act('defer to a day', defer, entry(/^Pick a date/), { shows: 'Defer until' });
       // The menu says what the row did as it opened, so the row is set aside before.
       const deferred = async (page) => { await rpc('defer_set', { threadId, until: Date.now() + LATER_MS }); await visible(page.getByRole('button', { name: 'Bring it back' })).waitFor(); await unfolded(page); };
-      await act('undefer', open(deferred), entry(/^Undefer/), { gone: 'Bring it back' });
-      await act('priority urgent', open(), entry(/Priority: Urgent/), { shows: /^Urgent$/m });
-      await act('hold', open(), entry(/^Hold/), { shows: /Paused/i });
-      await act('resume', open(async (page) => { await rpc('task_hold', { threadId }); await visible(page.locator(ON_PAGE).getByText(/Paused/i)).waitFor(); await unfolded(page); }), entry(/^Resume/), { gone: /Paused/i, within: STEP_MS });
-      await rpc('defer_clear', { threadId });
+      act('undefer', open(deferred), entry(/^Undefer/), { gone: 'Bring it back' });
+      act('priority urgent', open(), entry(/Priority: Urgent/), { shows: /^Urgent$/m });
+      act('hold', open(), entry(/^Hold/), { shows: /Paused/i });
+      act('resume', open(async (page) => { await rpc('task_hold', { threadId }); await visible(page.locator(ON_PAGE).getByText(/Paused/i)).waitFor(); await unfolded(page); }), entry(/^Resume/), { gone: /Paused/i });
+      after(() => rpc('defer_clear', { threadId }));
     },
   },
   overview: {
     reaches: inPlugin('app/OverviewPage.tsx', 'app/WaitsOnYou.tsx', 'app/Week.tsx', 'app/visit.ts', 'app/ui/Home.tsx', 'read/home.ts', 'domains/overview/', 'domains/usage/', 'domains/visit/'),
-    async walk({ press, phone, thread, settled }) {
+    walk({ press, phone, thread, settled }) {
       const SINCE = `${OVERVIEW}/since`;
       const WEEK = `${OVERVIEW}/week`;
       const left = Date.now() - 3 * 60 * 60 * 1000;
       const plays = (what, ready = null) => async (page) => { await played(page, what); await settled(page); if (ready) await visible(ready(page)).waitFor(); };
       const line = (page) => page.locator('[data-day-line] button').first();
-      const back = { at: OVERVIEW };
-      await press({ name: 'open the day', on: OVERVIEW, steps: plays({ left }, line), press: line }, { act: null, at: SINCE, shows: 'Since you left', back });
+      press({ name: 'open the day', on: OVERVIEW, steps: plays({ left }, line), press: line }, { act: null, at: SINCE, shows: 'Since you left' });
       const usage = (page) => (phone ? page.locator(REGION).getByRole('button', { name: /^Usage/ }) : page.locator('[data-day-line]').getByRole('button', { name: /^Usage/ }));
-      await press({ name: 'open the usage', on: OVERVIEW, steps: plays({ left, used: 40 }, usage), press: usage }, { act: null, at: WEEK, shows: ['The last 7 days', 'Usage', '40%'], back, reload: { at: WEEK, shows: 'The last 7 days' } });
-      await press({ name: 'open the week from the bar', on: OVERVIEW, press: (page) => page.getByRole('button', { name: 'The last 7 days' }) }, { act: null, at: WEEK, shows: 'Where the time went', back });
-      await press({ name: 'leave the week by the bar', on: WEEK, press: (page) => page.getByRole('button', { name: 'The last 7 days', pressed: true }) }, { act: null, at: HOME });
-      await press({ name: 'go back from the week', on: WEEK, press: 'Overview' }, { act: null, at: HOME });
-      await press({ name: 'go back from the day', on: SINCE, press: 'Overview' }, { act: null, at: HOME });
-      await press({ name: 'go on to the week from the day', on: SINCE, press: 'The last 7 days' }, { act: null, at: WEEK, shows: 'Where the time went' });
-      await press({ name: 'go on to the week from the sheet of the day', on: SINCE, press: (page) => page.locator(ON_PAGE).locator('button:not([aria-pressed])', { hasText: 'The last 7 days' }) }, { act: null, at: WEEK, shows: 'Where the time went' });
-      await press({ name: 'go on to what waits from the day', on: SINCE, press: /^Next/ }, { act: null, at: HOME });
+      press({ name: 'open the usage', on: OVERVIEW, steps: plays({ left, used: 40 }, usage), press: usage }, { act: null, at: WEEK, shows: ['The last 7 days', 'Usage', '40%'] });
+      press({ name: 'open the week from the bar', on: OVERVIEW, press: (page) => page.getByRole('button', { name: 'The last 7 days' }) }, { act: null, at: WEEK, shows: 'Where the time went' });
+      press({ name: 'leave the week by the bar', on: WEEK, press: (page) => page.getByRole('button', { name: 'The last 7 days', pressed: true }) }, { act: null, at: HOME });
+      press({ name: 'go back from the week', on: WEEK, press: 'Overview' }, { act: null, at: HOME });
+      press({ name: 'go back from the day', on: SINCE, press: 'Overview' }, { act: null, at: HOME });
+      press({ name: 'go on to the week from the day', on: SINCE, press: 'The last 7 days' }, { act: null, at: WEEK, shows: 'Where the time went' });
+      press({ name: 'go on to the week from the sheet of the day', on: SINCE, press: (page) => page.locator(ON_PAGE).locator('button:not([aria-pressed])', { hasText: 'The last 7 days' }) }, { act: null, at: WEEK, shows: 'Where the time went' });
+      press({ name: 'go on to what waits from the day', on: SINCE, press: /^Next/ }, { act: null, at: HOME });
       const done = (page) => page.locator(REGION).getByRole('button', { name: 'Text the receipt' });
-      await press({ name: 'open a task that ended', on: SINCE, steps: plays({ left }, done), press: done }, { act: null, at: `/plugins/visor/task/${thread('day-merged')}`, back: {} });
+      press({ name: 'open a task that ended', on: SINCE, steps: plays({ left }, done), press: done }, { act: null, at: `/plugins/visor/task/${thread('day-merged')}` });
       const tape = (page) => page.locator(REGION).getByRole('button', { name: 'Add tips at checkout' });
-      await press({ name: 'open a task of the week', on: WEEK, steps: plays({ keep: [thread('day-tips')] }, tape), press: tape }, { act: null, at: `/plugins/visor/task/${thread('day-tips')}` });
+      press({ name: 'open a task of the week', on: WEEK, steps: plays({ keep: [thread('day-tips')] }, tape), press: tape }, { act: null, at: `/plugins/visor/task/${thread('day-tips')}` });
       const ended = (page) => page.locator('[role="listitem"], li').getByRole('button', { name: 'Text the receipt' });
       const every = async (page) => { page.setDefaultTimeout(STEP_MS); await visible(page.locator(ON_PAGE).getByRole('button', { name: /Every task that ended/ })).click(); await visible(ended(page)).waitFor(); };
-      await press({ name: 'open a task of all that ended', on: WEEK, steps: every, press: ended }, { act: null, at: `/plugins/visor/task/${thread('day-merged')}` });
+      press({ name: 'open a task of all that ended', on: WEEK, steps: every, press: ended }, { act: null, at: `/plugins/visor/task/${thread('day-merged')}` });
       if (phone) {
-        await press({ name: 'open the first ask', on: OVERVIEW, press: (page) => page.locator('button[data-hero]') }, { act: null, at: TASK_PAGE });
-        await press({ name: 'open the first ask from the bar', on: OVERVIEW, press: (page) => page.locator('[data-sheet-bar] button') }, { act: null, at: TASK_PAGE });
-        await press({ name: 'open the chat with the chief', on: OVERVIEW, press: (page) => page.getByRole('button', { name: 'Chat with the chief' }) }, { act: null, at: /\/threads\/thr_\w+$/ });
+        press({ name: 'open the first ask', on: OVERVIEW, press: (page) => page.locator('button[data-hero]') }, { act: null, at: TASK_PAGE });
+        press({ name: 'open the first ask from the bar', on: OVERVIEW, press: (page) => page.locator('[data-sheet-bar] button') }, { act: null, at: TASK_PAGE });
+        press({ name: 'open the chat with the chief', on: OVERVIEW, press: (page) => page.getByRole('button', { name: 'Chat with the chief' }) }, { act: null, at: /\/threads\/thr_\w+$/ });
       } else {
-        await press({ name: 'open the task of the first ask', on: OVERVIEW, press: (page) => page.locator(`${REGION} [data-sheet] button`) }, { act: null, at: TASK_PAGE });
+        press({ name: 'open the task of the first ask', on: OVERVIEW, press: (page) => page.locator(`${REGION} [data-sheet] button`) }, { act: null, at: TASK_PAGE });
       }
       const next = (page) => page.locator('button[data-next-up]');
-      await press({ name: 'open what needs the user next', on: OVERVIEW, steps: plays({ keep: [thread('day-tips')] }, next), press: next }, { act: null, at: `/plugins/visor/task/${thread('day-tips')}` });
+      press({ name: 'open what needs the user next', on: OVERVIEW, steps: plays({ keep: [thread('day-tips')] }, next), press: next }, { act: null, at: `/plugins/visor/task/${thread('day-tips')}` });
       // bb refuses the read of the tasks once the page stands: the Overview says that it does not know, and reads again.
       const again = (page) => page.locator(REGION).getByRole('button', { name: 'Read again' });
       const lost = async (page) => {
@@ -492,12 +465,12 @@ export const screens = {
         await visible(again(page)).waitFor();
         await page.unroute(reads);
       };
-      await press({ name: 'read the tasks again', on: OVERVIEW, steps: lost, press: again }, { act: null, gone: 'Read again', back, within: STEP_MS });
+      press({ name: 'read the tasks again', on: OVERVIEW, steps: lost, press: again }, { act: null, gone: 'Read again' });
     },
   },
   notification: {
     reaches: inPlugin('app/route.ts', 'domains/tasks/notify.ts', 'kernel/push.ts', 'read/page.ts'),
-    async walk({ record, hold, open, fresh, settled, shown, thread }) {
+    walk({ trial, settled, shown, thread }) {
       // A notification opens its thread (kernel/push.ts), and a task's thread sends itself on to the task's page.
       for (const [on, says, cold = false] of [
         ['ask: one question', 'Which rate holds on a refund?'],
@@ -517,27 +490,18 @@ export const screens = {
         ["a card of bb's own waits in the chat", /Allow|Do not|answer/i],
         ['the session stopped on an error', /error/i],
       ]) {
-        await hold(on, async () => {
-          const faults = [];
-          await fresh(on);
-          // A phone opens it in the app as it stands, or starts the app on it.
-          const page = await open(`/threads/${thread(on)}`, cold ? null : OVERVIEW);
-          const at = `/plugins/visor/task/${thread(on)}`;
-          try {
-            await page.waitForURL((url) => url.pathname === at, { timeout: STEP_MS }).catch(() => faults.push(`is at ${new URL(page.url()).pathname}, not at ${at}`));
-            await settled(page);
-            const text = await shown(page);
-            if (!(says instanceof RegExp ? says.test(text) : text.includes(says))) faults.push(`does not show ${says}`);
-            if (!cold) {
-              await page.goBack();
-              await settled(page);
-            }
-            if (!cold && new URL(page.url()).pathname !== OVERVIEW) faults.push(`Back leads to ${new URL(page.url()).pathname}`);
-          } catch (cause) { faults.push(cause.message.split('\n')[0]); }
-          faults.push(...page.net.thrown.map((each) => `the page threw: ${each}`));
-          await page.close();
-          record({ kind: 'press', name: `a notification of ${on}${cold ? ', with the app shut' : ''}`, on, faults });
-        });
+        const at = `/plugins/visor/task/${thread(on)}`;
+        // A phone opens it in the app as it stands, or starts the app on it.
+        trial(`a notification of ${on}${cold ? ', with the app shut' : ''}`, on, async (page, fault) => {
+          await page.waitForURL((url) => url.pathname === at, { timeout: STEP_MS });
+          await settled(page);
+          const text = await shown(page);
+          if (!(says instanceof RegExp ? says.test(text) : text.includes(says))) fault(`does not show ${says}`);
+          if (cold) return;
+          await page.goBack();
+          await settled(page);
+          if (new URL(page.url()).pathname !== OVERVIEW) fault(`Back leads to ${new URL(page.url()).pathname}`);
+        }, { set: () => [`/threads/${thread(on)}`, cold ? null : OVERVIEW] });
       }
     },
   },

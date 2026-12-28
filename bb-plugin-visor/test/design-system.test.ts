@@ -163,3 +163,43 @@ test("what opens in place is the one fold: a press of another shape names the fi
   assertFound(lint({ "app/TaskBar.tsx": fold }), "app/TaskBar.tsx", ["A fold of its own"]);
   assert.deepEqual(lint({ "app/TaskBar.tsx": named, "app/ui/Fold.tsx": fold }), []);
 });
+
+/** A pane whose one press is `onClick`, in a component that holds `setup`. */
+const pane = (onClick: string, setup = "") => ({ "app/Pane.tsx": `import { Button, Failed, useAct } from "./ui";
+export function Pane({ rpc, done }: any) {
+  const press = useAct();
+  ${setup}
+  return <><Button onClick={${onClick}}>Merge</Button><Failed reason={press.error} /></>;
+}
+` });
+
+test("an act of the user's runs through useAct: one dropped, or handed to a press as it is, is refused", () => {
+  for (const around of [
+    pane('() => { rpc.call("pull_merge", {}).then(done); }'),
+    pane('() => void rpc.call("pull_merge", {})'),
+    pane('() => rpc.call("pull_merge", {})'),
+    pane('async () => { await rpc.call("pull_merge", {}); done(); }'),
+    pane("merge", 'const merge = async () => { await rpc.call("pull_merge", {}); };'),
+    pane("() => merge()", 'const merge = async () => { await rpc.call("pull_merge", {}); };'),
+    pane("() => { merge(); done(); }", 'const merge = () => rpc.call("pull_merge", {});'),
+    pane("() => void merge()", 'const merge = () => rpc.call("pull_merge", {});'),
+  ]) assertFound(lint(around), "app/Pane.tsx", ['An act around useAct ("pull_merge")']);
+});
+
+test("an act given to useAct passes, by its own name too, and so does a read", () => {
+  for (const through of [
+    pane('() => press.run(() => rpc.call("pull_merge", {}).then(done))'),
+    pane("merge", 'const merge = () => press.run(async () => { await rpc.call("pull_merge", {}); done(); });'),
+    pane("() => press.run(() => merge())", 'const merge = () => rpc.call("pull_merge", {});'),
+    pane("() => press.run(merge)", 'const merge = () => rpc.call("pull_merge", {});'),
+    pane('() => { rpc.call("slack_seen", {}).catch(done); }'),
+    pane("done", 'const read = () => rpc.call("task_get", {}).then(done); useEffect(() => { read(); }, []);'),
+  ]) assert.deepEqual(lint(through), []);
+});
+
+test("an act whose failure is drawn nowhere is refused, and one handed on whole is its reader's", () => {
+  const silent = `import { Button, useAct } from "./ui";\nexport const A = ({ act }: any) => { const press = useAct(); return <Button pending={press.pending} onClick={() => press.run(act)}>Merge</Button>; };\n`;
+  assertFound(lint({ "app/Pane.tsx": silent, "app/ui/Bar.tsx": silent }), "app/Pane.tsx", ["An act whose failure says nothing: draw press.error"]);
+  assertFound(lint({ "app/Pane.tsx": 'import { useAct } from "./ui";\nexport const useMerge = () => { const { run } = useAct(); return run; };\n' }), "app/Pane.tsx", ["take its error as well"]);
+  assert.deepEqual(lint({ "app/Pane.tsx": silent.replace("pending={press.pending}", "press={press}") }), []);
+});

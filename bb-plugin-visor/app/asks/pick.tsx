@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import type { Decision } from "../../model";
 import { answerConfirm } from "../../read/presses";
 import { plainWords } from "../../read/spoken";
-import { Button, NoteField, OwnWordsPress, Sheet, SheetBar, SheetChoice, SheetQuestion, useAct, useStill, type FoldPart, type Loud } from "../ui";
+import { Button, NoteField, OwnWordsPress, Sheet, SheetBar, SheetChoice, SheetQuestion, useAct, type FoldPart, type Loud } from "../ui";
 import { undone, warned } from "./parts";
 
 /** Whether the choice can be undone, as the quiet line says it; null when it changes nothing by itself. */
@@ -37,8 +37,6 @@ export function PickSheet({ asked, quiet, question, follows, ownWords = true, se
   const [note, setNote] = useState("");
   const [writing, setWriting] = useState(false);
   const press = useAct();
-  // The question can take the place of a report whose chief's answer was just taken back, under the finger.
-  const arrives = useStill();
   const armed = press.armedOn();
   const oneWay = asked.reversible === false;
   const chosen = choice === null ? null : asked.options[choice];
@@ -61,13 +59,13 @@ export function PickSheet({ asked, quiet, question, follows, ownWords = true, se
             recommended={0}
             reason={asked.reason}
             choice={choice}
-            locked={press.pending || arrives}
+            locked={press.pending}
             onChoose={(index) => {
               setChoice(index);
               if (armed) press.reset();
             }}
           />
-          {ownWords && !writing ? <OwnWordsPress disabled={press.pending || arrives} onClick={() => setWriting(true)}>Say it in your own words</OwnWordsPress> : null}
+          {ownWords && !writing ? <OwnWordsPress disabled={press.pending} onClick={() => setWriting(true)}>Say it in your own words</OwnWordsPress> : null}
         </SheetQuestion>
       }
       unchecked={unchecked}

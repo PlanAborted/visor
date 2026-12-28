@@ -1753,6 +1753,7 @@ async function leadTakenBack(surfaces) {
   }))));
 }
 
+const ONE_TAP_MS = 600;
 /** Each press of PENDING on a desk and a phone: armed by its first press, then at work on its second, captured and checked each time. */
 async function pendingPresses(surfaces) {
   for (const kind of ['desktop', 'phone']) {
@@ -1769,6 +1770,8 @@ async function pendingPresses(surfaces) {
           await button.click();
           if (!(await button.getByText('Confirm', { exact: true }).isVisible())) return fail(page, `no capture: ${kind}/${act.seed}--${act.pane}--armed: the first press did not arm`);
           await shoot(page, kind, act.pane, act.seed, 'armed');
+          // Past the second tap of a double one, which takes no armed press (app/ui/tap.ts).
+          await page.waitForTimeout(ONE_TAP_MS);
           const asked = page.waitForRequest(new RegExp(`${RPC}${act.rpc}`), { timeout: DRAW_MS }).catch(() => null);
           await button.click();
           if (!(await asked)) return fail(page, `no capture: ${kind}/${act.seed}--${act.pane}--pending: the second press asked no ${act.rpc}`);

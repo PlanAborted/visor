@@ -1,7 +1,7 @@
 // The two presses of an act that leaves the laptop, in two places: the row that names what it reaches, then the verb.
 import { useState } from "react";
 import { isTicked, type Target } from "../../read/pullsheets";
-import { Button, still, TargetRow, TickFirst, type useAct } from "../ui";
+import { Button, TargetRow, TickFirst, type useAct } from "../ui";
 
 /** What the user ticked, held by its key and not as a yes: once the target's key changes, nothing is ticked. */
 export function useTick(target: Target | null) {
@@ -23,8 +23,7 @@ export function TickedPress({ tick, label, press, act }: { tick: ReturnType<type
   if (!tick.ticked && !pending) return <TickFirst />;
   const take = () => {
     tick.spend();
-    // The record can move on after the call answers: until then the second press of a double one would reach Tick it first.
-    press.run(() => act().then(still));
+    press.run(act);
   };
   return (
     <Button kind="primary" pending={pending} disabled={press.pending} onClick={take}>

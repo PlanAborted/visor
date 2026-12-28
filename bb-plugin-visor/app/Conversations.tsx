@@ -14,7 +14,7 @@ import { useDraft } from "./draft";
 import { ClosedLine, Reading } from "./frame";
 import { useLastRead, useLive } from "./live";
 import { AddPerson, PersonFields, type Save } from "./People";
-import { Button, ColumnRow, EmptyState, Failed, Fold, LastPost, NoteField, Post, Posts, reasonOf, Sheet, SheetBar, SheetItems, SheetLink, SheetPart, SheetSays, still, TellLine, useAct, useStay, Words, type FoldPart } from "./ui";
+import { Button, ColumnRow, EmptyState, Failed, Fold, LastPost, NoteField, Post, Posts, reasonOf, Sheet, SheetBar, SheetItems, SheetLink, SheetPart, SheetSays, TellLine, useAct, useHere, Words, type FoldPart } from "./ui";
 
 /** The conversations bb received, one per DM, group DM or channel, read again on each change of a task or of Slack's record. */
 export function useTalks() {
@@ -77,7 +77,6 @@ function Went({ channel, post, tasks, onMoved }: { channel: string; post: SlackT
   const move = (to: string | null) =>
     act.run(async () => {
       await rpc.call("slack_route", { channel, root: post.ts, task: to });
-      await still();
       setOpen(false);
       onMoved();
     });
@@ -325,7 +324,7 @@ export const MESSAGES_PATH = "messages";
 export function NewTalkSheet({ person, threadId = null, onSent }: { person: SlackPerson; threadId?: string | null; onSent: () => void }) {
   const rpc = useRpc<typeof rpcContract>();
   const first = person.name.split(" ")[0]!;
-  const stay = useStay();
+  const isHere = useHere();
   return (
     <Sheet
       calm
@@ -340,7 +339,7 @@ export function NewTalkSheet({ person, threadId = null, onSent }: { person: Slac
           follows={`${first} sees it at once. ${threadId ? THROUGH_TASK : ANSWERS_CHIEF}`}
           send={async (text) => {
             await (threadId ? rpc.call("outgoing_write", { threadId, channel: null, thread: null, person: person.id, text }) : rpc.call("slack_write", { thread: null, channel: null, person: person.id, text }));
-            if (await stay()) onSent();
+            if (isHere()) onSent();
           }}
         />
       }

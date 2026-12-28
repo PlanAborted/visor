@@ -81,7 +81,9 @@ async function switched(what: string, task: () => Promise<unknown>): Promise<voi
 export function AttentionSwitches() {
   const rpc = useRpc<typeof rpcContract>();
   const chief = useChief();
+  // oxlint-disable-next-line design-system/act-says-failure -- bb's toast says it (switched)
   const automaticPress = useAct();
+  // oxlint-disable-next-line design-system/act-says-failure -- bb's toast says it (switched)
   const bellPress = useAct();
   const bell = useBell();
   return (

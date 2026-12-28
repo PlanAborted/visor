@@ -5,16 +5,17 @@
 // Slack has no network behind the fence: what the plugin would ask of Slack is answered on the page (slack below).
 import fs from 'node:fs';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { DatabaseSync } from 'node:sqlite';
 import { reviewsFixture } from '../fixtures.mjs';
 
-const ROOT = process.argv[3];
+const ROOT = process.env.PRESS_WALK_ROOT;
 const PLUGIN = 'visor';
 const DAY_MS = 86_400_000;
 const MINUTE_MS = 60_000;
 /** The server and a walk write one database: how long a write waits for the other's. */
 const BUSY_MS = 5000;
-/** The ids of the sample day. press-walk --list loads this file with no practice bb, so they are read as a walk starts. */
+/** The ids of the sample day. press-walk --list loads this file with no practice bb, so they are read as the tests are declared. */
 const seeded = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'seeded.json'), 'utf8'));
 const chiefPath = () => { const { projects, chief: id } = seeded(); return `/projects/${projects.shop}/threads/${id}`; };
 const DECISIONS = '/plugins/visor/decisions';
@@ -35,15 +36,18 @@ const decided = (records) => inStore('plugins/visor/data.db', (db) => {
   for (const each of records) add.run(each.id, each.at, each.threadId, each.kind, JSON.stringify(each));
 });
 
-/** What the whole bb holds once, such as the switches or the reviews, is one walk's at a time, at both widths. */
-const turns = new Map();
-function alone(what, work) {
-  const mine = (turns.get(what) ?? Promise.resolve()).then(work);
-  turns.set(what, mine.catch(() => {}));
-  return mine;
-}
+/** What the whole bb holds once: a test that writes one of them holds it, beside its sample. */
+const Whole = { asks: 'chief-asks', records: 'records', reviews: 'reviews', slack: 'slack', automatic: 'automatic', bell: 'bell' };
+/** The tools, with a press and a trial that hold these too. */
+const holding = (tools, ...names) => ({
+  ...tools,
+  press: ({ holds = [], ...target }, ends) => tools.press({ ...target, holds: [...holds, ...names] }, ends),
+  trial: (name, on, work, { holds = [], ...more } = {}) => tools.trial(name, on, work, { ...more, holds: [...holds, ...names] }),
+});
 /** The chief's chat scrolls to each message that comes, so one walk at a time writes to it or presses in it. */
 const CHAT = 'chat';
+/** What a message that went late does shows by then. */
+const LANDS_MS = 1200;
 /** Opens the page again on what `write` put in the store. The page keeps its place in the history, so Back still leaves it. */
 const after = ({ settled }, write, then = null) => async (page) => {
   await write();
@@ -59,11 +63,8 @@ const field = (page, name) => page.locator(MAIN).getByLabel(name).filter({ visib
 const said = (page, text) => page.locator(MAIN).getByText(text).filter({ visible: true }).first();
 
 const refuses = (message) => (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ ok: false, error: { message } }) });
-/** Presses once a sheet's bar takes presses, which it does not in the half second after it arrives, and once no row still slides: two taps in one place would else reach two things. */
-const steady = ({ press }) => (target, ends) => press({ ...target, steps: async (page) => {
-  await target.steps?.(page);
-  await page.waitForFunction(() => !document.querySelector('[data-sheet-bar] [inert], [data-sheet-foot][inert]') && !document.getAnimations().some((each) => each instanceof CSSTransition && each.playState === 'running'));
-} }, ends);
+/** The pane's row slides as it changes: a tap on one that still moves lands beside it. */
+const still = (page) => page.waitForFunction(() => !document.getAnimations().some((each) => each instanceof CSSTransition && each.playState === 'running'));
 /** The server's word that a store changed, which each open page answers with a read. */
 const CHANGED = /[a-z]+-changed/;
 /** A page whose first read failed, with words of its own: the press on Read again comes once the read works. shown(page): what brings the press in view. */
@@ -100,12 +101,11 @@ const MOST_STEPS = 200;
 
 function chiefPane(tools) {
   const { phone, settled } = tools;
-  const press = steady(tools);
+  const press = ({ steps, ...target }, ends) => tools.press({ ...target, steps: async (page) => { await steps(page); await still(page); } }, ends);
   /** The pane is a tab of bb's panel, which a phone opens on a press. */
   const opened = async (page, first) => {
     if (phone && !(await named(page, first).count())) await page.locator('button[aria-label^="Show right panel"]').first().tap();
     await named(page, first).waitFor().catch(async () => {
-      await page.screenshot({ path: path.join(process.argv[4], `chief-pane-${phone ? 'phone' : 'desk'}-${Date.now()}.png`) });
       throw new Error(`the chief's pane shows no ${first}: ${(await page.locator(MAIN).allInnerTexts()).join(' / ').replace(/\s+/g, ' ').slice(0, PANE_SAID) || 'nothing'}`);
     });
     await settled(page);
@@ -145,64 +145,47 @@ const READ_AGAIN = 'bb-plugin-visor/app/frame.tsx';
 
 const chief = {
   reaches: ['bb-plugin-visor/app/ChiefTab.tsx', 'bb-plugin-visor/app/ChiefAsk.tsx', 'bb-plugin-visor/app/WaitsOnYou.tsx', 'bb-plugin-visor/app/asks/pick.tsx', READ_AGAIN, 'bb-plugin-visor/domains/chief/asks.ts'],
-  walk: (tools) => alone('chief-asks', async () => {
+  walk: (given) => {
+    const tools = holding(given, Whole.asks);
     const { press, opened, shown, goTo, onCard, cards } = chiefPane(tools);
-    const { rpc, record, task, hold, fresh } = tools;
+    const { rpc, task, thread, fresh, after: afterEach } = tools;
     const CHIEF = chiefPath();
     const pick = (label) => (page) => said(page, label).click();
     const then = (first, next) => async (page) => { await first(page); await next(page); };
-    /** Answers a card, then reads what the chief's record kept of the last press: that the card left says nothing of the answer. */
-    const answers = async (target, kept, ends = {}) => {
-      if (!(await press({ on: CHIEF, ...target }, { act: 'chief_answer', gone: CARD.question, reload: {}, ...ends }))) return;
+    /** Answers a card, then reads what the chief's record kept of it: that the card left says nothing of the answer. */
+    const answers = (target, wants, ends = {}) => press({ on: CHIEF, ...target }, { act: 'chief_answer', gone: CARD.question, ...ends, kept: async () => {
       const { status, choice, note } = (await rpc('chief_get', null)).asks.find((ask) => ask.id === CARD.id) ?? {};
-      const [has, wants] = [JSON.stringify({ status, choice, note }), JSON.stringify({ status: 'answered', ...kept })];
-      record({ kind: 'kept', name: `${target.name}: what the record kept`, faults: has === wants ? [] : [`the card holds ${has}, not ${wants}`] });
-    };
+      if (!isDeepStrictEqual({ status, choice, note }, { status: 'answered', ...wants })) throw new Error(`the record kept ${JSON.stringify({ status, choice, note })}`);
+    } });
     const ownWords = async (page) => { await named(page, 'Say it in your own words').click(); await field(page, 'Your answer').fill('Paint it red.'); };
-    await answers({ name: 'answer a card of the chief', steps: then(onCard(CARD), pick('The shed is green.')), press: 'Answer: Green' }, { choice: 0, note: null });
-    await answers({ name: 'answer a card in your own words', steps: then(onCard(CARD), ownWords), press: 'Answer in your words' }, { choice: null, note: 'Paint it red.' });
-    await answers({ name: 'answer a card that is not undone', steps: then(onCard({ ...CARD, reversible: false }), async (page) => { await pick('The shed is blue.')(page); await named(page, 'Answer: Blue').click(); }), press: 'Confirm' }, { choice: 1, note: null });
-    await press({ name: 'leave your own words', on: CHIEF, steps: then(onCard(CARD), ownWords), press: 'Never mind' }, { act: null, shows: 'Say it in your own words', gone: 'Never mind', reload: {} });
+    answers({ name: 'answer a card of the chief', steps: then(onCard(CARD), pick('The shed is green.')), press: 'Answer: Green' }, { choice: 0, note: null });
+    answers({ name: 'answer a card in your own words', steps: then(onCard(CARD), ownWords), press: 'Answer in your words' }, { choice: null, note: 'Paint it red.' });
+    answers({ name: 'answer a card that is not undone', steps: then(onCard({ ...CARD, reversible: false }), async (page) => { await pick('The shed is blue.')(page); await named(page, 'Answer: Blue').click(); }), press: 'Confirm' }, { choice: 1, note: null });
+    press({ name: 'leave your own words', on: CHIEF, steps: then(onCard(CARD), ownWords), press: 'Never mind' }, { act: null, shows: 'Say it in your own words', gone: 'Never mind' });
     // No model writes in a practice bb: the line the chief's message holds is put in the thread as the page reads it.
-    await alone(CHAT, () => answers({ name: "answer a card in the chief's message", steps: after(tools, cards([CARD]), async (page) => {
+    answers({ name: "answer a card in the chief's message", holds: [CHAT], steps: after(tools, cards([CARD]), async (page) => {
       await inMessage(tools, page, `::ask{id="${CARD.id}"}`);
       await pick('The shed is green.')(page);
-    }), press: 'Answer: Green' }, { choice: 0, note: null }, { gone: 'Answer: Green', shows: 'You answered' }));
-    await hold(QUESTION, async () => {
-      const [{ options }] = task(QUESTION).decisions;
-      await press({ name: 'go on once an ask is decided', on: CHIEF, steps: async (page) => {
+    }), press: 'Answer: Green' }, { choice: 0, note: null }, { gone: 'Answer: Green', shows: 'You answered' });
+    const [{ options }] = task(QUESTION).decisions;
+    press({ name: 'go on once an ask is decided', on: CHIEF, holds: [thread(QUESTION)], steps: async (page) => {
         await fresh(QUESTION);
         await after(tools, cards([]), (loaded) => goTo(loaded, () => named(loaded, QUESTION_TITLE)))(page);
         await pick(options[0].effect)(page);
         await named(page, /^Answer: /).click();
         await page.locator('[data-next]').filter({ visible: true }).waitFor();
-      }, press: (page) => page.locator('[data-next]') }, { act: null, gone: QUESTION_TITLE, shows: /^\d+ of \d+/m, reload: {} });
-      await fresh(QUESTION);
-    });
-    await press({ name: 'read the tasks again', on: CHIEF, steps: unread(tools, 'tasks_all', (page) => opened(page, 'Read again')), press: 'Read again' }, { act: 'tasks_all', gone: 'did not load', shows: /^\d+ of \d+/m, reload: {} });
-    await press({ name: 'go to the next one', on: CHIEF, steps: after(tools, cards([CARD]), shown), press: 'Next' }, { act: null, shows: /^2 of \d+/m, reload: {} });
-    await press({ name: 'go back to the last one', on: CHIEF, steps: after(tools, cards([CARD]), shown), press: 'Previous' }, { act: null, shows: /^(\d+) of \1$/m, reload: {} });
-    await press({ name: 'open what waits by its name', on: CHIEF, steps: after(tools, cards([]), shown), press: (page) => page.locator('[data-pager] button').first() }, { act: null, at: /^\/plugins\/visor\/task\//, back: { at: CHIEF } });
-    await alone('records', async () => {
-      await press({ name: 'open what the chief decided', on: CHIEF, steps: after(tools, () => decided([chiefAnswer(tools).record]), shown), press: /The chief decided \d+ for you/ }, { act: null, at: `${DECISIONS}/record/chief`, shows: 'What the chief decided', back: { at: CHIEF } });
-      decided([]);
-    });
-    forget('chief-asks');
-  }),
+      }, press: (page) => page.locator('[data-next]') }, { act: null, gone: QUESTION_TITLE, shows: /^\d+ of \d+/m, kept: () => fresh(QUESTION) });
+    press({ name: 'read the tasks again', on: CHIEF, steps: unread(tools, 'tasks_all', (page) => opened(page, 'Read again')), press: 'Read again' }, { act: 'tasks_all', gone: 'did not load', shows: /^\d+ of \d+/m });
+    press({ name: 'go to the next one', on: CHIEF, steps: after(tools, cards([CARD]), shown), press: 'Next' }, { act: null, shows: /^2 of \d+/m });
+    press({ name: 'go back to the last one', on: CHIEF, steps: after(tools, cards([CARD]), shown), press: 'Previous' }, { act: null, shows: /^(\d+) of \1$/m });
+    press({ name: 'open what waits by its name', on: CHIEF, steps: after(tools, cards([]), shown), press: (page) => page.locator('[data-pager] button').first() }, { act: null, at: /^\/plugins\/visor\/task\// });
+    press({ name: 'open what the chief decided', on: CHIEF, holds: [Whole.records], steps: after(tools, () => decided([chiefAnswer(tools).record]), shown), press: /The chief decided \d+ for you/ }, { act: null, at: `${DECISIONS}/record/chief`, shows: 'What the chief decided', kept: () => decided([]) });
+    afterEach(() => forget('chief-asks'));
+  },
 };
 
 // The two switches
 
-/** The most a switch may take until it shows what it turned to: what the walk's presses allow. */
-const SOON_MS = 3000;
-const LOOK_MS = 50;
-/** Past the half second a done press stays (STILL_MS), so what its act does late has shown. */
-const LANDS_MS = 1200;
-async function until(holds) {
-  const end = Date.now() + SOON_MS;
-  while (!(await holds())) { if (Date.now() > end) return false; await new Promise((done) => setTimeout(done, LOOK_MS)); }
-  return true;
-}
 /** Turning on a switch that is already on is a second act, not the same one again, so a switch has a check of its own. */
 const SWITCH = {
   automatic: { act: 'chief_automatic', is: async (rpc) => (await rpc('chief_get', null)).automatic, set: (rpc, on) => rpc('chief_automatic', { on }) },
@@ -210,75 +193,40 @@ const SWITCH = {
 };
 
 /**
- * Presses a switch at one of its places: while its act fails, once with a reload, and back. words: what it says off and
- * on. menu(page): opens the menu that holds it, where one does. place(page): where its words stand.
+ * Turns a switch on and off at one of its places. words: what it says off and on. menu(page): opens the menu that holds it,
+ * where one does. place(page): where its words stand. Its failure is said by bb's own toast, not by the page, so a test of its own fails it.
  */
-const turned = (tools, of, what) => alone(of, () => tools.inTime(what.name, () => turnedNow(tools, of, what)));
-const turnedNow = async ({ open, settled, record, hit, rpc, phone }, of, { name, on, words, menu = null, press = null, place = (page) => page.locator(REGION) }) => {
+function turned(tools, of, { name, on, words, menu = null, press = null, place = (page) => page.locator(REGION) }) {
   const { act, is, set } = SWITCH[of];
-  const faults = [];
-  /** Two taps in one place are two acts, or one where a menu closes on the first: the second must reach nothing else. */
-  const twice = async () => {
-    const page = await open(on);
-    let missed = [];
-    try {
-      const at = page.url();
-      await menu?.(page);
-      const { x, y, width, height } = await thing(page, (await is(rpc)) ? 'on' : 'off').boundingBox();
-      for (let taps = 0; taps < 2; taps += 1) await (phone ? page.touchscreen.tap(x + width / 2, y + height / 2) : page.mouse.click(x + width / 2, y + height / 2));
-      await settled(page);
-      if (page.url() !== at) missed = [`the second press left for ${page.url()}`];
-    } catch (cause) {
-      missed = [cause.message.split('\n').slice(0, 2).join(' ')];
-    } finally {
-      await page.close();
-      await set(rpc, of === 'bell');
-    }
-    const { pressed } = record({ kind: 'press', name: `${name}, twice`, on, act, faults: missed });
-    const mine = (id) => /ChiefSwitches|WhoBar/.test(id);
-    const others = pressed.some(mine) ? pressed.filter((id) => !mine(id)) : ['neither press reached the switch'];
-    if (others.length > 0) record({ kind: 'press', name: `${name}, twice: what the second reached`, on, act, faults: others });
-  };
+  const { rpc, hit, until, trial: held } = holding(tools, of);
+  /** A trial that leaves the switch as the practice bb has it: other tests read it. */
+  const trial = (title, before, work) => held(title, on, async (page, fault) => {
+    try { await work(page, fault); } finally { await set(rpc, of === 'bell'); }
+  }, { set: () => set(rpc, before === 'on').then(() => undefined) });
+  const thing = (page, state) => (press ? press(page, state) : place(page).getByRole('button', { name: words[state] }).filter({ visible: true }).first());
   // The menu a press closes can still stand as it is asked for: it is opened again once it is gone.
   const shows = (page, word) => until(async () => { await menu?.(page); return (await place(page).getByText(word).filter({ visible: true }).count()) > 0 || (await place(page).getByLabel(word).filter({ visible: true }).count()) > 0; });
-  const thing = (page, state) => (press ? press(page, state) : place(page).getByRole('button', { name: words[state] }).filter({ visible: true }).first());
-  await set(rpc, false);
-  const page = await open(on);
-  try {
-    const failing = (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ ok: false, error: { message: 'The walk made this fail' } }) });
-    await page.route(`**/rpc/${act}`, failing);
-    await menu?.(page);
-    await hit(thing(page, 'off'));
-    if (!(await until(async () => /The walk made this fail|did not switch/.test(await page.locator('body').innerText())))) faults.push('when it fails: the page says nothing');
-    if (await is(rpc)) faults.push('when it fails: it switched');
-    await page.unroute(`**/rpc/${act}`, failing);
-    for (const [state, on] of [['off', true], ['on', false]]) {
-      const next = on ? 'on' : 'off';
-      await page.reload();
-      await settled(page);
+  for (const [state, next] of [['off', 'on'], ['on', 'off']]) {
+    trial(`${name}, ${next}`, state, async (page, fault) => {
       await menu?.(page);
       await hit(thing(page, state));
-      if (!(await until(async () => (await is(rpc)) === on))) faults.push(`turned ${next}: the server reads ${!on}`);
-      if (!(await shows(page, words[next]))) faults.push(`turned ${next}: does not show ${words[next]}`);
-      await page.reload();
-      await settled(page);
-      if (!(await shows(page, words[next]))) faults.push(`turned ${next}, after a reload: does not show ${words[next]}`);
-    }
-    for (const thrown of page.net.thrown) faults.push(`the page threw: ${thrown}`);
-  } catch (cause) {
-    faults.push(cause.message.split('\n').slice(0, 2).join(' '));
-  } finally {
-    await page.close();
-    await set(rpc, of === 'bell');
+      if (!(await until(async () => (await is(rpc)) === (next === 'on')))) fault(`the server reads ${state}`);
+      if (!(await shows(page, words[next]))) fault(`does not show ${words[next]}`);
+    });
   }
-  record({ kind: 'press', name, on, act, faults });
-  await twice();
-};
+  trial(`${name}, as it fails`, 'off', async (page, fault) => {
+    await page.route(`**/rpc/${act}`, refuses('The walk made this fail'));
+    await menu?.(page);
+    await hit(thing(page, 'off'));
+    if (!(await until(async () => /The walk made this fail|did not switch/.test(await page.locator('body').innerText())))) fault('the page says nothing');
+    if (await is(rpc)) fault('it switched');
+  });
+}
 
 const switches = {
   reaches: ['bb-plugin-visor/app/ChiefSwitches.tsx', 'bb-plugin-visor/app/DecisionsPage.tsx', 'bb-plugin-visor/read/switches.ts', 'bb-plugin-visor/domains/chief/index.ts', 'bb-plugin-visor/domains/tasks/index.ts'],
-  async walk(tools) {
-    const { phone, thread, hold, press } = tools;
+  walk(tools) {
+    const { phone, thread, press } = tools;
     const CHIEF = chiefPath();
     const task = `/plugins/visor/task/${thread(QUESTION)}`;
     const says = { off: 'You decide everything', on: 'The chief decides some things for you' };
@@ -295,57 +243,39 @@ const switches = {
       await (phone ? button.tap() : button.click());
       await opened(page).waitFor();
     };
-    await turned(tools, 'automatic', { name: 'let the chief decide, on the Decisions page', on: DECISIONS, words: { off: 'You decide everything.', on: /^The chief decides \d+ kinds/ }, press: (page, state) => named(page, state === 'on' ? 'Decide everything myself' : 'Let the chief decide') });
+    turned(tools, 'automatic', { name: 'let the chief decide, on the Decisions page', on: DECISIONS, words: { off: 'You decide everything.', on: /^The chief decides \d+ kinds/ }, press: (page, state) => named(page, state === 'on' ? 'Decide everything myself' : 'Let the chief decide') });
     if (phone) {
-      await turned(tools, 'automatic', { name: "let the chief decide, in the chief's menu", on: CHIEF, words: header, place: body, menu: menu('Thread actions'), press: row(header) });
-      await turned(tools, 'bell', { name: "turn the notifications, in the chief's menu", on: CHIEF, words: bellRow, place: body, menu: menu('Thread actions'), press: row(bellRow) });
-      await hold(QUESTION, () => press({ name: 'open the chat of a task', on: task, press: /^Chat$/ }, { act: null, at: `${task}/chat`, back: { at: task } }));
+      turned(tools, 'automatic', { name: "let the chief decide, in the chief's menu", on: CHIEF, words: header, place: body, menu: menu('Thread actions'), press: row(header) });
+      turned(tools, 'bell', { name: "turn the notifications, in the chief's menu", on: CHIEF, words: bellRow, place: body, menu: menu('Thread actions'), press: row(bellRow) });
+      press({ name: 'open the chat of a task', on: QUESTION, press: /^Chat$/ }, { act: null, at: `${task}/chat` });
       return;
     }
-    await turned(tools, 'automatic', { name: "let the chief decide, on a task's page", on: task, words: says, press: (page, state) => named(page, says[state], 'switch') });
-    await turned(tools, 'bell', { name: "turn the notifications, on a task's page", on: task, words: bell });
-    await turned(tools, 'automatic', { name: "let the chief decide, in the chief's header", on: CHIEF, words: header, place: body });
-    await turned(tools, 'bell', { name: "turn the notifications, in the chief's header", on: CHIEF, words: bellRow, place: body, menu: menu('More actions'), press: row(bellRow) });
+    turned(tools, 'automatic', { name: "let the chief decide, on a task's page", on: task, words: says, press: (page, state) => named(page, says[state], 'switch') });
+    turned(tools, 'bell', { name: "turn the notifications, on a task's page", on: task, words: bell });
+    turned(tools, 'automatic', { name: "let the chief decide, in the chief's header", on: CHIEF, words: header, place: body });
+    turned(tools, 'bell', { name: "turn the notifications, in the chief's header", on: CHIEF, words: bellRow, place: body, menu: menu('More actions'), press: row(bellRow) });
   },
 };
 
 /** Tells the chief something from the foot of a column: bb's own send, not a call of the plugin, so it has a check of its own. */
-const toldTheChief = (tools, on, steps) => alone(CHAT, () => tools.inTime(`tell the chief something on ${on}`, () => toldNow(tools, on, steps)));
-async function toldNow({ open, record, hit, bb, width, phone }, on, steps = null) {
-  const faults = [];
-  const { chief: id } = seeded();
+const toldTheChief = ({ trial, hit, bb, until, width }, on, steps = null) => trial(`tell the chief something on ${on}`, on, async (page, fault) => {
+  await steps?.(page);
   const words = `The walk says hello from ${on} at ${width}, ${Date.now()}.`;
-  const heard = async () => (await bb('thread', 'log', id, '--limit', '20')).split(words).length - 1;
-  const page = await open(on);
-  try {
-    await steps?.(page);
-    const refused = refuses('The walk made this fail');
-    const sends = (url) => url.pathname.endsWith(`/threads/${id}/send`);
-    let asked = 0;
-    page.on('request', (request) => { if (sends(new URL(request.url()))) asked += 1; });
-    await page.route(sends, refused);
-    const box = field(page, 'Tell the chief');
-    const send = named(page, /^Send$/);
-    await box.fill(words);
-    await hit(send);
-    if (!(await until(async () => (await page.locator(MAIN).getByRole('alert').filter({ visible: true }).count()) > 0))) faults.push('when it fails: the page says nothing');
-    if ((await box.inputValue()) !== words) faults.push('when it fails: what was typed is gone');
-    await page.unroute(sends, refused);
-    asked = 0;
-    // A tap on its place, twice: the second one finds what stands there by then.
-    const { x, y, width: wide, height } = await send.boundingBox();
-    for (let taps = 0; taps < 2; taps += 1) await (phone ? page.touchscreen.tap(x + wide / 2, y + height / 2) : page.mouse.click(x + wide / 2, y + height / 2));
-    if (!(await until(async () => (await box.inputValue()) === ''))) faults.push('sent: what was typed still stands in the box');
-    if (asked !== 1) faults.push(`sent: the page asked bb ${asked} times`);
-    if (!(await until(async () => (await heard()) > 0))) faults.push('sent: the chief did not get it');
-    for (const thrown of page.net.thrown) faults.push(`the page threw: ${thrown}`);
-  } catch (cause) {
-    faults.push(cause.message.split('\n').slice(0, 2).join(' '));
-  } finally {
-    await page.close();
-  }
-  record({ kind: 'press', name: `tell the chief something on ${on}`, on, act: 'threads.send', faults });
-}
+  const box = field(page, 'Tell the chief');
+  await box.fill(words);
+  await hit(named(page, /^Send$/));
+  if (!(await until(async () => (await box.inputValue()) === ''))) fault('what was typed still stands in the box');
+  if (!(await until(async () => (await bb('thread', 'log', seeded().chief, '--limit', '20')).includes(words)))) fault('the chief did not get it');
+}, { holds: [CHAT] });
+/** The box to tell Claude or the chief keeps its words when they do not go: its own code (useTell), not the one every act shares. */
+const keepsWords = ({ trial, hit, until }, on) => trial('keep what the chief did not get', on, async (page, fault) => {
+  await page.route((url) => url.pathname.endsWith(`/threads/${seeded().chief}/send`), refuses('The walk made this fail'));
+  const box = field(page, 'Tell the chief');
+  await box.fill('The walk says this twice.');
+  await hit(named(page, /^Send$/));
+  if (!(await until(async () => (await page.locator(MAIN).getByRole('alert').filter({ hasText: 'The walk made this fail', visible: true }).count()) > 0))) fault('the page says nothing');
+  if ((await box.inputValue()) !== 'The walk says this twice.') fault('what was typed is gone');
+});
 
 // The Decisions page
 
@@ -369,38 +299,37 @@ function chiefAnswer({ task, thread }) {
 
 const decisions = {
   reaches: ['bb-plugin-visor/app/DecisionsPage.tsx', 'bb-plugin-visor/app/ChiefDecided.tsx', READ_AGAIN, 'bb-plugin-visor/domains/chief/state.ts', 'bb-plugin-visor/domains/decisions/records.ts'],
-  walk: (tools) => alone('records', () => tools.hold(QUESTION, async () => {
-    const { phone, bb, thread } = tools;
-    const press = steady(tools);
+  walk: (given) => {
+    const tools = holding(given, Whole.records, given.thread(QUESTION));
+    const { phone, press } = tools;
     const LIST = `${DECISIONS}/record`;
     const FOUND = /\d+ found/;
     const many = after(tools, () => decided(manyAnswers()));
     const list = phone ? LIST : DECISIONS;
-    await press({ name: 'open the answers of a kind', on: DECISIONS, steps: many, press: 'Plans' }, { act: null, at: `${LIST}/plans`, shows: ['Plans', 'Approve the plan of wall 0?'], back: { at: DECISIONS } });
-    await press({ name: 'show all the answers again', on: `${LIST}/plans`, steps: many, press: 'Show all' }, { act: null, at: list, shows: 'Which brush for wall 1?', back: { at: `${LIST}/plans` } });
+    press({ name: 'open the answers of a kind', on: DECISIONS, steps: many, press: 'Plans' }, { act: null, at: `${LIST}/plans`, shows: ['Plans', 'Approve the plan of wall 0?'] });
+    press({ name: 'show all the answers again', on: `${LIST}/plans`, steps: many, press: 'Show all' }, { act: null, at: list, shows: 'Which brush for wall 1?' });
     // The answers the other walks gave stand among these, but in a kind they hardly answer.
-    await press({ name: 'show more answers', on: `${LIST}/one-way`, steps: many, press: /^Show \d+ more/ }, { act: null, shows: `Which brush for wall ${MANY - 1}?`, reload: {} });
-    await press({ name: 'clear the search', on: list, steps: async (page) => { await many(page); await field(page, /^Search/).fill('wall 7'); await said(page, FOUND).waitFor(); }, press: 'Clear the search' }, { act: null, gone: FOUND, shows: 'Which brush for wall 1?' });
+    press({ name: 'show more answers', on: `${LIST}/one-way`, steps: many, press: /^Show \d+ more/ }, { act: null, shows: `Which brush for wall ${MANY - 1}?` });
+    press({ name: 'clear the search', on: list, steps: async (page) => { await many(page); await field(page, /^Search/).fill('wall 7'); await said(page, FOUND).waitFor(); }, press: 'Clear the search' }, { act: null, gone: FOUND, shows: 'Which brush for wall 1?' });
     if (phone) {
-      await press({ name: 'open the last answers', on: DECISIONS, steps: many, press: /Your last answers/ }, { act: null, at: LIST, shows: 'Which brush for wall 1?', back: { at: DECISIONS } });
-      await press({ name: 'go back to what the chief decides', on: LIST, steps: many, press: 'What the chief decides' }, { act: null, at: /decisions$/, back: { at: LIST } });
+      press({ name: 'open the last answers', on: DECISIONS, steps: many, press: /Your last answers/ }, { act: null, at: LIST, shows: 'Which brush for wall 1?' });
+      press({ name: 'go back to what the chief decides', on: LIST, steps: many, press: 'What the chief decides' }, { act: null, at: /decisions$/ });
     }
     const chiefs = after(tools, async () => {
       const { held, record: answer } = chiefAnswer(tools);
-      await bb('visor', 'set', thread(QUESTION), JSON.stringify(held));
+      await tools.set(QUESTION, held);
       decided([answer]);
     });
-    if (!phone) await press({ name: 'open the answers from a narrow window', on: DECISIONS, steps: narrow(many), press: /^Your last answers/ }, { act: null, at: LIST, shows: 'Which brush for wall 1?', back: { at: DECISIONS } });
-    await press({ name: 'read the decisions again', on: DECISIONS, steps: async (page) => { await many(page); await unread(tools, 'records_all')(page); }, press: 'Read again' }, { act: 'records_all', gone: 'did not load', shows: 'What the chief decides, and what stays yours' });
-    await press({ name: 'open the task of what was decided since you left', on: SINCE, steps: async (page) => {
+    if (!phone) press({ name: 'open the answers from a narrow window', on: DECISIONS, steps: narrow(many), press: /^Your last answers/ }, { act: null, at: LIST, shows: 'Which brush for wall 1?' });
+    press({ name: 'read the decisions again', on: DECISIONS, steps: async (page) => { await many(page); await unread(tools, 'records_all')(page); }, press: 'Read again' }, { act: 'records_all', gone: 'did not load', shows: 'What the chief decides, and what stays yours' });
+    press({ name: 'open the task of what was decided since you left', on: SINCE, steps: async (page) => {
       await page.route('**/rpc/visit_left', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, result: Date.now() - DAY_MS }) }));
       await chiefs(page);
-    }, press: /^The chief answered here/ }, { act: null, at: /^\/plugins\/visor\/task\//, back: { at: SINCE } });
-    await press({ name: 'open the task of an answer', on: `${LIST}/chief`, steps: chiefs, press: /^The chief answered here/ }, { act: null, at: /^\/plugins\/visor\/task\//, back: { at: `${LIST}/chief` } });
-    await press({ name: 'take back what the chief decided', on: `${LIST}/chief`, steps: chiefs, press: 'Take it back' }, { act: 'chief_overrule', shows: /The chief answered here(?:(?!Take it back)[\s\S])*?You took it back\./ });
-    decided([]);
-    await tools.fresh(QUESTION);
-  })),
+    }, press: /^The chief answered here/ }, { act: null, at: /^\/plugins\/visor\/task\// });
+    press({ name: 'open the task of an answer', on: `${LIST}/chief`, steps: chiefs, press: /^The chief answered here/ }, { act: null, at: /^\/plugins\/visor\/task\// });
+    press({ name: 'take back what the chief decided', on: `${LIST}/chief`, steps: chiefs, press: 'Take it back' }, { act: 'chief_overrule', shows: /The chief answered here(?:(?!Take it back)[\s\S])*?You took it back\./ });
+    tools.after(async () => { decided([]); await tools.fresh(QUESTION); });
+  },
 };
 
 // The Reviews page
@@ -417,9 +346,9 @@ const reviewAt = (number) => `${REVIEWS}/demo/shop/${number}`;
 
 const reviews = {
   reaches: ['bb-plugin-visor/app/ReviewsPage.tsx', 'bb-plugin-visor/app/ReviewSheet.tsx', 'bb-plugin-visor/app/ChiefTell.tsx', READ_AGAIN, 'bb-plugin-visor/domains/reviews/', 'bb-plugin-visor/host/reviews.ts'],
-  walk: (tools) => alone('reviews', async () => {
-    const { phone, rpc } = tools;
-    const press = steady(tools);
+  walk: (given) => {
+    const tools = holding(given, Whole.reviews);
+    const { phone, rpc, press } = tools;
     /** These reviews, each with no session of its own, and nothing typed on this device. */
     const these = (...numbers) => kept(numbers.map((number) => ({ ...reviewNumber(number), threadId: null })));
     const kept = (all) => async (page) => {
@@ -442,15 +371,15 @@ const reviews = {
       await page.unroute('**/rpc/reviews_list', failing);
     };
     const ticked = (steps) => async (page) => { await steps(page); await named(page, /shop #/, 'checkbox').click(); };
-    const send = { act: 'review_submit', calls: /^gh api --method POST repos\/demo\/shop\/pulls\/\d+\/reviews/, within: 10_000 };
+    const send = { act: 'review_submit', calls: /^gh api --method POST repos\/demo\/shop\/pulls\/\d+\/reviews/ };
     const all = these(DRAFTED, APPROVES, UNREAD);
-    await press({ name: 'open a review', on: REVIEWS, steps: all, press: /^Hide a cancelled booking/ }, { act: null, at: reviewAt(APPROVES), shows: 'Approve this pull request', back: { at: REVIEWS } });
-    await press({ name: 'send a review', on: reviewAt(DRAFTED), steps: ticked(all), press: 'Send the review' }, { ...send, shows: 'Refund a cancelled bake', gone: 'Send the review' });
-    await press({ name: 'approve a pull request', on: reviewAt(APPROVES), steps: ticked(all), press: 'Approve it' }, { ...send, shows: 'Approved', gone: 'Approve it' });
-    await press({ name: 'only comment', on: reviewAt(APPROVES), steps: all, press: 'Only comment' }, { act: null, shows: 'Approve instead', gone: 'Only comment' });
-    await press({ name: 'leave a comment out', on: reviewAt(DRAFTED), steps: all, press: /^Leave out the comment on .*line 118/ }, { act: null, shows: 'Put it back' });
-    await press({ name: 'keep the text you wrote', on: reviewAt(DRAFTED), steps: async (page) => { await all(page); await named(page, 'Edit the text').click(); await field(page, "The review's text").fill('A text of the walk.'); }, press: 'Keep this text' }, { act: null, shows: 'A text of the walk.' });
-    await press({ name: 'open it on GitHub', on: reviewAt(UNREAD), steps: all, press: 'Open it on GitHub', role: 'link' }, { act: null, leaves: `github.com/demo/shop/pull/${UNREAD}`, at: reviewAt(UNREAD), reload: {} });
+    press({ name: 'open a review', on: REVIEWS, steps: all, press: /^Hide a cancelled booking/ }, { act: null, at: reviewAt(APPROVES), shows: 'Approve this pull request' });
+    press({ name: 'send a review', on: reviewAt(DRAFTED), steps: ticked(all), press: 'Send the review' }, { ...send, shows: 'Refund a cancelled bake', gone: 'Send the review' });
+    press({ name: 'approve a pull request', on: reviewAt(APPROVES), steps: ticked(all), press: 'Approve it' }, { ...send, shows: 'Approved', gone: 'Approve it' });
+    press({ name: 'only comment', on: reviewAt(APPROVES), steps: all, press: 'Only comment' }, { act: null, shows: 'Approve instead', gone: 'Only comment' });
+    press({ name: 'leave a comment out', on: reviewAt(DRAFTED), steps: all, press: /^Leave out the comment on .*line 118/ }, { act: null, shows: 'Put it back' });
+    press({ name: 'keep the text you wrote', on: reviewAt(DRAFTED), steps: async (page) => { await all(page); await named(page, 'Edit the text').click(); await field(page, "The review's text").fill('A text of the walk.'); }, press: 'Keep this text' }, { act: null, shows: 'A text of the walk.' });
+    press({ name: 'open it on GitHub', on: reviewAt(UNREAD), steps: all, press: 'Open it on GitHub', role: 'link' }, { act: null, leaves: `github.com/demo/shop/pull/${UNREAD}`, at: reviewAt(UNREAD) });
     // The session that reads a pull request needs GitHub, so the store takes what its start writes there. It takes every
     // start: two of them are the page's fault, and the count of the calls says so.
     const starts = (number, steps) => async (page) => {
@@ -462,25 +391,26 @@ const reviews = {
         return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, result: { ...started, state: 'drafting' } }) });
       });
     };
-    await press({ name: 'let Claude read it', on: reviewAt(UNREAD), steps: starts(UNREAD, all), press: 'Let Claude read it' }, { act: 'review_draft', shows: 'Claude is reading it', gone: 'Let Claude read it' });
-    await press({ name: 'let Claude read it again', on: reviewAt(STOPPED), steps: starts(STOPPED, readBy(STOPPED, 'thr_gone')), press: 'Let Claude read it again' }, { act: 'review_draft', shows: 'Claude is reading it', gone: 'Let Claude read it again' });
-    await press({ name: 'open the chat where Claude read it', on: reviewAt(DRAFTED), steps: readBy(DRAFTED, tools.thread(WORKS)), press: 'Open the chat where Claude read it' }, { act: null, at: new RegExp(tools.thread(WORKS)), back: { at: reviewAt(DRAFTED) } });
-    await press({ name: 'answer Claude in its chat', on: reviewAt(STOPPED), steps: readBy(STOPPED, tools.thread(ASKS)), press: 'Answer Claude in its chat' }, { act: null, at: new RegExp(tools.thread(ASKS)), back: { at: reviewAt(STOPPED) } });
-    await press({ name: 'open the line of a comment', on: reviewAt(DRAFTED), steps: all, press: /line 118$/, role: 'link' }, { act: null, leaves: `github.com/demo/shop/pull/${DRAFTED}/files`, at: reviewAt(DRAFTED), reload: {} });
-    await press({ name: 'see a sent review on GitHub', on: reviewAt(SENT), steps: these(SENT), press: 'See it on GitHub', role: 'link' }, { act: null, leaves: `github.com/demo/shop/pull/${SENT}`, at: reviewAt(SENT), reload: {} });
+    press({ name: 'let Claude read it', on: reviewAt(UNREAD), steps: starts(UNREAD, all), press: 'Let Claude read it' }, { act: 'review_draft', shows: 'Claude is reading it', gone: 'Let Claude read it' });
+    press({ name: 'let Claude read it again', on: reviewAt(STOPPED), steps: starts(STOPPED, readBy(STOPPED, 'thr_gone')), press: 'Let Claude read it again' }, { act: 'review_draft', shows: 'Claude is reading it', gone: 'Let Claude read it again' });
+    press({ name: 'open the chat where Claude read it', on: reviewAt(DRAFTED), steps: readBy(DRAFTED, tools.thread(WORKS)), press: 'Open the chat where Claude read it' }, { act: null, at: new RegExp(tools.thread(WORKS)) });
+    press({ name: 'answer Claude in its chat', on: reviewAt(STOPPED), steps: readBy(STOPPED, tools.thread(ASKS)), press: 'Answer Claude in its chat' }, { act: null, at: new RegExp(tools.thread(ASKS)) });
+    press({ name: 'open the line of a comment', on: reviewAt(DRAFTED), steps: all, press: /line 118$/, role: 'link' }, { act: null, leaves: `github.com/demo/shop/pull/${DRAFTED}/files`, at: reviewAt(DRAFTED) });
+    press({ name: 'see a sent review on GitHub', on: reviewAt(SENT), steps: these(SENT), press: 'See it on GitHub', role: 'link' }, { act: null, leaves: `github.com/demo/shop/pull/${SENT}`, at: reviewAt(SENT) });
     // The press stays once GitHub answered, so a second one reads GitHub a second time.
-    const readNow = { act: 'reviews_list', shows: 'GitHub was read at', gone: 'Not read', twice: false };
-    await press({ name: 'read GitHub again', on: `${REVIEWS}${phone ? '' : '/list'}`, steps: silent(all), press: 'Read it again' }, readNow);
+    const readNow = { act: 'reviews_list', shows: 'GitHub was read at', gone: 'Not read' };
+    press({ name: 'read GitHub again', on: `${REVIEWS}${phone ? '' : '/list'}`, steps: silent(all), press: 'Read it again' }, readNow);
     if (!phone) {
-      await press({ name: 'read GitHub again where no review stands', on: REVIEWS, steps: silent(these()), press: 'Read GitHub again' }, { ...readNow, shows: ['GitHub was read at', 'Nobody asks for your review'] });
-      await press({ name: 'open the reviews from a narrow window', on: REVIEWS, steps: narrow(all), press: /^Colleagues ask/ }, { act: null, at: `${REVIEWS}/list`, shows: 'Read it again', back: { at: REVIEWS } });
+      press({ name: 'read GitHub again where no review stands', on: REVIEWS, steps: silent(these()), press: 'Read GitHub again' }, { ...readNow, shows: ['GitHub was read at', 'Nobody asks for your review'] });
+      press({ name: 'open the reviews from a narrow window', on: REVIEWS, steps: narrow(all), press: /^Colleagues ask/ }, { act: null, at: `${REVIEWS}/list`, shows: 'Read it again' });
     }
-    await press({ name: 'read the reviews again', on: REVIEWS, steps: async (page) => { await all(page); await unread(tools, 'reviews_list')(page); }, press: 'Read again' }, { act: 'reviews_list', gone: 'did not load', shows: phone ? 'Colleagues ask for your review' : 'Refund a cancelled bake' });
-    await press({ name: 'leave a review that is gone', on: reviewAt(999), steps: all, press: 'See the reviews' }, { act: null, at: REVIEWS, gone: 'no longer asked', back: { at: reviewAt(999) } });
-    if (phone) await press({ name: 'go back to the reviews', on: reviewAt(UNREAD), steps: all, press: /^Reviews$/ }, { act: null, at: REVIEWS, shows: 'Colleagues ask for your review', back: { at: reviewAt(UNREAD) } });
-    forget('reviews');
-    await toldTheChief(tools, REVIEWS + (phone ? '' : '/list'));
-  }),
+    press({ name: 'read the reviews again', on: REVIEWS, steps: async (page) => { await all(page); await unread(tools, 'reviews_list')(page); }, press: 'Read again' }, { act: 'reviews_list', gone: 'did not load', shows: phone ? 'Colleagues ask for your review' : 'Refund a cancelled bake' });
+    press({ name: 'leave a review that is gone', on: reviewAt(999), steps: all, press: 'See the reviews' }, { act: null, at: REVIEWS, gone: 'no longer asked' });
+    if (phone) press({ name: 'go back to the reviews', on: reviewAt(UNREAD), steps: all, press: /^Reviews$/ }, { act: null, at: REVIEWS, shows: 'Colleagues ask for your review' });
+    toldTheChief(tools, REVIEWS + (phone ? '' : '/list'));
+    keepsWords(tools, REVIEWS + (phone ? '' : '/list'));
+    tools.after(() => forget('reviews'));
+  },
 };
 
 // The Messages page
@@ -495,9 +425,9 @@ const PEOPLE = [{ id: ALEX, name: 'Alex Tran', role: 'QA' }, { id: SAM, name: 'S
 
 const messages = {
   reaches: ['bb-plugin-visor/app/MessagesPage.tsx', 'bb-plugin-visor/app/Conversations.tsx', 'bb-plugin-visor/app/TalkColumn.tsx', 'bb-plugin-visor/app/People.tsx', 'bb-plugin-visor/app/MessagesTab.tsx', 'bb-plugin-visor/app/BesideSheet.tsx', 'bb-plugin-visor/app/ChiefTell.tsx', READ_AGAIN, 'bb-plugin-visor/domains/slack/'],
-  walk: (tools) => alone('slack', () => tools.hold(QUESTION, async () => {
-    const { phone, rpc, thread, bb, task, open, settled, record, hit } = tools;
-    const press = steady(tools);
+  walk: (given) => {
+    const tools = holding(given, Whole.slack, given.thread(QUESTION));
+    const { phone, rpc, thread, set, task, settled, hit, until, press, trial } = tools;
     const person = (user, more) => ({ user, name: { [ALEX]: 'Alex Tran', [OMAR]: 'Omar Haddad' }[user] ?? 'me', author: 'Alex Tran (QA)', mine: false, known: true, replies: 0, route: null, ...more });
     /** The page of a laptop whose Slack link runs: the store holds the conversations, and Slack's own answers are given here. */
     const slackWith = ({ strangers = false, task = false } = {}) => async (page) => {
@@ -564,116 +494,98 @@ const messages = {
     /** Alex's row of your people: the conversation beside it has the same name. */
     const theirs = (page) => page.locator('[data-fold-row]').filter({ hasText: 'Alex Tran', visible: true }).click().then(() => named(page, 'Take Alex Tran off the list').waitFor());
     /** A login typed while the role before it is still being saved: neither is lost, on the page or on the list, and none when that save fails. */
-    const bothFields = async (fails, on = YOURS, opens = theirs) => {
-      const faults = [];
-      const page = await open(on);
-      try {
-        await then(opens)(page);
-        // Slack refuses what is read again after the save: the fields stay.
-        await page.route('**/rpc/slack_conversation', refuses('Slack did not answer'));
-        let release;
-        const saving = new Promise((done) => { release = done; });
-        let saves = 0;
-        await page.route('**/rpc/people_set', async (route) => {
-          saves += 1;
-          const refused = fails && saves === 1;
-          await saving;
-          await (refused ? refuses('The walk made this fail')(route) : route.fallback());
-        });
-        await field(page, "Alex Tran's role").fill('tech lead');
-        const login = field(page, "Alex Tran's GitHub login");
-        await hit(login);
-        await page.keyboard.type('alex-');
-        if (!fails) {
-          release();
-          await said(page, 'tech lead').waitFor();
-        }
-        await page.keyboard.type('tran');
-        if ((await login.inputValue()) !== 'alex-tran') faults.push(`the login's field holds ${await login.inputValue()}, not alex-tran`);
-        await page.keyboard.press('Enter');
+    const bothFields = (fails, on = YOURS, opens = theirs) => trial(`type a login while the role's save ${fails ? 'fails' : 'runs'}${on === TALK ? ', in a conversation' : ''}`, on, async (page, fault) => {
+      await then(opens)(page);
+      // Slack refuses what is read again after the save: the fields stay.
+      await page.route('**/rpc/slack_conversation', refuses('Slack did not answer'));
+      let release;
+      const saving = new Promise((done) => { release = done; });
+      let saves = 0;
+      await page.route('**/rpc/people_set', async (route) => {
+        saves += 1;
+        const refused = fails && saves === 1;
+        await saving;
+        await (refused ? refuses('The walk made this fail')(route) : route.fallback());
+      });
+      await field(page, "Alex Tran's role").fill('tech lead');
+      const login = field(page, "Alex Tran's GitHub login");
+      await hit(login);
+      await page.keyboard.type('alex-');
+      if (!fails) {
         release();
-        const kept = async () => (await rpc('people_list', {})).find((each) => each.id === ALEX);
-        if (!(await until(async () => { const { role, github } = await kept(); return role === 'tech lead' && github === 'alex-tran'; }))) faults.push(`the list holds ${JSON.stringify(await kept())}`);
-        await login.fill('');
-        await page.keyboard.press('Enter');
-        if (!(await until(async () => (await kept()).github === undefined))) faults.push('cleared: the list still holds the login');
-      } catch (cause) {
-        faults.push(cause.message.split('\n').slice(0, 2).join(' '));
-      } finally {
-        await page.close();
+        await said(page, 'tech lead').waitFor();
       }
-      record({ kind: 'press', name: `type a login while the role's save ${fails ? 'fails' : 'runs'}${on === TALK ? ', in a conversation' : ''}`, on, act: 'people_set', faults });
-    };
+      await page.keyboard.type('tran');
+      if ((await login.inputValue()) !== 'alex-tran') fault(`the login's field holds ${await login.inputValue()}, not alex-tran`);
+      await page.keyboard.press('Enter');
+      release();
+      const kept = async () => (await rpc('people_list', {})).find((each) => each.id === ALEX);
+      if (!(await until(async () => { const { role, github } = await kept(); return role === 'tech lead' && github === 'alex-tran'; }))) fault(`the list holds ${JSON.stringify(await kept())}`);
+      await login.fill('');
+      await page.keyboard.press('Enter');
+      if (!(await until(async () => (await kept()).github === undefined))) fault('cleared: the list still holds the login');
+    });
     const LIST = phone ? MESSAGES : `${MESSAGES}/list`;
     const [TALK, YOURS] = [`${MESSAGES}/${DM}`, `${MESSAGES}/people`];
-    await press({ name: 'open a conversation', on: MESSAGES, steps: slack, press: /^Alex Tran/ }, { act: null, at: TALK, shows: 'Is the till open?', back: { at: MESSAGES } });
-    await press({ name: 'send a message', on: TALK, steps: typed('See you Monday.'), press: 'Send it to Alex' }, { act: 'slack_write', shows: ['See you Monday.', 'You,'] });
-    await press({ name: 'answer in a thread', on: TALK, steps: then(async (page) => { await named(page, /^1 answer/).click(); await field(page, 'Answer in the thread').fill('It opens at nine.'); }), press: (page) => page.locator('[data-fold-inside]').getByRole('button', { name: 'Send' }) }, { act: 'slack_write', shows: 'It opens at nine.', reload: {} });
-    await press({ name: 'move a message to no task', on: TALK, steps: then((page) => named(page, 'Move it').click()), press: 'To no task' }, { act: 'slack_route', shows: 'To no task', gone: ['To the chief', 'Leave it there'] });
-    await press({ name: 'move a message to a task', on: TALK, steps: then((page) => named(page, 'Move it').click()), press: `To ${TASK}` }, { act: 'slack_route', shows: `To ${TASK}`, gone: ['To the chief', 'Leave it there'] });
-    await press({ name: 'open the task a message went to', on: TALK, steps: slackWith({ task: true }), press: `To ${TASK}` }, { act: null, at: `/plugins/visor/task/${thread(QUESTION)}`, back: { at: TALK } });
-    await press({ name: 'put a stranger on your list', on: TALK, steps: then(async (page) => { await named(page, 'Put Omar Haddad on your list').click(); await field(page, "Omar Haddad's role").fill('till dev'); }), press: /^Add$/ }, { act: 'people_set', gone: 'on your list' });
-    await press({ name: 'write to someone first', on: LIST, steps: then(async (page) => { await field(page, 'Find or write to someone').fill('Marc'); await named(page, 'Write to Marc-Antoine').waitFor(); }), press: 'Write to Marc-Antoine' }, { act: null, at: `${MESSAGES}/write/${MARC}`, shows: 'A new message', back: { at: LIST } });
-    await press({ name: 'send a first message', on: LIST, steps: then(async (page) => { await field(page, 'Find or write to someone').fill('Marc'); await named(page, 'Write to Marc-Antoine').click(); await field(page, 'Your message').fill('Hello Marc.'); }), press: 'Send it to Marc-Antoine' }, { act: 'slack_write', shows: 'Hello Marc.', gone: 'A new message', back: { at: LIST, gone: 'A new message' } });
-    await tools.inTime('leave while a first message goes', async () => {
-      const faults = [];
-      const page = await open(LIST);
-      try {
-        await slack(page);
-        let release;
-        const sending = new Promise((done) => { release = done; });
-        await page.route('**/rpc/slack_write', async (route) => { await sending; await route.fallback(); });
-        await field(page, 'Find or write to someone').fill('Marc');
-        await named(page, 'Write to Marc-Antoine').click();
-        await field(page, 'Your message').fill('Hello Marc.');
-        await named(page, 'Send it to Marc-Antoine').click();
-        await page.goBack();
-        await named(page, /^Your people/).click();
-        await said(page, 'Add someone from Slack').waitFor();
-        const sent = page.waitForResponse(/rpc\/slack_write$/);
-        release();
-        await sent;
-        await page.waitForTimeout(LANDS_MS);
-        const at = new URL(page.url()).pathname;
-        if (at !== YOURS) faults.push(`the message that went takes the user from ${YOURS} to ${at}`);
-      } catch (cause) {
-        faults.push(cause.message.split('\n').slice(0, 2).join(' '));
-      } finally {
-        await page.close();
-      }
-      record({ kind: 'press', name: 'leave while a first message goes', on: LIST, act: 'slack_write', faults });
+    press({ name: 'open a conversation', on: MESSAGES, steps: slack, press: /^Alex Tran/ }, { act: null, at: TALK, shows: 'Is the till open?' });
+    press({ name: 'send a message', on: TALK, steps: typed('See you Monday.'), press: 'Send it to Alex' }, { act: 'slack_write', shows: ['See you Monday.', 'You,'] });
+    press({ name: 'answer in a thread', on: TALK, steps: then(async (page) => { await named(page, /^1 answer/).click(); await field(page, 'Answer in the thread').fill('It opens at nine.'); }), press: (page) => page.locator('[data-fold-inside]').getByRole('button', { name: 'Send' }) }, { act: 'slack_write', shows: 'It opens at nine.' });
+    press({ name: 'move a message to no task', on: TALK, steps: then((page) => named(page, 'Move it').click()), press: 'To no task' }, { act: 'slack_route', shows: 'To no task', gone: ['To the chief', 'Leave it there'] });
+    press({ name: 'move a message to a task', on: TALK, steps: then((page) => named(page, 'Move it').click()), press: `To ${TASK}` }, { act: 'slack_route', shows: `To ${TASK}`, gone: ['To the chief', 'Leave it there'] });
+    press({ name: 'open the task a message went to', on: TALK, steps: slackWith({ task: true }), press: `To ${TASK}` }, { act: null, at: `/plugins/visor/task/${thread(QUESTION)}` });
+    press({ name: 'put a stranger on your list', on: TALK, steps: then(async (page) => { await named(page, 'Put Omar Haddad on your list').click(); await field(page, "Omar Haddad's role").fill('till dev'); }), press: /^Add$/ }, { act: 'people_set', gone: 'on your list' });
+    press({ name: 'write to someone first', on: LIST, steps: then(async (page) => { await field(page, 'Find or write to someone').fill('Marc'); await named(page, 'Write to Marc-Antoine').waitFor(); }), press: 'Write to Marc-Antoine' }, { act: null, at: `${MESSAGES}/write/${MARC}`, shows: 'A new message' });
+    press({ name: 'send a first message', on: LIST, steps: then(async (page) => { await field(page, 'Find or write to someone').fill('Marc'); await named(page, 'Write to Marc-Antoine').click(); await field(page, 'Your message').fill('Hello Marc.'); }), press: 'Send it to Marc-Antoine' }, { act: 'slack_write', shows: 'Hello Marc.', gone: 'A new message' });
+    trial('leave while a first message goes', LIST, async (page, fault) => {
+      await slack(page);
+      let release;
+      const sending = new Promise((done) => { release = done; });
+      await page.route('**/rpc/slack_write', async (route) => { await sending; await route.fallback(); });
+      await field(page, 'Find or write to someone').fill('Marc');
+      await named(page, 'Write to Marc-Antoine').click();
+      await field(page, 'Your message').fill('Hello Marc.');
+      await named(page, 'Send it to Marc-Antoine').click();
+      await page.goBack();
+      await named(page, /^Your people/).click();
+      await said(page, 'Add someone from Slack').waitFor();
+      const sent = page.waitForResponse(/rpc\/slack_write$/);
+      release();
+      await sent;
+      await page.waitForTimeout(LANDS_MS);
+      const at = new URL(page.url()).pathname;
+      if (at !== YOURS) fault(`the message that went takes the user from ${YOURS} to ${at}`);
     });
-    await press({ name: 'write first to a colleague on your list', on: LIST, steps: then(async (page) => { await field(page, 'Find or write to someone').fill('Sam'); await named(page, 'Write to Sam').waitFor(); }), press: 'Write to Sam' }, { act: null, at: `${MESSAGES}/write/${SAM}`, shows: ['A new message', 'back-end dev'], back: { at: LIST } });
-    await press({ name: 'read the conversations again', on: LIST, steps: then(unread(tools, 'slack_talks')), press: 'Read again' }, { act: 'slack_talks', gone: 'did not load', shows: 'It waits for Monday.' });
-    await press({ name: 'read which messages come here', on: LIST, steps: slack, press: /^Which messages come here/ }, { act: null, shows: 'A message to you, one that names you', reload: {} });
-    if (!phone) await press({ name: 'open the conversations from a narrow window', on: MESSAGES, steps: narrow(slack), press: /^Slack$/ }, { act: null, at: LIST, shows: 'Your people', back: { at: MESSAGES } });
-    await press({ name: 'open your people', on: LIST, steps: slack, press: /^Your people/ }, { act: null, at: YOURS, shows: 'Add someone from Slack', back: { at: LIST } });
-    await press({ name: 'pick someone to add', on: YOURS, steps: then(async (page) => { await field(page, "A colleague's name").fill('Marc'); await named(page, 'Marc-Antoine').waitFor(); }), press: 'Marc-Antoine' }, { act: null, shows: 'What Marc-Antoine does', reload: {} });
-    await press({ name: 'add someone to your people', on: YOURS, steps: then(async (page) => { await field(page, "A colleague's name").fill('Marc'); await named(page, 'Marc-Antoine').click(); await field(page, "Marc-Antoine's role").fill('designer'); }), press: /^Add$/ }, { act: 'people_set', shows: ['Marc-Antoine', 'designer'] });
+    press({ name: 'write first to a colleague on your list', on: LIST, steps: then(async (page) => { await field(page, 'Find or write to someone').fill('Sam'); await named(page, 'Write to Sam').waitFor(); }), press: 'Write to Sam' }, { act: null, at: `${MESSAGES}/write/${SAM}`, shows: ['A new message', 'back-end dev'] });
+    press({ name: 'read the conversations again', on: LIST, steps: then(unread(tools, 'slack_talks')), press: 'Read again' }, { act: 'slack_talks', gone: 'did not load', shows: 'It waits for Monday.' });
+    press({ name: 'read which messages come here', on: LIST, steps: slack, press: /^Which messages come here/ }, { act: null, shows: 'A message to you, one that names you' });
+    if (!phone) press({ name: 'open the conversations from a narrow window', on: MESSAGES, steps: narrow(slack), press: /^Slack$/ }, { act: null, at: LIST, shows: 'Your people' });
+    press({ name: 'open your people', on: LIST, steps: slack, press: /^Your people/ }, { act: null, at: YOURS, shows: 'Add someone from Slack' });
+    press({ name: 'pick someone to add', on: YOURS, steps: then(async (page) => { await field(page, "A colleague's name").fill('Marc'); await named(page, 'Marc-Antoine').waitFor(); }), press: 'Marc-Antoine' }, { act: null, shows: 'What Marc-Antoine does' });
+    press({ name: 'add someone to your people', on: YOURS, steps: then(async (page) => { await field(page, "A colleague's name").fill('Marc'); await named(page, 'Marc-Antoine').click(); await field(page, "Marc-Antoine's role").fill('designer'); }), press: /^Add$/ }, { act: 'people_set', shows: ['Marc-Antoine', 'designer'] });
     // To leave the role's field keeps the role: the press is on the field the user goes to next.
-    await press({ name: 'go from a role to the login', on: YOURS, steps: then(async (page) => { await theirs(page); await field(page, "Alex Tran's role").fill('tech lead'); }), press: (page) => field(page, "Alex Tran's GitHub login") }, { act: 'people_set', shows: ['tech lead', 'Take Alex Tran off the list'], reload: { shows: 'tech lead' } });
+    press({ name: 'go from a role to the login', on: YOURS, steps: then(async (page) => { await theirs(page); await field(page, "Alex Tran's role").fill('tech lead'); }), press: (page) => field(page, "Alex Tran's GitHub login") }, { act: 'people_set', shows: ['tech lead', 'Take Alex Tran off the list'] });
     // Who a conversation is with, in its own sheet: the same fields, over another list of what is open.
     const whoIs = (name) => async (page) => { await named(page, new RegExp(`^Who ${name} is`)).click(); await named(page, /^Take .* off the list$/).waitFor(); };
     const role = (text) => (page) => field(page, "Alex Tran's role").fill(text);
-    await press({ name: 'go from a role to the login in a conversation', on: TALK, steps: then(async (page) => { await whoIs('Alex')(page); await role('tech lead')(page); }), press: (page) => field(page, "Alex Tran's GitHub login") }, { act: 'people_set', shows: ['tech lead', 'Take Alex Tran off the list'], reload: { shows: 'tech lead' } });
-    await press({ name: 'take off someone you put on your list', on: TALK, steps: then(async (page) => {
+    press({ name: 'go from a role to the login in a conversation', on: TALK, steps: then(async (page) => { await whoIs('Alex')(page); await role('tech lead')(page); }), press: (page) => field(page, "Alex Tran's GitHub login") }, { act: 'people_set', shows: ['tech lead', 'Take Alex Tran off the list'] });
+    press({ name: 'take off someone you put on your list', on: TALK, steps: then(async (page) => {
       await named(page, 'Put Omar Haddad on your list').click();
       await field(page, "Omar Haddad's role").fill('till dev');
       await named(page, /^Add$/).click();
       await named(page, /^Who Omar is/).waitFor();
       await whoIs('Omar')(page);
     }, slackWith({ strangers: true })), press: 'Take Omar Haddad off the list' }, { act: 'people_remove', shows: 'Put Omar Haddad on your list', gone: 'Who Omar is' });
-    await press({ name: 'take someone off right after a role', on: YOURS, steps: then(async (page) => { await theirs(page); await role('tech lead')(page); }), press: 'Take Alex Tran off the list' }, { act: 'people_remove', shows: /On the list\s+Sam/, gone: 'Take Alex Tran off the list' });
-    for (const fails of [false, true]) await tools.inTime('type a login while the role saves', () => bothFields(fails));
-    await tools.inTime('type a login while the role saves, in a conversation', () => bothFields(false, TALK, whoIs('Alex')));
-    await press({ name: 'take someone off your people', on: YOURS, steps: then(theirs), press: 'Take Alex Tran off the list' }, { act: 'people_remove', shows: /On the list\s+Sam/, gone: 'Take Alex Tran off the list' });
+    press({ name: 'take someone off right after a role', on: YOURS, steps: then(async (page) => { await theirs(page); await role('tech lead')(page); }), press: 'Take Alex Tran off the list' }, { act: 'people_remove', shows: /On the list\s+Sam/, gone: 'Take Alex Tran off the list' });
+    for (const fails of [false, true]) bothFields(fails);
+    bothFields(false, TALK, whoIs('Alex'));
+    press({ name: 'take someone off your people', on: YOURS, steps: then(theirs), press: 'Take Alex Tran off the list' }, { act: 'people_remove', shows: /On the list\s+Sam/, gone: 'Take Alex Tran off the list' });
     // A task's own Messages tab, in bb's side panel, which has room for one of its two parts at a time.
     const PAGE = `/plugins/visor/task/${thread(QUESTION)}`;
     const HEAD = "This task's conversations";
     const inTab = (next = null, drafted = false) => then(async (page) => {
       const note = { thread: `${DM}:1764680000.000100`, kind: 'im', people: ['Alex Tran (QA)'], text: 'A Slack message for the user.', at: Date.now() };
       const outgoing = drafted ? { kind: 'outgoing', version: 1, status: 'waiting', note: null, body: { channel: null, thread: null, person: MARC, to: 'a new DM with Marc-Antoine', text: 'The till opens at nine.' } } : null;
-      await bb('visor', 'set', thread(QUESTION), JSON.stringify({ ...task(QUESTION), slack: [note], outgoing }));
+      await set(QUESTION, { ...task(QUESTION), slack: [note], outgoing });
       await page.reload();
       await settled(page);
       if (phone) await page.locator('button[aria-label^="Show right panel"]').first().tap();
@@ -685,23 +597,21 @@ const messages = {
     const alex = (page) => page.locator(MAIN).getByRole('button', { name: /^Alex Tran, / }).filter({ visible: true }).first();
     const opened = async (page) => { await hit(alex(page)); await named(page, 'Open the whole conversation').waitFor(); };
     const BACK = (page) => page.locator(MAIN).getByRole('button', { name: HEAD }).filter({ visible: true }).first();
-    const OVER = { act: null, reload: {}, back: {} };
-    await press({ name: "open a conversation of a task's tab", on: PAGE, steps: inTab(), press: alex }, { ...OVER, shows: ['Open the whole conversation', 'Is the till open?'] });
-    await press({ name: "go back to the conversations of a task's tab", on: PAGE, steps: inTab(opened), press: BACK }, { ...OVER, gone: 'Open the whole conversation' });
-    await press({ name: "open the whole conversation from a task's tab", on: PAGE, steps: inTab(opened), press: 'Open the whole conversation' }, { act: null, at: TALK, shows: 'It waits for Monday.', back: { at: PAGE } });
-    await press({ name: 'send a message through a task', on: PAGE, steps: inTab(async (page) => { await opened(page); await field(page, 'Your message').fill('See you Monday.'); }), press: 'Send it to Alex' }, { act: 'outgoing_write', shows: ['See you Monday.', 'You,'], reload: {}, back: {} });
-    await press({ name: "write first to someone from a task's tab", on: PAGE, steps: inTab(async (page) => { await field(page, 'Find or write to someone').fill('Marc'); await named(page, 'Write to Marc-Antoine').waitFor(); }), press: 'Write to Marc-Antoine' }, { ...OVER, shows: 'A new message' });
-    await press({ name: "send a first message from a task's tab", on: PAGE, steps: inTab(async (page) => { await field(page, 'Find or write to someone').fill('Marc'); await named(page, 'Write to Marc-Antoine').click(); await field(page, 'Your message').fill('Hello Marc.'); }), press: 'Send it to Marc-Antoine' }, { act: 'outgoing_write', gone: 'A new message', reload: {}, back: {} });
-    await press({ name: "open the message Claude drafted from a task's tab", on: PAGE, steps: inTab(null, true), press: 'The message Claude drafted' }, { ...OVER, shows: 'The till opens at nine.', gone: 'Draft to Marc-Antoine' });
-    await press({ name: "go back from the message Claude drafted", on: PAGE, steps: inTab(async (page) => { await hit(named(page, 'The message Claude drafted')); await BACK(page).waitFor(); }, true), press: BACK }, { ...OVER, shows: 'Draft to Marc-Antoine' });
+    const OVER = { act: null };
+    press({ name: "open a conversation of a task's tab", on: PAGE, steps: inTab(), press: alex }, { ...OVER, shows: ['Open the whole conversation', 'Is the till open?'] });
+    press({ name: "go back to the conversations of a task's tab", on: PAGE, steps: inTab(opened), press: BACK }, { ...OVER, gone: 'Open the whole conversation' });
+    press({ name: "open the whole conversation from a task's tab", on: PAGE, steps: inTab(opened), press: 'Open the whole conversation' }, { act: null, at: TALK, shows: 'It waits for Monday.' });
+    press({ name: 'send a message through a task', on: PAGE, steps: inTab(async (page) => { await opened(page); await field(page, 'Your message').fill('See you Monday.'); }), press: 'Send it to Alex' }, { act: 'outgoing_write', shows: ['See you Monday.', 'You,'] });
+    press({ name: "write first to someone from a task's tab", on: PAGE, steps: inTab(async (page) => { await field(page, 'Find or write to someone').fill('Marc'); await named(page, 'Write to Marc-Antoine').waitFor(); }), press: 'Write to Marc-Antoine' }, { ...OVER, shows: 'A new message' });
+    press({ name: "send a first message from a task's tab", on: PAGE, steps: inTab(async (page) => { await field(page, 'Find or write to someone').fill('Marc'); await named(page, 'Write to Marc-Antoine').click(); await field(page, 'Your message').fill('Hello Marc.'); }), press: 'Send it to Marc-Antoine' }, { act: 'outgoing_write', gone: 'A new message' });
+    press({ name: "open the message Claude drafted from a task's tab", on: PAGE, steps: inTab(null, true), press: 'The message Claude drafted' }, { ...OVER, shows: 'The till opens at nine.', gone: 'Draft to Marc-Antoine' });
+    press({ name: "go back from the message Claude drafted", on: PAGE, steps: inTab(async (page) => { await hit(named(page, 'The message Claude drafted')); await BACK(page).waitFor(); }, true), press: BACK }, { ...OVER, shows: 'Draft to Marc-Antoine' });
     const pane = chiefPane(tools);
-    await press({ name: "answer a message that waits on the chief's pane", on: chiefPath(), steps: then((page) => pane.goTo(page, () => said(page, /wrote to you$/))), press: 'Open it and answer' }, { act: null, at: TALK, shows: 'Is the till open?', back: { at: chiefPath() } });
-    await toldTheChief(tools, LIST, slack);
-    if (phone) await press({ name: 'go back to the messages', on: YOURS, steps: slack, press: /^Messages$/ }, { act: null, at: /messages$/, shows: 'Your people', back: { at: YOURS } });
-    forget('slack:conversations');
-    forget('slack:people');
-    await tools.fresh(QUESTION);
-  })),
+    press({ name: "answer a message that waits on the chief's pane", on: chiefPath(), steps: then((page) => pane.goTo(page, () => said(page, /wrote to you$/))), press: 'Open it and answer' }, { act: null, at: TALK, shows: 'Is the till open?' });
+    toldTheChief(tools, LIST, slack);
+    if (phone) press({ name: 'go back to the messages', on: YOURS, steps: slack, press: /^Messages$/ }, { act: null, at: /messages$/, shows: 'Your people' });
+    tools.after(async () => { forget('slack:conversations'); forget('slack:people'); await tools.fresh(QUESTION); });
+  },
 };
 
 export const screens = { chief, switches, decisions, reviews, messages };

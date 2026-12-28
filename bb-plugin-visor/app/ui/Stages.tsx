@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { useAct } from "./Button";
+import { useAct } from "./act";
 import { Mark, type MarkName } from "./Mark";
 import { control, corner, fill, frame, sheetInk, sheetType, surface, tone } from "./tokens";
 import { RowCover, TaskRow } from "./TaskRow";

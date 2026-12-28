@@ -15,7 +15,7 @@ import { useWaits } from "./chief";
 import { nameOf, useOpenEntry } from "./entries";
 import { useNow, useRecords, useTaskClosed, useThreadState } from "./data";
 import { StageOpener } from "./panel";
-import { Button, DecidedSheet, DidBar, NextPress, STILL_MS, useAct, useArming, type Decided, type MarkName } from "./ui";
+import { Button, DecidedSheet, DidBar, NextPress, useAct, type Decided, type MarkName } from "./ui";
 
 const OVERVIEW = "overview";
 const MARKS: Record<Pressed, MarkName> = { [Pressed.yes]: "ok", [Pressed.back]: "work", [Pressed.no]: "past" };
@@ -117,15 +117,6 @@ const HOLDS_PRESS: ReadonlySet<AskKind> = new Set<AskKind>(["react", "answer", "
 
 export function AskedSheet({ threadId, task, asked, stands, backs, onBack }: { threadId: string; task: Task } & NonNullable<ReturnType<typeof useAsked>>) {
   const { records } = useRecords();
-  // The sheet keeps its own bar mounted behind the decided one, so the bar cannot tell that it comes back: the second
-  // press of a double one on Take it back would answer, approve or accept again.
-  const waits = stands === "waits";
-  const [waited, setWaited] = useState(waits);
-  const [comesBack, setComesBack] = useArming(false, STILL_MS);
-  if (waited !== waits) {
-    setWaited(waits);
-    setComesBack(waits);
-  }
   const record = recordOfPress(records ?? [], threadId, asked.item);
   const decided = (): Decided | null => {
     if (stands === "waits") return null;
@@ -139,9 +130,7 @@ export function AskedSheet({ threadId, task, asked, stands, backs, onBack }: { t
   };
   return (
     <DecidedSheet.Provider value={decided()}>
-      <div inert={comesBack} className="contents">
-        <Fragment key={HOLDS_PRESS.has(asked.kind) ? backs : 0}>{askSheet(asked.kind, threadId, asked.task, asked.decision)}</Fragment>
-      </div>
+      <Fragment key={HOLDS_PRESS.has(asked.kind) ? backs : 0}>{askSheet(asked.kind, threadId, asked.task, asked.decision)}</Fragment>
     </DecidedSheet.Provider>
   );
 }

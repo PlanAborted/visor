@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { useMinute, useStands, type Read } from "./data";
 import { NO_ANSWER_YET, RECONNECTING, reconnectingSaid } from "../read/blind";
 import { agoAt } from "../read/time";
-import { AsOf, Button, EmptyState, ink, line, Markdown, OnSheet, radius, sheetType, space, still, surface, Text, tone, type, useAct } from "./ui";
+import { AsOf, Button, EmptyState, ink, line, Markdown, OnSheet, radius, sheetType, space, surface, Text, tone, type, useArming } from "./ui";
 
 export function Diagram({ source }: { source: string }) {
   return (
@@ -22,25 +22,24 @@ export function Reading<T>({ read, what, children }: { read: Read<T>; what: stri
   return <>{children(read.data)}</>;
 }
 
+/** How long Read again says that it reads: long enough to be seen. */
+const TAKEN_MS = 500;
+
 /**
  * A read that failed, with its reason in full and the press that reads again: never drawn as an empty list.
  * The reason is text, not a hover title, as a phone shows no hover.
  */
 export function ReadFailed({ what, said = `${what} did not load.`, why, onRetry, className }: { what: string; /** What the reader sees meanwhile, where something read before still stands. */ said?: string; why: string; onRetry: () => void; className?: string }) {
   const onSheet = useContext(OnSheet);
-  // The read starts once a double press is over: what it brings takes the place of this press.
-  const press = useAct();
-  const again = () => press.run(async () => {
-    await still();
-    onRetry();
-  });
+  // The window's shared reads say nothing while they run again: the press shows that it was taken.
+  const [taken, setTaken] = useArming(false, TAKEN_MS);
   return (
     <div role="alert" className={cn("flex items-start", space.gap[2], space.row, radius.box, line.bad, onSheet ? sheetType.aside : type.body, tone.bad, className)}>
       <span className="flex min-w-0 flex-1 flex-col">
         <span>{said}</span>
         <span className={cn("break-words", ink[2])}>{why}</span>
       </span>
-      <Button kind="quiet" className="shrink-0" pending={press.pending} disabled={press.pending} onClick={again}>
+      <Button kind="quiet" className="shrink-0" pending={taken} disabled={taken} onClick={() => { setTaken(true); onRetry(); }}>
         Read again
       </Button>
     </div>

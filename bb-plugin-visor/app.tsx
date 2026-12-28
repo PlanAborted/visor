@@ -24,6 +24,7 @@ import { TaskMenuOverlay } from "./app/TaskMenu";
 import { TaskPage, TaskPageTitle, useTaskPageTitle } from "./app/TaskPage";
 import { PAGE_TABS } from "./app/PageTabs";
 import { TAB_STRIP } from "./app/strip";
+import { guardTap } from "./app/ui/tap";
 
 // The right panel shows the task's own panes. The buttons of bb's Info and Diff
 // tabs leave bb's tab strip, on the desk and on the phone alike. On the desk
@@ -182,6 +183,14 @@ export default definePluginApp((app) => {
       style.textContent = QUIET_PANEL_CSS;
       document.head.appendChild(style);
       return () => style.remove();
+    },
+  });
+  app.contentScripts.register({
+    id: "guard-tap",
+    mount() {
+      // On the document, before React's own listener sees the click.
+      document.addEventListener("click", guardTap, true);
+      return () => document.removeEventListener("click", guardTap, true);
     },
   });
 });

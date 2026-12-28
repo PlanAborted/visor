@@ -13,7 +13,7 @@ import { usePicking } from "./deferrals";
 import { CloseNotice, useClose } from "./TaskClose";
 import { GO_ON } from "./TaskMove";
 import { cn } from "@/lib/utils";
-import { Failed, frame, line, MenuPress, MenuSheet, PartMenu, PartMenuPress, radius, sheetInk, sheetType, space, still, useAct, useStill } from "./ui";
+import { Failed, frame, line, MenuPress, MenuSheet, PartMenu, PartMenuPress, radius, sheetInk, sheetType, space, useAct } from "./ui";
 
 /** The thread whose menu is open over the page on a phone, or null: the press in bb's title bar opens it, the overlay draws it. */
 let opened: string | null = null;
@@ -62,19 +62,16 @@ function LaterMenu({ threadId, shut, ended }: { threadId: string; shut: () => vo
   const rpc = useRpc<typeof rpcContract>();
   const [, pickDay] = usePicking();
   const press = useAct();
-  // This menu takes the place of the first under the same finger: the second press of a double one would put the task off.
-  // Its rows stay enabled meanwhile, as the keyboard goes on from the first.
-  const arrives = useStill();
   const [choices] = useState(() => laterChoices(new Date()));
-  const later = (said: string, act: () => Promise<unknown>) => arrives ? undefined : press.run(() => act().then(still).then(() => ended(said)));
+  const later = (said: string, act: () => Promise<unknown>) => press.run(() => act().then(() => ended(said)));
   return (
     <PartMenu label="Bring it back" shut={shut}>
       {choices.map(({ label, until }) => (
-        <PartMenuPress key={label} disabled={press.pending} aria-disabled={arrives} onClick={() => later(putOffSaid(until), () => rpc.call("defer_set", { threadId, until }))}>{label}</PartMenuPress>
+        <PartMenuPress key={label} disabled={press.pending} onClick={() => later(putOffSaid(until), () => rpc.call("defer_set", { threadId, until }))}>{label}</PartMenuPress>
       ))}
-      <PartMenuPress disabled={press.pending} aria-disabled={arrives} onClick={() => { if (arrives) return; shut(); pickDay(threadId); }}>On a day I pick</PartMenuPress>
-      <PartMenuPress disabled={press.pending} aria-disabled={arrives} onClick={() => later("Put off until you bring it back", () => rpc.call("task_defer", { threadId }))}>When I say so</PartMenuPress>
-      <PartMenuPress aria-disabled={arrives} onClick={() => { if (!arrives) shut(); }}>Never mind</PartMenuPress>
+      <PartMenuPress disabled={press.pending} onClick={() => { shut(); pickDay(threadId); }}>On a day I pick</PartMenuPress>
+      <PartMenuPress disabled={press.pending} onClick={() => later("Put off until you bring it back", () => rpc.call("task_defer", { threadId }))}>When I say so</PartMenuPress>
+      <PartMenuPress onClick={shut}>Never mind</PartMenuPress>
       <Failed reason={press.error} />
     </PartMenu>
   );
@@ -90,7 +87,7 @@ export function TaskMenu({ threadId, task, label, shut, ended = shut }: { thread
   const close = useClose(threadId);
   const closed = useTaskClosed(threadId);
   if (choosing) return <LaterMenu threadId={threadId} shut={shut} ended={ended} />;
-  const take = (said: string, act: () => Promise<unknown>) => press.run(() => act().then(still).then(() => ended(said)));
+  const take = (said: string, act: () => Promise<unknown>) => press.run(() => act().then(() => ended(said)));
   const level = ranks?.get(threadId)?.level;
   const urgent = level === PRIORITY.urgent;
   const hold = holdPressOf(task, false, false);

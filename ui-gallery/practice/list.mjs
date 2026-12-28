@@ -4,7 +4,7 @@
 //
 // The presses are read from the code (presses.mjs) and the states from the model (seeds.mjs), never from the walks, so a
 // press no walk takes stands here as left out. A walk's file says why one cannot be walked: `uncovered`, a reason by the
-// press's id or the state's name. A walk leaves what its last run tried in the tried folder, a file per screen (walk.mjs).
+// press's id or the state's name. A walk leaves what its last run tried in the tried folder, a file per screen (walk-reporter.mjs).
 // It exits 1 when an `uncovered` names nothing in the code: the press moved, and its reason went with it.
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

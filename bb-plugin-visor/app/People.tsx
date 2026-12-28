@@ -7,7 +7,7 @@ import type { SlackColleague, SlackPerson } from "../model";
 import { nameHolds } from "../read/slack";
 import { useRead } from "./data";
 import { Reading } from "./frame";
-import { Button, EmptyState, Failed, Field, Fold, Named, Sheet, SheetItems, SheetLink, SheetPart, still, useAct, useStay, Words } from "./ui";
+import { Button, EmptyState, Failed, Field, Fold, Named, Sheet, SheetItems, SheetLink, SheetPart, useAct, useHere, Words } from "./ui";
 
 /** Save a change of the people list: the list as it then stands. */
 export type Save = (list: Promise<SlackColleague[]>) => Promise<void>;
@@ -24,11 +24,6 @@ export function PersonFields({ person, save }: { person: SlackColleague; save: S
   // still owes goes with the next one.
   const taken = useRef<SlackColleague | null>(person);
   const next = useRef<SlackColleague | null>(person);
-  const leave = async () => {
-    const left = await rpc.call("people_remove", { id: person.id });
-    await still();
-    return left;
-  };
   const keep = (to: SlackColleague | null) => {
     if (to === taken.current) return;
     next.current = to;
@@ -37,7 +32,7 @@ export function PersonFields({ person, save }: { person: SlackColleague; save: S
       while (next.current !== taken.current) {
         const now = next.current;
         try {
-          await save(now ? rpc.call("people_set", now) : leave());
+          await save(now ? rpc.call("people_set", now) : rpc.call("people_remove", { id: person.id }));
           taken.current = now;
         } catch (cause) {
           // The user asked for something else since: that is what decides.
@@ -82,11 +77,11 @@ export function AddPerson({ person, listed, save, onDone }: { person: Pick<Slack
   const rpc = useRpc<typeof rpcContract>();
   const act = useAct();
   const [role, setRole] = useState("");
-  const stay = useStay();
+  const isHere = useHere();
   const add = () =>
     act.run(async () => {
       await save(rpc.call("people_set", { ...listed, id: person.id, name: person.name, role }));
-      if (await stay()) onDone();
+      if (isHere()) onDone();
     });
   return (
     <SheetItems>

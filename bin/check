@@ -16,7 +16,7 @@
 # --presses, whose header states its budget): one that the change moved, renamed or hid fails check, wherever in the
 # plugin the change is. A stamp does not say this, as it is asked for the UI's folders alone and a run of any surface makes it.
 # A change of a file a walk names (ui-gallery/walk/) has that screen walked in a fenced practice bb, and one of a screen's
-# file that no walk names has them all, as any press can rest on it (ui-gallery/practice/reached.mjs): each press once at both widths, within two minutes (bin/press-walk --brief). What the time leaves is printed and keeps no pass, and the nightly run
+# file that no walk names has them all, as any press can rest on it (ui-gallery/practice/reached.mjs), for two minutes (bin/press-walk --brief). What the time leaves is printed and keeps no pass, and the nightly run
 # walks it all.
 # A quick change (the visor plugin's quick tier) runs --quick: each suite only when the change reaches
 # its files, and the plugin's tests only those whose imports or reads reach a changed file

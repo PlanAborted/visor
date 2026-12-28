@@ -4,8 +4,8 @@
 #
 #   press-walk [screen ...]          open a practice bb that holds the sample day and every state of the model, prove its
 #                                    fence, walk the screens (all with none named), and delete that bb
-#   press-walk --brief [screen ...]  for bin/check: each press once, as a user does it, in the two minutes that start as the
-#                                    practice bb begins to open. A press not started by then is named, and the nightly walk
+#   press-walk --brief [screen ...]  for bin/check: the tests that start in the two minutes that begin as the practice bb
+#                                    begins to open. One not started by then is named, and the nightly walk
 #                                    takes it. A wait for a place (as --wait), and the making of the samples' threads, about
 #                                    a minute once per version of them, come before
 #   press-walk --wait [screen ...]   the whole walk, once one of the places for a practice bb is free
@@ -16,15 +16,17 @@
 #                                    covered with its reason, or LEFT OUT
 #
 # A screen is an entry of a file of ui-gallery/walk/; ui-gallery/walk.mjs says how one is written, and example.mjs is one.
+# Playwright Test runs them (ui-gallery/walk.config.mjs), a test for each press and each state at each width.
 # No press reaches a real system: bin/practice-fence says what the bb can reach, and a walk starts only once
 # ui-gallery/practice/prove-fence.sh found no way out. The browser runs outside that fence, and asks the practice bb alone.
-# The results, with a picture of each fault, stay in ~/.cache/press-walk.
+# The report stays in ~/.cache/press-walk with a picture and a trace of each fault, which its FAULT line names:
+# (cd ui-gallery && npx playwright show-trace <trace>) opens it.
 set -uo pipefail
 
 export PATH="$HOME/.bb/bin:$HOME/.local/share/fnm/aliases/default/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 here="$(cd "$(dirname "$0")/.." && pwd)"
 fence="$here/bin/practice-fence"
-# The runs kept, the newest: each is a list of results and the pictures of its faults.
+# The runs kept, the newest: each is a report with the traces of its faults.
 KEEP=10
 # The days what a checkout's walks tried is kept with no walk of it.
 TRIED_FOR=30
@@ -136,10 +138,15 @@ else
 fi
 root="$("$fence" root "$port")"
 if [ "$brief" = true ]; then
-    export PRESS_WALK_BRIEF=1 PRESS_WALK_UNTIL=$((($(date +%s) + BRIEF_SECONDS - (SECONDS - began)) * 1000))
+    export PRESS_WALK_UNTIL=$((($(date +%s) + BRIEF_SECONDS - (SECONDS - began)) * 1000))
 fi
-PRESS_WALK_TRIED="$tried" node --import "$here/bb-plugin-visor/test/support/ts-resolve.mjs" "$here/ui-gallery/walk.mjs" "$port" "$root" "$out" "$@"
+# While the walk runs, no other one takes this bb for idle (bin/practice-fence, close_idle).
+( while kill -0 $$ && sleep 60; do touch "$root/fenced"; done ) > /dev/null 2>&1 & beat=$!
+# Playwright's locks hold for one run, so a second one on the same bb waits.
+PRESS_WALK_PORT="$port" PRESS_WALK_ROOT="$root" PRESS_WALK_OUT="$out" PRESS_WALK_TRIED="$tried" PRESS_WALK_SCREENS="$*" \
+    lockf -k "$root/walk.lock" "$here/ui-gallery/node_modules/.bin/playwright" test -c "$here/ui-gallery/walk.config.mjs"
 status=$?
+kill "$beat"; wait "$beat" 2> /dev/null
 # The log of the stand-ins goes with the bb once it is closed.
 [ ! -f "$root/calls.ndjson" ] || cp "$root/calls.ndjson" "$out/"
 if [ "$keep" = true ]; then

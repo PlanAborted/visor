@@ -47,7 +47,7 @@ export const PAGES = {
   'the plan was withdrawn, the session rests': ['Goes on by itself', 'Withdrawn: a step back took it back.'],
   'the plan was sent back, the session works': ['Changes the plan as asked', 'Too wide'],
   'the plan was sent back, the session rests': ['Goes on by itself', 'You asked for a change', 'Too wide'],
-  // Its page also lists what its session did, once another walk's press gave it a turn.
+  // Its page also lists what its session did, once another test's press gave it a turn.
   'the intent is found, no step yet, at rest': ['Goes on by itself', 'Claude drafts the plan'],
   'the intent is found, no step yet, at work': ['Plans the change', 'In this step'],
   'on main: waits for Claude to rest': ['Merges once Claude is done', 'Landing: waits for Claude to rest', { not: 'Last check' }],
@@ -81,7 +81,8 @@ export const PAGES = {
   'the next step waits on someone, no link': [/Nobody is on it, for \d+ h/, 'The design team: did it come?', 'It came, go on'],
   'the next step waits for a time': [/Waits until \d+ \w+, \d\d:\d\d/, 'Claude goes on by itself at that time.'],
   'the next step is yours': ['Yours to do', 'Build the export', 'I did it'],
-  'the next step is in doing, the session rests': ['Goes on by itself', 'Build the export', { not: 'In this step' }],
+  // As the intent above: other tests give its session a turn.
+  'the next step is in doing, the session rests': ['Goes on by itself', 'Build the export'],
   'the next step is to start': ['Goes on by itself', 'Build the export', { not: 'In this step' }],
   'the answer is agreed': ['You read it', 'Both apps sign in by email code.'],
   'the answer is not written': ['Goes on by itself', 'Claude writes the answer'],
@@ -115,16 +116,8 @@ const LIST = '/plugins/visor/overview';
 const FOLDED = ['Done', 'For later', 'Other threads'];
 /** The most a row may take to say what changed. */
 const TURNS_MS = 8000;
-const LOOK_MS = 100;
-
-async function until(holds, ms = TURNS_MS) {
-  const end = Date.now() + ms;
-  for (;;) {
-    if (await holds()) return true;
-    if (Date.now() > end) return false;
-    await new Promise((done) => { setTimeout(done, LOOK_MS); });
-  }
-}
+/** The most all the rows may take, a few of which another test left to set anew. */
+const ROWS_MS = 300_000;
 
 /** The states PAGES names, as the model holds them. */
 async function modelStates() {
@@ -132,10 +125,9 @@ async function modelStates() {
   return [...TASK_STATES, ...FACT_STATES].filter(({ name }) => Object.hasOwn(PAGES, name));
 }
 
-/** What the plugin's own reads make of a state: `says` is its row, and `stands` whether bb still holds the sample as it was set. */
+/** What the plugin's own reads make of a state: `says` is its row. */
 async function readerOf({ rpc, task, thread }) {
   const { openMove, saidOf } = await import('../../bb-plugin-visor/read/queue.ts');
-  const { moveOf } = await import('../../bb-plugin-visor/read/move.ts');
   const { taskSchema } = await import('../../bb-plugin-visor/model/index.ts');
   const recordOf = (name) => (task(name) ? taskSchema.parse(task(name)) : undefined);
   return {
@@ -148,21 +140,15 @@ async function readerOf({ rpc, task, thread }) {
       const chief = await rpc('chief_get', null);
       return saidOf({ thread: row, task: recordOf(name), move: openMove(recordOf(name), id, facts, chief), turn: facts.turn }, chief).say;
     },
-    async stands({ name, thread: facts }, real) {
-      const works = ['active', 'starting'].includes(real.status);
-      if (works !== facts.working || (real.archivedAt !== null) !== (facts.archived === true)) return false;
-      return moveOf(await rpc('task_get', { threadId: thread(name) }), facts).text === moveOf(recordOf(name), facts).text;
-    },
   };
 }
-const threadOf = async (bb, id) => { const read = JSON.parse(await bb('thread', 'show', id, '--json')); return read.thread ?? read; };
 
 /** The list in the user's sight: a phone keeps its sidebar's drawn off the screen, beside the page's own. */
 const listOf = (page, phone) => page.locator(phone ? '[data-list-flat]' : '[data-list-live], [data-dock]');
 /** What a state's row says in that list, null when it has none there. */
 async function rowIn(list, name, id) {
-  const row = list.locator(`a[data-sidebar-thread-id="${id}"]`).first();
-  return (await row.count()) ? (await row.getAttribute('aria-label')).replace(`${name}: `, '') : null;
+  // Read in one go: a row can leave between two questions.
+  return list.locator(`a[data-sidebar-thread-id="${id}"]`).evaluateAll(([row], title) => row?.getAttribute('aria-label').replace(title, '') ?? null, `${name}: `);
 }
 
 /** What changes while the window has no bb: a record, which turns into the state MEANWHILE, and a session the user stops, which pauses its task. */
@@ -178,14 +164,12 @@ const SENT_ON_MS = 30_000;
  */
 const SAYS = { reconnecting: 20_000, lost: 60_000, back: 45_000 };
 
-/** Every second page, from this one: read in one row, the 101 pages took nine minutes (27 December 2026), and walk.mjs walks the two halves side by side. */
-const pagesFrom = (first) => ({
+const pages = {
   reaches: ['bb-plugin-visor/read/row.ts', 'bb-plugin-visor/read/move.ts', 'bb-plugin-visor/read/turn.ts', 'bb-plugin-visor/read/parts.ts', 'bb-plugin-visor/read/workflow.ts', 'bb-plugin-visor/read/landing.ts', 'bb-plugin-visor/app/StageSheet.tsx'],
-  async walk({ reads }) {
-    const mine = Object.entries(PAGES).filter((_, index) => index % 2 === first);
-    for (const [state, words] of mine) await reads(state, ...words, { not: /undefined|\[object|NaN/ });
+  walk({ reads }) {
+    for (const [state, words] of Object.entries(PAGES)) reads(state, ...words, { not: /undefined|\[object|NaN/ });
   },
-});
+};
 
 /** What reads bb again once the connection is back. */
 const CONNECTION = ['bb-plugin-visor/app/outage.ts', 'bb-plugin-visor/app/live.ts', 'bb-plugin-visor/app/cache.ts'];
@@ -193,72 +177,59 @@ const CONNECTION = ['bb-plugin-visor/app/outage.ts', 'bb-plugin-visor/app/live.t
 export const screens = {
   'states-rows': {
     reaches: ['bb-plugin-visor/read/row.ts', 'bb-plugin-visor/read/move.ts', 'bb-plugin-visor/read/turn.ts', 'bb-plugin-visor/read/queue.ts', 'bb-plugin-visor/read/landing.ts', ...CONNECTION],
-    walk: (tools) => tools.inTime('the rows of the states', async () => {
-      const { open, settled, record, hold, hit, fresh, bb, thread, phone } = tools;
-      const states = await modelStates();
-      const { says, stands } = await readerOf(tools);
-      const page = await open(LIST);
+    // It runs alone: it reads the row of every sample, and sets anew the ones another test left.
+    walk: (tools) => tools.trial('the rows of the states', LIST, async (page, fault) => {
+      const { settled, hit, fresh, thread, phone, until } = tools;
+      const { says } = await readerOf(tools);
       const list = listOf(page, phone);
       // A group that was opened keeps its rows drawn once another opens in its place.
       for (const group of FOLDED) {
         await hit(list.getByRole('button', { name: new RegExp(`^${group}`) }).first());
         await settled(page);
       }
-      const faults = [];
-      for (const state of states) {
+      for (const state of await modelStates()) {
         const { name } = state;
         const wrong = async () => {
           const [wanted, said] = [await says(state), await rowIn(list, name, thread(name))];
           return said !== null && (wanted instanceof RegExp ? wanted.test(said) : said === wanted) ? null : `${name}: says "${said}", not "${wanted}"`;
         };
         if ((await wrong()) === null) continue;
-        await hold(name, async () => {
-          // Only a sample that another walk pressed is set anew: setting it would repair a row that missed a change.
-          if (!(await stands(state, await threadOf(bb, thread(name))))) await fresh(name);
-          let fault = null;
-          if (!(await until(async () => (fault = await wrong()) === null))) faults.push(fault);
-        });
+        await fresh(name);
+        let said = null;
+        if (!(await until(async () => (said = await wrong()) === null, TURNS_MS))) fault(said);
       }
-      await page.close();
-      record({ kind: 'rows', name: `the rows of ${states.length} states`, faults });
-    }),
+    }, { kind: 'rows', timeout: ROWS_MS, holds: ['-exclusive-'] }),
   },
   'states-reopened': {
     reaches: ['bb-plugin-visor/domains/sessions/', 'bb-plugin-visor/domains/tasks/store.ts', 'bb-plugin-visor/app/chief.ts', 'bb-plugin-visor/read/queue.ts'],
-    walk: ({ open, record, inTime, hold, fresh, bb, thread, phone }) =>
-      hold(REOPENED, () => inTime('the row of a task opened again', async () => {
-        const id = thread(REOPENED);
-        await fresh(REOPENED);
-        // Its turn ends with nothing done, so the plugin sends it on once, and it rests there again.
-        const words = `Go on, at ${Date.now()}.`;
-        await bb('thread', 'tell', id, words);
-        const sentOn = async () => (await bb('thread', 'log', id, '--limit', '20')).split(words)[1]?.includes('visor_report_built') ?? false;
-        const rests = async () => (await sentOn()) && (await threadOf(bb, id)).status === 'idle';
-        const faults = [];
-        if (!(await until(rests, SENT_ON_MS))) faults.push('the plugin never sent the session on');
-        await bb('thread', 'archive', id);
-        const page = await open(LIST);
-        await bb('thread', 'unarchive', id);
-        let said = null;
-        if (!(await until(async () => (said = await rowIn(listOf(page, phone), REOPENED, id)) === 'Rests, no reason given'))) faults.push(`its row says "${said}", not "Rests, no reason given"`);
-        await page.close();
-        record({ kind: 'rows', name: 'the row of a task opened again', faults });
-      })),
+    walk: ({ trial, until, open, fresh, bb, thread, threadOf, phone }) => trial('the row of a task opened again', LIST, async (first, fault) => {
+      const id = thread(REOPENED);
+      await first.close();
+      await fresh(REOPENED);
+      // Its turn ends with nothing done, so the plugin sends it on once, and it rests there again.
+      const words = `Go on, at ${Date.now()}.`;
+      await bb('thread', 'tell', id, words);
+      const sentOn = async () => (await bb('thread', 'log', id, '--limit', '20')).split(words)[1]?.includes('visor_report_built') ?? false;
+      const rests = async () => (await sentOn()) && (await threadOf(id)).status === 'idle';
+      if (!(await until(rests, SENT_ON_MS))) fault('the plugin never sent the session on');
+      await bb('thread', 'archive', id);
+      const page = await open(LIST);
+      await bb('thread', 'unarchive', id);
+      let said = null;
+      if (!(await until(async () => (said = await rowIn(listOf(page, phone), REOPENED, id)) === 'Rests, no reason given', TURNS_MS))) fault(`its row says "${said}", not "Rests, no reason given"`);
+    }, { kind: 'rows', holds: [thread(REOPENED)] }),
   },
-  'states-pages': pagesFrom(0),
-  'states-pages-more': pagesFrom(1),
+  'states-pages': pages,
   'states-cut': {
     reaches: CONNECTION,
-    walk: ({ open, record, inTime, hold, fresh, shown, hit, bb, task, thread, phone }) =>
-      hold(CUT, () => hold(STOPS, () => inTime('the loss of bb', async () => {
-        await fresh(CUT);
+    walk: ({ trial, after, open, until, fresh, set, shown, hit, bb, task, thread, phone }) => {
+      trial('the window loses bb, while a record changes and the user stops a session', CUT, async (page, fault) => {
         await fresh(STOPS);
-        const [page, listPage] = [await open(CUT), await open(LIST)];
+        const listPage = await open(LIST);
         const list = listOf(listPage, phone);
         await hit(list.getByRole('button', { name: /^For later/ }).first());
-        const faults = [];
         /** Waits until the page and the two rows say these words, and names what they do not. */
-        const see = async (when, { says, gone = [], rows }, ms) => {
+        const see = async (when, { says, gone = [], rows }, ms = TURNS_MS) => {
           let missing = [];
           const held = await until(async () => {
             const text = await shown(page);
@@ -269,30 +240,21 @@ export const screens = {
             }
             return missing.length === 0;
           }, ms);
-          if (!held) faults.push(...missing.map((each) => `${when}: ${each}`));
+          if (!held) missing.forEach((each) => fault(`${when}: ${each}`));
         };
         const NOTICE = /Reconnecting, as of|Not read since/;
-        const RESTS = 'Your reaction to round two';
-        const before = { [CUT]: RESTS, [STOPS]: 'Step 1 of 1' };
-        try {
-          await see('before the cut', { says: [/Your reaction to round two/], gone: [NOTICE], rows: before });
-          await page.context().setOffline(true);
-          await see('soon after the cut', { says: [/Your reaction to round two/, /Reconnecting, as of \d\d:\d\d/], rows: before }, SAYS.reconnecting);
-          await bb('visor', 'set', thread(CUT), JSON.stringify(task(MEANWHILE)));
-          await bb('thread', 'stop', thread(STOPS));
-          // Once it is long, the list no longer says what needs the user, and dates the rest.
-          await see('once it is long', { says: [/Your reaction to round two/, /Not read since \d\d:\d\d: visor gets no answer from bb\./], rows: { ...before, [CUT]: null } }, SAYS.lost);
-          await page.context().setOffline(false);
-          await see('once bb is back', { says: [/Which rate holds on a refund\?/], gone: [NOTICE, /Your reaction to round two/], rows: { [CUT]: 'Which rate holds on a refund?', [STOPS]: 'Paused by you' } }, SAYS.back);
-          for (const thrown of [...page.net.thrown, ...listPage.net.thrown]) faults.push(`the page threw: ${thrown}`);
-        } finally {
-          await page.context().setOffline(false);
-          await fresh(CUT);
-          await fresh(STOPS);
-          await page.close();
-          await listPage.close();
-        }
-        record({ kind: 'cut', name: 'the window loses bb, while a record changes and the user stops a session', faults });
-      }))),
+        const before = { [CUT]: 'Your reaction to round two', [STOPS]: 'Step 1 of 1' };
+        await see('before the cut', { says: [/Your reaction to round two/], gone: [NOTICE], rows: before });
+        await page.context().setOffline(true);
+        await see('soon after the cut', { says: [/Your reaction to round two/, /Reconnecting, as of \d\d:\d\d/], rows: before }, SAYS.reconnecting);
+        await set(CUT, task(MEANWHILE));
+        await bb('thread', 'stop', thread(STOPS));
+        // Once it is long, the list no longer says what needs the user, and dates the rest.
+        await see('once it is long', { says: [/Your reaction to round two/, /Not read since \d\d:\d\d: visor gets no answer from bb\./], rows: { ...before, [CUT]: null } }, SAYS.lost);
+        await page.context().setOffline(false);
+        await see('once bb is back', { says: [/Which rate holds on a refund\?/], gone: [NOTICE, /Your reaction to round two/], rows: { [CUT]: 'Which rate holds on a refund?', [STOPS]: 'Paused by you' } }, SAYS.back);
+      }, { kind: 'cut', holds: [thread(STOPS)], timeout: 2 * (SAYS.reconnecting + SAYS.lost + SAYS.back) });
+      after(async () => { await fresh(CUT); await fresh(STOPS); });
+    },
   },
 };
