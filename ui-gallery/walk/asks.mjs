@@ -420,8 +420,9 @@ export const screens = {
         { act: 'built_decide', gone: /^Send it back/m, record: sentBack('built') },
       );
       const [asked] = task('ask: one question').decisions;
-      // On a sample of its own: a question that stops waiting holds the report until the session read its answer.
-      const overruled = 'accepted, no repo changed';
+      // On a sample of its own: a question that stops waiting holds the report until the session read its answer. Never a
+      // finished one: the plugin closes that once it reads the rest of the session the walk before this one stopped.
+      const overruled = 'the next step waits on someone, no link';
       const chose = { ...task(byPull), decisions: [{ ...asked, status: 'answered', answeredBy: 'chief', choice: 0, answeredAt: Date.now() }] };
       await press(
         { name: 'decide what the chief decided', on: overruled, steps: async (page) => { chiefAnswered(tools.thread(overruled), asked); await holding(tools, overruled, chose, 'Decided for you')(page); }, press: 'Decide it myself' },

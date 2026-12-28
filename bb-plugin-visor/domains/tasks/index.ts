@@ -89,6 +89,8 @@ export interface TasksDeps {
   checkoutOf: (threadId: string) => Promise<string | null>;
   /** Whether the thread runs in a project's git checkout itself, not a worktree (the repos domain). */
   inCheckout: (threadId: string) => Promise<boolean>;
+  /** Why a change task may not write in a repo's main checkout, or null where the rule does not hold (the repos domain). */
+  mainCheckoutRefusal: (threadId: string, task: Task, checkout: string) => Promise<string | null>;
   /** The bb terminals of a task's Go presses whose command still runs (the decisions domain). */
   runningGoes: (task: Task) => Promise<string[]>;
   /** Put a thread on a session kind's model and effort from its next turn (the sessions domain). */
@@ -761,14 +763,19 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
     {
       // The edit hook (gate-read-only.sh) reads it: an answer or mechanic task, and the session that drafts a review, edit no repo;
       // a change task edits once its intent is found and its steps are in force, and only on a worktree, never in a project's
-      // git checkout, whose branch its commits would land on. A thread with no task edits as before.
+      // git checkout, whose branch its commits would land on. The hook names each main checkout the call writes in.
+      // A thread with no task edits as before.
       name: "edits",
-      usage: [["bb visor edits <thread-id>", "Print whether the thread may edit a repo: yes, or no and why"]],
-      help: { summary: "Print whether a thread may edit a repo: yes, or no and why", usage: "bb visor edits <thread-id>" },
+      usage: [["bb visor edits <thread-id> [<checkout>...]", "Print whether the thread may edit a repo, and write in these main checkouts: yes, or no and why"]],
+      help: { summary: "Print whether a thread may edit a repo, and write in these main checkouts: yes, or no and why", usage: "bb visor edits <thread-id> [<checkout>...]" },
       reads: true,
       thread: true,
-      async run([threadId]) {
+      async run([threadId, ...checkouts]) {
         const task = await readTask(threadId!);
+        const inMain = async (held: Task): Promise<string | null> => {
+          const refusals = await Promise.all(checkouts.map((checkout) => deps.mainCheckoutRefusal(threadId!, held, checkout)));
+          return refusals.filter(Boolean).join(" ") || null;
+        };
         const why =
           task?.kind === "mechanic"
             ? `${MECHANIC_RUNS} Write notes under $BB_THREAD_STORAGE or the temp folder.`
@@ -777,7 +784,7 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
             : !task && (await deps.isReviewing(threadId!))
               ? "This session drafts a review of a colleague's pull request: it reads its worktree of the pull request's head branch and edits none. Put notes under $BB_THREAD_STORAGE."
               : task
-                ? (editRefusal(task) ?? ((await deps.inCheckout(threadId!)) ? IN_CHECKOUT : null))
+                ? (editRefusal(task) ?? ((await deps.inCheckout(threadId!)) ? IN_CHECKOUT : await inMain(task)))
                 : null;
         return { exitCode: 0, stdout: why ? `no\n${why}` : "yes" };
       },

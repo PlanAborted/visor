@@ -100,6 +100,7 @@ export default async function plugin(bb: BbPluginApi) {
     // The repos domain is made below: visor_begin reads it only once a session calls it.
     checkoutOf: (threadId) => repos.checkoutOf(threadId),
     inCheckout: (threadId) => repos.inCheckout(threadId),
+    mainCheckoutRefusal: (threadId, task, checkout) => repos.mainCheckoutRefusal(threadId, task, checkout),
     // The decisions domain is made below: a mechanic task's finish reads it only once a session calls a tool.
     runningGoes: (task) => decisions.runningGoes(task),
     runAs: (threadId, kind) => runAs(threadId, kind),

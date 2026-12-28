@@ -36,6 +36,7 @@ async function setUp(t: TestContext, asked: ReturnType<typeof pull>[] = [], envi
   const children: Record<string, { id: string; status: string }[]> = {};
   const moves: string[] = [];
   const answers: Record<string, (input: Record<string, unknown>) => unknown> = {
+    repoRoot: ({ path }) => ({ root: path, checkout: "/code/api", name: "api", branch: "task" }),
     unlinkRepo: () => ({ removed: true }),
     clearStrayRebase: () => ({ cleared: true }),
     workLeft: () => ({ branch: "task", base: "main", files: 2, commits: 1 }),
@@ -93,6 +94,21 @@ test("an archived task gives its linked worktrees back, and the step that waited
   assert.equal((await step())?.state, "todo");
   assert.match(sent.find((each) => each.threadId === WAITER)?.text ?? "", new RegExp(`Step 1 waited on .*${CLOSED}.*, which is closed`));
 });
+
+for (const [what, repoRoot, source] of [
+  ["a repo no project names, from the checkout git names", () => ({ root: "/work/tools-task", checkout: "/code/tools", name: "tools", branch: "task" }), "/code/tools"],
+  ["a repo whose worktree folder is gone, from its project's folder", () => { throw new Error("ENOENT"); }, "/code/api"],
+] as const) {
+  test(`an archived task gives back the worktree of ${what}`, async (t) => {
+    const { bb, harness, load, called, answers } = await setUp(t);
+    answers.repoRoot = repoRoot;
+    await bb.storage.kv.set(`task:${CLOSED}`, taskSchema.parse({ repos: [{ name: "api", path: "/work/linked", base: "main" }] }));
+    await load();
+    await harness.emitThreadEvent("thread.archived", { thread: makeThreadResponse({ id: CLOSED }) } as never);
+    await settled(() => called("unlinkRepo").length > 0);
+    assert.deepEqual(called("unlinkRepo").map((call) => call.input), [{ source, path: "/work/linked" }]);
+  });
+}
 
 const NO_WORK = () => ({ branch: "task", base: "main", files: 0, commits: 0 });
 const ARCHIVED_TASKS: [string, Record<string, unknown>][] = [

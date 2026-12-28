@@ -293,7 +293,7 @@ export function createLanding(bb: BbPluginApi, deps: LandingDeps) {
         since = Date.now();
         continue;
       }
-      // A batch's land command may run longer than this task's own timeouts: the host says how long.
+      // A batch's land command, or a check run again on a moved base, may run past this task's own timeouts: the host says how long.
       const budgetMs = Math.max(repos.budgetMs, (wait.budgetMs ?? 0) + LAND_MARGIN_MS);
       if (Date.now() - since > budgetMs) {
         // A sleep counts in the budget and not in the work: the host's own timeout bounds the command.

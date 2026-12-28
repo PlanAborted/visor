@@ -220,6 +220,57 @@ test("a land command waits until every other repo is ready", async (t) => {
   assert.notEqual(git(own.checkout, "rev-parse", "main"), git(own.worktree, "rev-parse", "HEAD"));
 });
 
+/** A shell line that puts an empty commit on a checkout's branch, as a session or a sync job does during a landing. */
+const moves = (checkout: string) => `git -C ${checkout} -c user.name=t -c user.email=t@t commit -q --allow-empty -m moved`;
+const linesOf = (file: string) => readFileSync(file, "utf8").split("\n").filter(Boolean).length;
+
+test("a linked repo whose main moves during the other repo's land command is rebased, checked again and lands", async (t) => {
+  const own = repoOn(t, "main");
+  const other = repoOn(t, "main");
+  commit(own.worktree, "NOTES.md", "a note\n");
+  commit(other.worktree, "NOTES.md", "a note\n");
+  const runs = join(dirname(other.checkout), "runs");
+  const result = await land([
+    { name: "studio", worktree: own.worktree, checkout: own.checkout, check: null, checked: null, base: null, land: `export CHECKOUT=${own.checkout}; ${LAND_SCRIPT} && ${moves(other.checkout)}` },
+    { name: "shop", worktree: other.worktree, checkout: other.checkout, check: `echo run >> ${runs}`, checked: null, base: null },
+  ]);
+  assert.equal(result.state, "landed", `${result.why} ${result.output}`);
+  assert.equal(git(own.checkout, "rev-parse", "main"), git(own.worktree, "rev-parse", "HEAD"));
+  const head = git(other.worktree, "rev-parse", "HEAD");
+  assert.equal(git(other.checkout, "rev-parse", "main"), head);
+  assert.equal(git(other.checkout, "log", "--format=%s", "-2", "main"), "edit NOTES.md\nmoved");
+  assert.equal(linesOf(runs), 2, "the head that landed passed the check");
+  assert.equal(result.commits?.find((each) => each.repo === "shop")?.commit, head);
+  const trail = (result.progress as { trail: { stage: string }[] }).trail.map((entry) => entry.stage);
+  assert.deepEqual(trail.slice(trail.indexOf("rebase")), ["rebase", "check", "land", "rebase", "check", "fast-forward"], "no fast-forward shows before the one that ran");
+});
+
+test("a check that runs again after its main moves during the first gives the landing the time of one more", async (t) => {
+  const { checkout, worktree } = repoOn(t, "main");
+  commit(worktree, "NOTES.md", "a note\n");
+  const gate = join(dirname(checkout), "gate");
+  t.after(() => rmSync(gate, { force: true }));
+  // The first run moves main and closes the gate; the second waits on it.
+  const check = `if [ -e ${gate}.first ]; then ${whileGate(gate)}; else touch ${gate}.first ${gate}; ${moves(checkout)}; fi`;
+  const { wait } = await start([{ name: "shop", worktree, checkout, check, checked: null, base: null }]);
+  const running = (await until(() => wait(50), (read) => "budgetMs" in read || read.state !== "running", "a longer budget")) as { budgetMs?: number };
+  assert.equal(running.budgetMs, TIMEOUT_MS * 2);
+  rmSync(gate);
+  assert.equal((await wait(HANG_MS)).state, "landed");
+});
+
+test("a repo whose main moves during each of its checks stops on the user after three more rebases, and main keeps what moved it", async (t) => {
+  const { checkout, worktree } = repoOn(t, "main");
+  commit(worktree, "NOTES.md", "a note\n");
+  const runs = join(dirname(checkout), "runs");
+  const result = await land([{ name: "shop", worktree, checkout, check: `echo run >> ${runs}; ${moves(checkout)}`, checked: null, base: null }]);
+  assert.equal(result.state, "stopped");
+  assert.match(result.why ?? "", /main moved again after 3 more rebases/);
+  assert.equal((result as { whose?: string }).whose, "user");
+  assert.equal(linesOf(runs), 4);
+  assert.equal(git(checkout, "log", "--format=%s", "-1", "main"), "moved");
+});
+
 test("a landing that untracks a file the main checkout keeps as its own lands, and the laptop's copy stays", async (t) => {
   const { checkout, worktree } = repoOn(t, "main");
   commit(checkout, "hosts.yml", "user: shared\n");

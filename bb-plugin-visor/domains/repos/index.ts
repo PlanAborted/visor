@@ -1,10 +1,10 @@
 // The repos domain: where a task's repos are. The thread's own repo, the repos a session links with their
 // worktrees, the diff the Evaluate sheet shows of each, which repos hold commits ahead of their base (aheadOf), what a
-// task's worktrees still hold (workLeft), which files hold a name a plan renames (namesIn), the linked worktrees given back and a stray REBASE_HEAD cleared once the task is archived, and
+// task's worktrees still hold (workLeft), which files hold a name a plan renames (namesIn), why a task may not write in a main checkout (mainCheckoutRefusal), the linked worktrees given back and a stray REBASE_HEAD cleared once the task is archived, and
 // the bb visor commands that link a repo by hand.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { basename } from "node:path";
+import { basename, isAbsolute, sep } from "node:path";
 import { repoSchema, rpcContract, runsNoCheck, type DiffRepo, type HostClient, type Landing, type Left, type SplitPart, type Task } from "../../model/index.js";
 import { messageOf, refuse, short, type Command } from "../../kernel/index.js";
 import type { Changed } from "../../read/chapters.js";
@@ -280,15 +280,42 @@ export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
     }`;
   }
 
-  /** The main checkout of a repo on a machine and its bb project, by the project's name or the folder's; or why there is none. */
-  async function sourceOf(hostId: string, name: string): Promise<{ projectId: string; path: string } | string> {
-    const projects = await bb.sdk.projects.list();
-    const sources = projects.flatMap((project) =>
+  /** The bb project whose folder on a machine is this one, or holds it; null when none does. */
+  async function projectHolding(hostId: string, folder: string): Promise<{ projectId: string; project: string; path: string } | null> {
+    const holding = (await sourcesOn(hostId)).filter((each) => folder === each.path || folder.startsWith(`${each.path}${sep}`));
+    return holding.sort((one, other) => other.path.length - one.path.length)[0] ?? null;
+  }
+
+  /**
+   * Why a change task may not write in a repo's main checkout, with where it writes instead: a commit there is on main
+   * before the user accepted it. Null for a repo outside every bb project's folder, such as a practice one.
+   */
+  async function mainCheckoutRefusal(threadId: string, task: Task, checkout: string): Promise<string | null> {
+    const place = await placeOf(threadId);
+    const holder = await projectHolding(place.hostId, checkout);
+    if (!holder) return null;
+    const held = `${checkout} is a project's main checkout, and a task's change stays on its own branch until its report is accepted.`;
+    const own = await host.call("repoRoot", { path: place.path }, { hostId: place.hostId });
+    if (own.checkout === checkout) return `${held} Write in this task's own worktree: ${own.root}.`;
+    const linked = task.repos.find((repo) => repo.name === basename(checkout));
+    if (linked) return `${held} Write in this task's worktree of it: ${linked.path}.`;
+    if (task.part) return `${held} ${PART_LINKS_NONE}`;
+    return `${held} Call visor_link_repo with project "${holder.path === checkout ? holder.project : checkout}": it makes a worktree on a branch named like yours. Write and commit there.`;
+  }
+
+  /** Each bb project's folder on a machine. */
+  async function sourcesOn(hostId: string): Promise<{ projectId: string; project: string; path: string }[]> {
+    return (await bb.sdk.projects.list()).flatMap((project) =>
       project.sources.flatMap((each) => (each.type === "local_path" && each.hostId === hostId && "path" in each ? [{ projectId: project.id, project: project.name, path: each.path }] : [])),
     );
+  }
+
+  /** The main checkout of a repo on a machine and its bb project, by the project's name or the folder's; or why there is none. */
+  async function sourceOf(hostId: string, name: string): Promise<{ projectId: string; path: string } | string> {
+    const sources = await sourcesOn(hostId);
     const same = (one: string) => one.toLowerCase() === name.toLowerCase();
     const found = sources.find((each) => same(each.project)) ?? sources.find((each) => same(basename(each.path)));
-    return found ?? `No bb project named ${name} on this machine. The projects are: ${projects.map((each) => each.name).join(", ")}.`;
+    return found ?? `No bb project named ${name} on this machine. The projects are: ${[...new Set(sources.map((each) => each.project))].join(", ")}.`;
   }
 
   /**
@@ -347,7 +374,7 @@ export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
   bb.agents.registerTool({
     name: "visor_link_repo",
     description:
-      "Bring another repo into this task, by the name of its bb project. It gets a worktree on a branch named like yours, cut from its default branch, with its env files, and you can then edit and commit there. Use it when the task changes that repo.",
+      "Bring another repo into this task, by the name of its bb project, or by its folder's absolute path when it lies in a project's folder and is no project itself. It gets a worktree on a branch named like yours, cut from its default branch, with its env files, and you can then edit and commit there. Use it when the task changes that repo.",
     presentation: { label: { pending: "Linking a repo", completed: "Linked a repo" } },
     parameters: z.object({ project: z.string().trim().min(1) }),
     async execute({ project }, { threadId }) {
@@ -355,7 +382,9 @@ export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
       if (mechanic) return refuse(mechanic);
       if ((await readTask(threadId))?.kind === "answer") return refuse("An answer task changes no repo, so it links none: read the repo by its path.");
       const { hostId } = await placeOf(threadId);
-      const source = await sourceOf(hostId, project);
+      const source = isAbsolute(project)
+        ? (await projectHolding(hostId, project)) ? { path: project } : `${project} lies in no bb project's folder on this machine.`
+        : await sourceOf(hostId, project);
       if (typeof source === "string") return refuse(source);
       try {
         return await linkRepo(threadId, source.path);
@@ -388,14 +417,22 @@ export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
       await clearStrayRebase(thread.id, task).catch((cause) => bb.log.warn(`REBASE_HEAD not cleared for ${thread.id}: ${String(cause)}`));
       if (!task || task.repos.length === 0) return;
       const { hostId } = await placeOf(thread.id);
-      const projects = await bb.sdk.projects.list();
       for (const repo of task.repos) {
-        const source = projects
-          .flatMap((project) => project.sources)
-          .find((each) => each.type === "local_path" && "path" in each && each.path.endsWith(`/${repo.name}`));
-        if (!source || !("path" in source)) continue;
-        const result = await host.call("unlinkRepo", { source: source.path, path: repo.path }, { hostId });
-        if (!result.removed) bb.log.warn(`kept ${repo.path}: ${result.reason}`);
+        try {
+          // A worktree whose folder is gone names no checkout: the project folder of its name still holds git's record of it.
+          const source = await host.call("repoRoot", { path: repo.path }, { hostId }).then(
+            ({ checkout }) => checkout,
+            async (cause) => {
+              const place = (await checkouts())(repo.name);
+              if (!place) throw cause;
+              return place.path;
+            },
+          );
+          const result = await host.call("unlinkRepo", { source, path: repo.path }, { hostId });
+          if (!result.removed) bb.log.warn(`kept ${repo.path}: ${result.reason}`);
+        } catch (cause) {
+          bb.log.warn(`${repo.path} not given back: ${String(cause)}`);
+        }
       }
     })().catch((cause) => bb.log.warn(`cleanup failed for ${thread.id}: ${String(cause)}`));
   });
@@ -444,7 +481,7 @@ export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
     },
   ];
 
-  return { placeOf, checkouts, checkoutOf, inCheckout, reposOf, aheadOf, changedFiles, workLeft, linkRepo, splitRepos, leadPlace, namesIn, handlers, commands };
+  return { placeOf, checkouts, checkoutOf, inCheckout, mainCheckoutRefusal, reposOf, aheadOf, changedFiles, workLeft, linkRepo, splitRepos, leadPlace, namesIn, handlers, commands };
 }
 
 export type Repos = ReturnType<typeof createRepos>;

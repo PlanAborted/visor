@@ -4,8 +4,8 @@
   from the main checkout and install. Before anything runs against a database or a cloud account,
   confirm which one it reaches from the running config.
 - Name the branch by the team's convention before the first commit: `<feat|fix|chore|doc>/<KEY>-<short-title>`.
-- When the task changes another repo, `visor_link_repo` with that repo's bb project name. Work and
-  commit there as in the thread's own repo. Install its dependencies yourself.
+- When the task changes another repo, even by one line, `visor_link_repo` with its bb project name. Work and commit
+  in the worktree it gives, and install its dependencies yourself. A hook refuses a write in a main checkout.
 
 ## 4. Build, one step at a time
 

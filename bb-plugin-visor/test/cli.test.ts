@@ -88,8 +88,9 @@ test("set replaces a task, show prints it, and keys sets its ticket keys", async
 });
 
 test("edits says yes with no task, and no with why for an answer task", async (t) => {
-  const { harness } = await host(t);
+  const { harness, repo } = await host(t);
   assert.equal(out(await harness.runCli(["edits", TASK])), "yes");
+  assert.equal(out(await harness.runCli(["edits", TASK, repo])), "yes", "a thread with no task writes in a main checkout");
   await harness.runCli(["set", TASK, JSON.stringify({ kind: "answer" })]);
   assert.match(out(await harness.runCli(["edits", TASK])), /^no\nThis is an answer task/);
 });

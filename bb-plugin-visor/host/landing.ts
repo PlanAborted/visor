@@ -91,6 +91,12 @@ const batchTimeoutMs = (timeoutMs: number, size: number) => timeoutMs * (1 + Mat
 
 const HALF_REBASED = "a rebase in the worktree is half done";
 
+/**
+ * How many times one landing prepares a repo again whose base moved before the fast-forwards. Each time holds the
+ * landing for one more check of that repo, and a base that moves in every round is a cause to look at, not to outrun.
+ */
+const PREPARED_AGAIN_MAX = 3;
+
 const NOT_ONE_COMMIT = "its commits could not be made one";
 
 /** Make a repo's branch one commit under its squash title, and say why when it cannot be; a repo with none keeps its commits. */
@@ -122,7 +128,8 @@ type Ran = { failed: string | null; output: string; log?: string; slept?: boolea
  * The landing, per repo: refuse a folder with work not committed, rebase a branch that
  * fell behind its main, make its commits one under the repo's squash title, run the check on any commit it has not
  * passed, and only when
- * every repo is ready, fast-forward each main checkout. Never a merge commit, and the plugin never pushes:
+ * every repo is ready, fast-forward each main checkout. A repo whose base moved meanwhile, as during another repo's
+ * land command, is rebased and checked again before any of them moves, PREPARED_AGAIN_MAX times at most. Never a merge commit, and the plugin never pushes:
  * a project's land command may push its main.
  * A repo whose project names its own land command lands by that command instead, once
  * every other repo is ready, on a branch made one commit in the same way, and counts as landed only when its base
@@ -131,6 +138,7 @@ type Ran = { failed: string | null; output: string; log?: string; slept?: boolea
  * in BB_LAND_WORKTREES, one a line, to land with it as a batch; `ran` receives what the command did, `enter`
  * each stage as it starts with the command it runs, `printing` the file the running command prints to, null once it
  * ended, and `finish` what each repo's stage did once it passed, with the last lines its command printed.
+ * `longer` receives the time each check past the first may take.
  */
 async function landRepos(
   repos: LandInput["repos"],
@@ -139,6 +147,7 @@ async function landRepos(
   enter: (stage: string, command?: string) => void = () => {},
   printing: (outFile: string | null) => void | Promise<void> = () => {},
   finish: (result: string, lines?: string[]) => void = () => {},
+  longer: (ms: number) => void = () => {},
 ): Promise<LandResult> {
   const said = (repo: string, text: string) => (repos.length > 1 ? `${repo}: ${text}` : text);
   const tail = (output: string) => lastLines(output, LAND_LINES_KEPT, (line) => !line.startsWith(LandMark.stages) && !line.startsWith(LandMark.stage));
@@ -211,9 +220,8 @@ async function landRepos(
       await Promise.all([exitFile, ...pidFiles].map((file) => rm(file, { force: true })));
     }
   };
-  const ready: { name: string; checkout: string; worktree: string; part: boolean; head: string; base: string }[] = [];
-  for (const repo of repos) {
-    if (repo.land) continue;
+  /** A repo the landing moves itself, on its base and past its check: the head to land, or why it stops. */
+  const prepare = async (repo: LandInput["repos"][number], passed: string | null): Promise<{ head: string; base: string } | ReturnType<typeof stop>> => {
     enter(LandStage.rebase);
     if (await rebasing(repo.worktree)) return stop(repo.name, HALF_REBASED);
     const dirty = (await git(repo.worktree, "status", "--porcelain", "--untracked-files=all")).trim();
@@ -241,13 +249,20 @@ async function landRepos(
     // What a session wrote since the first look would pass the check with this commit, and stay out of it.
     const since = repo.squash ? (await git(repo.worktree, "status", "--porcelain", "--untracked-files=all")).trim() : "";
     if (since) return stop(repo.name, "the worktree holds files not committed", since);
-    if (repo.check && head !== repo.checked) {
+    if (repo.check && head !== passed) {
       enter(LandStage.check, repo.check);
       const { failed, output, log, slept } = await shell(repo.check, repo.worktree, repo.timeoutMs);
       if (failed) return stop(repo.name, `its check failed on ${head.slice(0, 7)}${behind ? ` after the rebase on ${base}` : ""}`, failed, "session", log, slept);
       finish(said(repo.name, `Passed on ${shortCommit(head)}`), tail(output));
     }
-    ready.push({ name: repo.name, checkout: repo.checkout, worktree: repo.worktree, part: repo.part, head, base });
+    return { head, base };
+  };
+  const ready: { repo: LandInput["repos"][number]; head: string; base: string }[] = [];
+  for (const repo of repos) {
+    if (repo.land) continue;
+    const prepared = await prepare(repo, repo.checked);
+    if ("state" in prepared) return prepared;
+    ready.push({ repo, ...prepared });
   }
   const landed: LandedCommit[] = [];
   for (const repo of repos) {
@@ -274,17 +289,34 @@ async function landRepos(
     finish(said(repo.name, outcome), tail(result.output));
     landed.push({ repo: repo.name, commit: head, base: null });
   }
+  const moved = async () => {
+    for (const each of ready) {
+      if (await git(each.repo.worktree, "merge-base", "--is-ancestor", each.base, each.head).then(() => false, () => true)) return each;
+    }
+    return null;
+  };
+  let again = 0;
+  for (let each = await moved(); each; each = await moved()) {
+    // No fix in the worktree stops a base from moving: the user hears of it.
+    if (again === PREPARED_AGAIN_MAX) return stop(each.repo.name, `${each.base} moved again after ${PREPARED_AGAIN_MAX} more rebases`, "", "user");
+    again += 1;
+    longer(each.repo.timeoutMs);
+    const prepared = await prepare(each.repo, each.head);
+    if ("state" in prepared) return prepared;
+    each.head = prepared.head;
+  }
   if (ready.length > 0) enter(LandStage.fastForward);
-  for (const repo of ready) {
-    const before = (await git(repo.checkout, "rev-parse", repo.part ? `refs/heads/${repo.base}` : "HEAD")).trim();
+  for (const each of ready) {
+    const { repo, base } = each;
+    const before = (await git(repo.checkout, "rev-parse", repo.part ? `refs/heads/${base}` : "HEAD")).trim();
     if (repo.part) {
       // git moves the branch only forward, and never one a worktree has checked out.
-      const refused = await git(repo.worktree, "fetch", "--quiet", "--no-tags", ".", `HEAD:refs/heads/${repo.base}`).then(() => null, (cause: unknown) => (cause instanceof Error ? cause.message : String(cause)));
-      if (refused !== null) return stop(repo.name, `git refused to move ${repo.base} forward`, refused, "user");
-    } else await fastForwardKeeping(repo.checkout, repo.head);
-    finish(said(repo.name, `Moved ${repo.base} from ${shortCommit(before)} to ${shortCommit(repo.head)}`));
+      const refused = await git(repo.worktree, "fetch", "--quiet", "--no-tags", ".", `HEAD:refs/heads/${base}`).then(() => null, (cause: unknown) => (cause instanceof Error ? cause.message : String(cause)));
+      if (refused !== null) return stop(repo.name, `git refused to move ${base} forward`, refused, "user");
+    } else await fastForwardKeeping(repo.checkout, each.head);
+    finish(said(repo.name, `Moved ${base} from ${shortCommit(before)} to ${shortCommit(each.head)}`));
   }
-  return { state: "landed" as const, commits: [...ready.map((repo) => ({ repo: repo.name, commit: repo.head, base: null })), ...landed] };
+  return { state: "landed" as const, commits: [...ready.map(({ repo, head }) => ({ repo: repo.name, commit: head, base: null })), ...landed] };
 }
 
 type Job = {
@@ -500,6 +532,7 @@ async function landJob(job: Job): Promise<LandResult> {
       }
     },
     (done, lines) => finish(job, done, lines),
+    (ms) => (job.budgetMs = Math.max(job.budgetMs ?? 0, job.repos.reduce((sum, repo) => sum + repo.timeoutMs, 0)) + ms),
   ).finally(async () => {
     // A rider its base took keeps its squash commit, which is what the reads below look for.
     await settleSquashes(riders.flatMap((rider) => rider.repos));

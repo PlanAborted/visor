@@ -11,8 +11,13 @@ const LINKED = { name: "api", path: "/worktrees/api", base: "develop" };
 /** The linked repo as task_repos gives it: a worktree, so no landed head. */
 const LISTED = { ...LINKED, head: null, link: null, missing: null };
 
+/** A change task whose intent is found and whose steps are in force: it may edit its worktrees. */
+const SIZED = { interview: { ask: "Build it.", asStated: true, branches: [] }, steps: [{ title: "Build it", owner: "claude" }] };
+const OWN = { path: "/worktrees/web", defaultBranch: "main", isGitRepo: true };
+
 interface Environment {
   path?: string;
+  isGitRepo?: boolean;
   defaultBranch?: string;
   mergeBaseBranch?: string;
 }
@@ -20,7 +25,7 @@ interface Environment {
 /** A bb project folder: the main checkout a landed repo's diff is read in. */
 type Source = { type: "local_path"; hostId: string; path: string };
 
-async function plugged(t: TestContext, environment: Environment | null, landed: { land?: unknown; opened?: unknown[]; sources?: Source[] } = {}) {
+async function plugged(t: TestContext, environment: Environment | null, landed: { land?: unknown; opened?: unknown[]; sources?: Source[]; sized?: boolean; part?: unknown } = {}) {
   const asked: unknown[] = [];
   const { bb, harness } = workHost(t, {
     sdk: {
@@ -38,7 +43,8 @@ async function plugged(t: TestContext, environment: Environment | null, landed: 
       projects: { list: async () => [{ id: "proj_1", name: "projects", sources: landed.sources ?? [] }] },
     } as never,
     experimental_callHostRpc: ({ method, input, hostId }) => {
-      if (method === "repoRoot") return { root: "/checkouts/web", checkout: "/checkouts/web", name: "web", branch: "task" };
+      if (method === "linkRepo") return asked.push({ method, ...(input as object), hostId }), { name: "tools", path: "/worktrees/tools", base: "main", copied: [] };
+      if (method === "repoRoot") return { root: (input as { path: string }).path, checkout: "/checkouts/web", name: "web", branch: "task" };
       if (method === "repoChanges" || method === "landedChanges") {
         asked.push({ method, ...(input as object), hostId });
         return { branch: "task", files: [{ path: "a.ts", patch: "+one" }] };
@@ -50,7 +56,7 @@ async function plugged(t: TestContext, environment: Environment | null, landed: 
       throw new Error(`no host method ${method} in this test`);
     },
   });
-  await bb.storage.kv.set(`task:${TASK}`, taskSchema.parse({ intent: "A task over two repos.", repos: [LINKED], land: landed.land ?? null, opened: landed.opened ?? [] }));
+  await bb.storage.kv.set(`task:${TASK}`, taskSchema.parse({ intent: "A task over two repos.", repos: [LINKED], land: landed.land ?? null, opened: landed.opened ?? [], part: landed.part ?? null, ...(landed.sized ? SIZED : {}) }));
   await bb.storage.kv.set("index", [TASK]);
   await plugin(bb);
   return { harness, asked, bb };
@@ -62,6 +68,46 @@ test("task_repos gives the thread's own repo first, against bb's default branch,
     { name: "web", path: "/worktrees/task", base: "main", head: null, link: null, missing: null },
     LISTED,
   ]);
+});
+
+const CODE: Source[] = [{ type: "local_path", hostId: "host_1", path: "/checkouts/web" }, { type: "local_path", hostId: "host_1", path: "/checkouts/api" }, { type: "local_path", hostId: "host_1", path: "/code" }];
+const REFUSED: [string, string, RegExp][] = [
+  ["its own repo's main checkout, with its worktree", "/checkouts/web", /own worktree: \/worktrees\/web\./],
+  ["a linked repo's main checkout, with the worktree the link made", "/checkouts/api", /worktree of it: \/worktrees\/api\./],
+  ["a project's main checkout not linked, with the link call by the project's name", "/code", /visor_link_repo with project "projects"/],
+  ["a repo inside a project's folder, with the link call by its path", "/code/tools", /visor_link_repo with project "\/code\/tools"/],
+];
+for (const [what, checkout, why] of REFUSED) {
+  test(`edits refuses a change task ${what}`, async (t) => {
+    const { harness } = await plugged(t, OWN, { sources: CODE, sized: true });
+    const { stdout } = await harness.runCli(["edits", TASK, checkout]);
+    assert.match(stdout ?? "", /^no\n/);
+    assert.match(stdout ?? "", why);
+  });
+}
+
+test("edits names each main checkout a call writes in, and passes a repo outside every project's folder", async (t) => {
+  const { harness } = await plugged(t, OWN, { sources: CODE, sized: true });
+  const both = (await harness.runCli(["edits", TASK, "/checkouts/api", "/code/tools"])).stdout ?? "";
+  assert.match(both, /\/worktrees\/api\./);
+  assert.match(both, /\/code\/tools"/);
+  assert.equal((await harness.runCli(["edits", TASK, "/practice/shop"])).stdout, "yes");
+  assert.equal((await harness.runCli(["edits", TASK, "/codebase"])).stdout, "yes", "a folder whose name only starts like a project's");
+  assert.equal((await harness.runCli(["edits", TASK])).stdout, "yes");
+});
+
+test("edits tells a swarm's part to name the other repo's change, with no link call", async (t) => {
+  const { harness } = await plugged(t, OWN, { sources: CODE, sized: true, part: { lead: "thr_lead", branch: "swarm/thr_lead", name: "page", repo: null, owns: ["src"], gives: [], needs: [] } });
+  const said = (await harness.runCli(["edits", TASK, "/code/tools"])).stdout ?? "";
+  assert.match(said, /^no\n.*one part of a swarm.*in your final response/s);
+  assert.doesNotMatch(said, /visor_link_repo/);
+});
+
+test("visor_link_repo takes a repo's folder inside a project's folder, and refuses one outside them all", async (t) => {
+  const { harness, asked } = await plugged(t, OWN, { sources: CODE, sized: true });
+  assert.match(String(await harness.callAgentTool("visor_link_repo", { project: "/code/tools" }, { threadId: TASK })), /tools is linked at \/worktrees\/tools/);
+  assert.deepEqual(asked, [{ method: "linkRepo", source: "/code/tools", primary: "/worktrees/web", branch: "task", threadId: TASK, hostId: "host_1" }]);
+  assert.match(JSON.stringify(await harness.callAgentTool("visor_link_repo", { project: "/practice/shop" }, { threadId: TASK })), /lies in no bb project's folder/);
 });
 
 test("task_repos compares the own repo against the merge base when bb names no default branch", async (t) => {

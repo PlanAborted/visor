@@ -260,7 +260,7 @@ export type LandResult = z.infer<typeof landResultSchema>;
 export const landWaitSchema = z.discriminatedUnion("state", [
   ...landResultSchema.options,
   z.object({ state: z.literal("queued"), ...progress }),
-  /** budgetMs: how long its land command may run, when a batch makes it longer than one landing's timeout. */
+  /** budgetMs: how long its commands may run, when a batch, or a check run again on a moved base, makes it longer than its repos' timeouts. */
   z.object({ state: z.literal("running"), budgetMs: z.number().optional(), ...progress }),
   z.object({ state: z.literal("lost"), ...progress }),
 ]);
