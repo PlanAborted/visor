@@ -154,6 +154,12 @@ function shortOf(text: string): string {
   return line;
 }
 
+/** The last paragraph of a thought, or its title when it has none, in plain words: it says what Claude turns to now. Null when the thought holds no words. */
+export function thoughtOf(thought: string): string | null {
+  const { blocks } = blocksOf(thought);
+  return (blocks.filter((each) => !each.heading).at(-1) ?? blocks.at(-1))?.text ?? null;
+}
+
 /**
  * A message as one short line of plain sentences: its first paragraph says what the rest holds. A lead-in to a list
  * ends in a full stop, as its list is not shown. `whole` when the line leaves nothing of the message out.

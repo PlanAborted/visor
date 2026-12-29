@@ -9,7 +9,8 @@ Then it builds nothing: this file replaces `build.md`, `handover.md` and `land.m
   It links none: `visor_link_repo` refuses it.
 - **What it writes.** Notes, drafts and reports go under `$BB_THREAD_STORAGE`, or the temp folder
   for scratch. A hook refuses an edit anywhere else and any git write in a repo. A file a shell
-  command writes elsewhere passes the hook: do not write one.
+  command writes elsewhere passes the hook: do not write one. The
+  `description` of a command you leave running stands on the task's page: say what it does for the user, never a note to yourself and never shell.
 - **Steps.** Each step's check and proof is evidence, not a command: the source read (a path with
   its line, a link, a ticket key) or the file written in storage.
 - **No ceremony of a change.** No project check, no review agent at any tier, no Built report, no

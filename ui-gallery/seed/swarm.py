@@ -101,7 +101,8 @@ def swarm():
     seed = lambda title, task, **more: {"project": "store", "title": title, "task": task, **more}
     return {
         "swarm-split": seed("One price list", lead("waiting")),
-        "swarm": seed("Price list at work", lead(landed=["Price table", "Receipt"]), parts={"Price table": "swarm-table", "Receipt": "swarm-receipt", "Booking page": "swarm-page"}),
+        "swarm": seed("Price list at work", lead(landed=["Price table", "Receipt"]), parts={"Price table": "swarm-table", "Receipt": "swarm-receipt", "Booking page": "swarm-page"},
+                      eventsAt=NOW, events=[{"seq": 1, "type": "item/started", "createdAt": NOW - 6 * M, "data": {"item": {"type": "backgroundTask", "id": "job-1", "taskType": "local_agent", "description": "Review of the two parts that are in"}}}]),
         "swarm-table": seed("Price table", merged("Price table", "Serve the prices", "The endpoint answered 12 prices.", 40 * M), archive=True),
         "swarm-receipt": seed("Receipt", merged("Receipt", "Read the price in the receipt", "A receipt showed 14.50, as the table holds.", 12 * M), archive=True),
         "swarm-page": seed("Booking page", built("Booking page", PAGE, decisions=[

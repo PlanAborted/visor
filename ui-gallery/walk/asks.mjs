@@ -51,12 +51,23 @@ const approved = (held) => (task) => task[held].status === 'approved';
 const SWITCH = { id: 's1', question: 'Make this answer task a change task: add a sign-in link.', options: [{ label: 'Make it a change task', effect: 'Claude plans it.' }, { label: 'Keep it an answer task', effect: 'The task ends on its answer.' }], reversible: null, status: 'waiting', askedAt: 1, command: null, toChange: 'Add a sign-in link.' };
 const MESSAGE = { kind: 'outgoing', version: 1, status: 'waiting', note: null, body: { channel: 'C0SHOP', thread: null, person: null, to: 'the shop channel', text: 'The export works.' } };
 
-/** The practice repos have no remote. A press that pushes needs one: an empty repo beside them, in the practice bb's own folder. */
+/**
+ * The practice repos have no remote. A press that pushes needs one: a bare copy beside them, in the practice bb's own
+ * folder. It holds the repo's branch from the start, as two widths that both push a branch it lacks make git refuse one.
+ */
 function giveOrigin(repo) {
   const at = path.join(process.env.PRESS_WALK_ROOT, 'repos', repo);
   const git = (...args) => execFileSync('git', ['-C', at, ...args], { stdio: 'pipe' });
   if (git('remote').toString().trim() !== '') return;
-  if (!fs.existsSync(`${at}.git`)) execFileSync('git', ['init', '-q', '--bare', `${at}.git`]);
+  if (!fs.existsSync(`${at}.git`)) {
+    // Copied aside, then moved in whole: the walk at the other width never finds half of it.
+    const aside = `${at}.git-${process.pid}`;
+    execFileSync('git', ['clone', '-q', '--bare', at, aside], { stdio: 'pipe' });
+    try { fs.renameSync(aside, `${at}.git`); } catch (error) {
+      if (error.code !== 'ENOTEMPTY' && error.code !== 'EEXIST') throw error;
+      fs.rmSync(aside, { recursive: true });
+    }
+  }
   try { git('remote', 'add', 'origin', `${at}.git`); } catch { /* the walk at the other width gave it */ }
 }
 

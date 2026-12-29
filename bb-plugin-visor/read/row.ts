@@ -61,6 +61,13 @@ function stepSaid(task: Task): string | null {
   return next ? `Step ${next.number} of ${total}` : null;
 }
 
+const MERGED = "Merged. ";
+/** Where the steps stand while Claude works on one of them, with no word on what runs: "Merged. Step 8 of 8". Null on any other move. */
+export function atStep(task: Task, move: Pick<Move, "text">): string | null {
+  const step = / step \d+$/.test(move.text) ? stepSaid(task) : null;
+  return step && `${hasLanded(task) ? MERGED : ""}${step}`;
+}
+
 const STOPPED_IN: Record<string, string> = {
   [LandStage.rebase]: "it conflicts with main",
   [LandStage.check]: "the check fails",
@@ -231,11 +238,11 @@ function atWork({ task, move, thread }: SaidRow): RowSaid {
   if (move.text === LANDING_RESTS) return said(RowMark.work, "Merges once Claude is done", "goes to main");
   if (move.text.startsWith("Landing:")) return said(RowMark.work, "Last check before main", "goes to main");
   if (move.text.startsWith("The plugin pushes")) return said(RowMark.work, "Pushes the fix");
-  const step = stepSaid(task);
-  if (step && / step \d+$/.test(move.text)) {
+  const at = atStep(task, move);
+  if (at) {
     const helpers = /^Claude's (?:(\d+) helpers|helper)/.exec(move.text);
     const beside = move.text.startsWith("Claude runs a command") ? ": a command runs" : helpers ? `: ${plural(Number(helpers[1] ?? 1), "helper")} at work` : "";
-    return said(RowMark.work, `${hasLanded(task) ? "Merged. " : ""}${step}${beside}`, lowerFirst(step));
+    return said(RowMark.work, `${at}${beside}`, lowerFirst(at.replace(MERGED, "")));
   }
   return said(RowMark.work, upperFirst(move.text.replace(/^Claude /, "")));
 }

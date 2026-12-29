@@ -1,9 +1,10 @@
 // What works on a thread right now, folded from its events as bb stores them (`threads.events.list`, `bb thread log
 // --json`). The fold takes one event at a time, so the host keeps one per thread and feeds it each new page of events
 // (domains/sessions/now.ts); nowOf reads what it holds.
-import { RunningWhat, TurnState, type Now, type Running, type SaidLine, type Task } from "../model/index.js";
+import { RunningWhat, TurnState, type Now, type Running, type SaidLine, type Task, type Thought } from "../model/index.js";
 import { hasLanded, MoveFact, progressOf, type Move } from "./move.js";
-import { plainWords, spokenOf } from "./spoken.js";
+import { plainWords, spokenOf, thoughtOf } from "./spoken.js";
+import { lastedFor } from "./time.js";
 
 /** The fields of a stored thread event the fold reads. */
 export interface ThreadEvent {
@@ -15,6 +16,8 @@ export interface ThreadEvent {
       type: string;
       id: string;
       text?: string;
+      /** A thought's paragraphs, whole once it ended. */
+      content?: string[];
       label?: string;
       background?: boolean;
       command?: string;
@@ -57,6 +60,8 @@ export interface Fold {
   turnFrom: number;
   /** The last line said and the ones before it, oldest first. */
   said: SaidLine[];
+  /** The turn's latest thought that ended. bb gets no word of a thought before that. */
+  thought: Thought | null;
   /** What the turn itself runs and the helper agents it waits on, by bb's item id, in the order it started. */
   inTurn: Map<string, Running>;
   /** The background work that still runs, by bb's item id. */
@@ -66,24 +71,26 @@ export interface Fold {
 }
 
 export function startFold(): Fold {
-  return { seq: 0, turn: TurnState.resting, turnFrom: 0, said: [], inTurn: new Map(), jobs: new Map(), quietSince: 0 };
+  return { seq: 0, turn: TurnState.resting, turnFrom: 0, said: [], thought: null, inTurn: new Map(), jobs: new Map(), quietSince: 0 };
 }
 
 function runningOf(item: Item, since: number): Running {
-  if (item.type === ItemType.command) return { what: RunningWhat.command, label: "Runs a command", code: item.command ?? null, since };
-  if (item.type === ItemType.reasoning) return { what: RunningWhat.thinking, label: "Thinks", code: null, since };
-  if (item.type === ItemType.message) return { what: RunningWhat.writing, label: "Writes its next line", code: null, since };
-  if (item.type === ItemType.delegation) return { what: RunningWhat.helper, label: plainWords(item.label ?? item.presentation?.title ?? item.description ?? "A helper agent"), code: null, since };
-  if (item.type === ItemType.tool) return { what: RunningWhat.tool, label: "Calls a tool", code: item.tool ?? null, since };
+  const run = { id: item.id, background: false, code: null, since };
+  if (item.type === ItemType.command) return { ...run, what: RunningWhat.command, label: "Runs a command", code: item.command ?? null };
+  if (item.type === ItemType.reasoning) return { ...run, what: RunningWhat.thinking, label: "Thinks" };
+  if (item.type === ItemType.message) return { ...run, what: RunningWhat.writing, label: "Writes its next line" };
+  if (item.type === ItemType.delegation) return { ...run, what: RunningWhat.helper, label: plainWords(item.label ?? item.presentation?.title ?? item.description ?? "A helper agent") };
+  if (item.type === ItemType.tool) return { ...run, what: RunningWhat.tool, label: "Calls a tool", code: item.tool ?? null };
   const said = item.presentation?.label?.pending ?? "Works";
   const title = item.presentation?.title ?? item.path ?? null;
-  return { what: RunningWhat.other, label: title ? `${said}: ${title}` : said, code: null, since };
+  return { ...run, what: RunningWhat.other, label: title ? `${said}: ${title}` : said };
 }
 
 function jobOf(item: Item, since: number): Running {
   const described = (item.description ?? "").trim();
-  if (item.taskType === HELPER_TASK) return { what: RunningWhat.helper, label: plainWords(described) || "A helper agent", code: null, since };
-  return LOOKS_LIKE_CODE.test(described) ? { what: RunningWhat.command, label: "A command", code: described, since } : { what: RunningWhat.command, label: plainWords(described) || "A command", code: null, since };
+  const run = { id: item.id, background: true, code: null, since };
+  if (item.taskType === HELPER_TASK) return { ...run, what: RunningWhat.helper, label: plainWords(described) || "A helper agent" };
+  return LOOKS_LIKE_CODE.test(described) ? { ...run, what: RunningWhat.command, label: "A command", code: described } : { ...run, what: RunningWhat.command, label: plainWords(described) || "A command" };
 }
 
 /** Fold one event, in seq order, into what the fold holds. */
@@ -95,10 +102,15 @@ export function foldEvent(fold: Fold, event: ThreadEvent): void {
     if (event.type === EventType.turnStarted) fold.turnFrom = event.seq;
     // bb folds a finished turn's messages away but its last one, and a link to a folded message finds nothing.
     else fold.said = fold.said.map((line, index) => (index < fold.said.length - 1 && (line.messageSeq ?? 0) > fold.turnFrom ? { ...line, messageSeq: null } : line));
+    fold.thought = null;
     fold.inTurn.clear();
     fold.quietSince = event.createdAt;
   } else if (event.type === EventType.itemStarted && item) {
-    if (item.type === ItemType.background) fold.jobs.set(item.id, jobOf(item, event.createdAt));
+    if (item.type === ItemType.background) {
+      // A command bb moves to the background goes on: it has run since its own start.
+      const moved = item.parentToolCallId ? fold.inTurn.get(item.parentToolCallId) : undefined;
+      fold.jobs.set(item.id, jobOf(item, moved?.since ?? event.createdAt));
+    }
     // A helper's own commands and reads are the helper's: the turn shows the helper. A helper sent to the background is
     // its background task's, which bb starts beside it, and bb ends its delegation item with no item/completed.
     else if (!item.parentToolCallId && !(item.type === ItemType.delegation && item.background)) fold.inTurn.set(item.id, runningOf(item, item.type === ItemType.reasoning ? fold.quietSince : event.createdAt));
@@ -108,6 +120,10 @@ export function foldEvent(fold: Fold, event: ThreadEvent): void {
   } else if ((event.type === EventType.itemCompleted || event.type === EventType.delegationCompleted) && item && !item.parentToolCallId) {
     fold.inTurn.delete(item.id);
     if (item.type !== ItemType.reasoning) fold.quietSince = event.createdAt;
+    else {
+      const text = thoughtOf((item.content ?? []).join("\n\n"));
+      if (text) fold.thought = { text, at: event.createdAt };
+    }
     if (item.type === ItemType.message && item.text?.trim()) {
       const { text, whole } = spokenOf(item.text);
       fold.said.push({ text, at: event.createdAt, messageSeq: whole ? null : event.seq });
@@ -116,23 +132,62 @@ export function foldEvent(fold: Fold, event: ThreadEvent): void {
   }
 }
 
+const thinksSince = (since: number): Running => ({ id: RunningWhat.thinking, background: false, what: RunningWhat.thinking, label: "Thinks", code: null, since });
+
 export function nowOf(fold: Fold): Now {
   const inTurn = [...fold.inTurn.values()];
   const isHelper = (each: Running) => each.what === RunningWhat.helper;
   // Each helper agent has its own line beside what the session itself does, as background work has.
   const helpers = inTurn.filter(isHelper);
-  const doing = inTurn.filter((each) => !isHelper(each)).at(-1) ?? null;
+  const own = inTurn.filter((each) => !isHelper(each));
+  const doing = own.at(-1) ?? null;
   const saidLast = fold.said.at(-1)?.at === fold.quietSince;
-  const thinks: Running = { what: RunningWhat.thinking, label: "Thinks", code: null, since: fold.quietSince };
   return {
     turn: fold.turn,
     said: fold.said.at(-1) ?? null,
     // A turn with nothing of its own in flight thinks, unless it waits: on a helper it sent, or on its background work
     // once its last act was to say a line, as "I continue when they report".
-    doing: fold.turn === TurnState.running ? (doing ?? (helpers.length > 0 || (fold.jobs.size > 0 && saidLast) ? null : thinks)) : null,
-    jobs: [...helpers, ...fold.jobs.values()],
+    doing: fold.turn === TurnState.running ? (doing ?? (helpers.length > 0 || (fold.jobs.size > 0 && saidLast) ? null : thinksSince(fold.quietSince))) : null,
+    thought: fold.thought,
+    jobs: [...helpers, ...fold.jobs.values(), ...own.slice(0, -1).filter((each) => each.what === RunningWhat.command)],
     earlier: fold.said.slice(0, -1).reverse(),
   };
+}
+
+/** What runs, without the background work once bb counts none: a job whose end bb lost stays in the thread's events for good. A turn that seemed to wait for such a job thinks. */
+export function countedNow(now: Now, background: boolean): Now {
+  if (background) return now;
+  const jobs = now.jobs.filter((job) => !job.background);
+  const thinks = now.turn === TurnState.running && jobs.length === 0 && now.said;
+  return { ...now, jobs, doing: now.doing ?? (thinks ? thinksSince(thinks.at) : null) };
+}
+
+/** One thing that runs, as the page says it, on one cut line where a next one takes its place or its shell is long (`cut`): what it does, its shell or its tool's name where it has one, and what it is to Claude, for how long. */
+export interface RunSaid {
+  id: string;
+  cut: boolean;
+  claim: string;
+  code: string | null;
+  status: string;
+}
+
+/** Keeps a time on one line. */
+const NO_BREAK = "\u00a0";
+/** The folder a session's shell goes to first, which says nothing of what the command does. */
+const GOES_TO = /^\s*cd\s+(?:"[^"]*"|'[^']*'|[^\s;&]+)\s*(?:;|&&|\n)\s*(?=\S)/;
+
+/** What runs, a row each: what the turn does itself, then what runs beside it. `stands` while the task is paused, put off or waits on something else, when Claude waits for none of it. */
+export function runsSaid(now: Pick<Now, "turn" | "doing" | "jobs">, stands: boolean, at: number): RunSaid[] {
+  const row = (run: Running, status: string): RunSaid => ({ id: run.id, cut: run === now.doing || run.code !== null, claim: run.label, code: run.code && run.code.replace(GOES_TO, ""), status });
+  const beside = (run: Running): string => {
+    if (!run.background && run.what === RunningWhat.command) return `For ${lastedFor(at - run.since)}`;
+    const it = run.what === RunningWhat.helper ? "helper" : "command";
+    const so = `for ${lastedFor(at - run.since)}`.replaceAll(" ", NO_BREAK);
+    if (now.doing) return `This ${it} runs meanwhile, ${so}`;
+    // Between two acts of a turn, Claude can go on at once: it waits for the background once its turn ends.
+    return stands || (run.background && now.turn === TurnState.running) ? `This ${it} still runs, ${so}` : `Claude waits for this ${it}, ${so}`;
+  };
+  return [...(now.doing ? [row(now.doing, `For ${lastedFor(at - now.doing.since)}`)] : []), ...now.jobs.map((job) => row(job, beside(job)))];
 }
 
 export function nowAt(events: readonly ThreadEvent[], at: number): Now {

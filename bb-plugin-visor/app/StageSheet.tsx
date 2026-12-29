@@ -4,7 +4,7 @@ import { useContext } from "react";
 import { useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import { cn } from "@/lib/utils";
-import { CheckingState, count, threadWaits, timeOf, type Branch, type First, type Hold, type Now, type Step, type Swarm, type Task } from "../model";
+import { CheckingState, count, threadWaits, timeOf, TurnState, type Branch, type First, type Hold, type Now, type Step, type Swarm, type Task, type Thought } from "../model";
 import { headOf } from "../read/asked";
 import { asksOf, type AskKind } from "../read/asks";
 import { currentOf, provenLines } from "../read/interview";
@@ -16,7 +16,8 @@ import { stepProofOf } from "../read/proof";
 import { plainWords } from "../read/spoken";
 import { reportFound, reportRows } from "../read/report";
 import { runningGo } from "../read/goes";
-import { rowSaid, turnSaid, type RowSaid } from "../read/row";
+import { countedNow, runsSaid } from "../read/now";
+import { atStep, rowSaid, turnSaid, type RowSaid } from "../read/row";
 import { agoAt, clockOf, clockStep, lastedFor } from "../read/time";
 import { tookSaid } from "../read/timeline";
 import { MESSAGE_KEY, questionKey, stepKey, tabOfPane, type ListTab } from "../read/workflow";
@@ -132,38 +133,76 @@ function LaterQuestion({ threadId, task, branch }: { threadId: string; task: Tas
   );
 }
 
-function NowRows({ threadId, live }: { threadId: string; live: Now }) {
-  const runs = [...(live.doing ? [live.doing] : []), ...live.jobs];
-  const EARLIER = 3;
-  if (runs.length + live.earlier.length === 0) return null;
+/** What runs now, a row each. What the turn does stands on one line, so its next act never moves the page. */
+function RunRows({ live, stands = false }: { live: Now; stands?: boolean }) {
+  const now = useClock(clockStep(true));
+  return runsSaid(live, stands, now).map(({ id, cut, claim, code, status }) => (
+    <ClaimRow key={id} mark={<Mark name="work" />} claim={<div className={cn(cut && "truncate")}>{claim}{code ? <>: <span className={cn(type.mono, "leading-none")}>{code}</span></> : null}</div>} proof={<span className="tabular-nums">{status}</span>} />
+  ));
+}
+
+/** Claude's latest thought, in a room of three lines from the turn's start to its end: one thought takes another's place and nothing moves. */
+function ThoughtRow({ thought }: { thought: Thought | null }) {
   return (
-    <SheetPart label="In this step">
+    <ClaimRow
+      mark={<Mark name="none" />}
+      claim={<div className={cn("line-clamp-3 min-h-[3lh]", thought && "italic", sheetInk[2])}>{thought?.text ?? "No thought of this turn has ended yet."}</div>}
+      proof={<span className="tabular-nums">{thought ? `Claude's latest thought, ${clockOf(thought.at)}` : "\u00a0"}</span>}
+    />
+  );
+}
+
+const IN_STEP = "In this step";
+
+function NowRows({ threadId, live }: { threadId: string; live: Now }) {
+  const EARLIER = 3;
+  const works = live.turn === TurnState.running;
+  if (!works && live.jobs.length + live.earlier.length === 0) return null;
+  return (
+    <SheetPart label={IN_STEP}>
       <Claims>
-        {runs.map((each) => <ClaimRow key={`${each.since} ${each.label}`} mark={<Mark name="work" />} claim={<>{each.label}</>} proof={`Since ${clockOf(each.since)}`} />)}
+        {works ? <ThoughtRow thought={live.thought} /> : null}
+        <RunRows live={live} />
         {live.earlier.slice(0, EARLIER).map((line) => <ClaimRow key={line.at} state="known" claim={<>{line.text}</>} proof={<>{clockOf(line.at)}<WholeMessage threadId={threadId} line={line} /></>} />)}
       </Claims>
     </SheetPart>
   );
 }
 
+/** What runs behind a sheet that tells of something else: a wait, a pause, a swarm. Only while bb counts it (countedNow). */
+function StillRuns({ threadId, stands = false }: { threadId: string; stands?: boolean }) {
+  const background = useThreadState(threadId).background === true;
+  const { now: live, failed } = useNow(threadId, background);
+  if (failed) return <SheetPart label={IN_STEP}><Claims><ClaimRow state="unchecked" claim={`What runs now is not read: ${failed}`} /></Claims></SheetPart>;
+  if (!live || live.jobs.length === 0) return null;
+  return <SheetPart label={IN_STEP}><Claims><RunRows live={live} stands={stands} /></Claims></SheetPart>;
+}
+
 function WorkSheet({ threadId, task, part, move, stage }: { threadId: string; task: Task; part: Part; move: Move; stage: StageId }) {
   const checking = task.checking?.state === CheckingState.running ? task.checking : null;
-  const { now: live, failed } = useNow(threadId, checking === null);
+  const { now: read, failed } = useNow(threadId, checking === null);
+  const { background } = useThreadState(threadId);
+  const live = read && countedNow(read, background === true);
   const now = useClock(clockStep(true));
   const { next, total } = progressOf(buildSteps(task), hasLanded(task));
   // Steps no plan in force covers are not what Claude does: it writes the plan first (claudeDoes).
   const step = stage === "build" && planCovers(task) ? next : null;
   const line = checking ? null : (live?.said ?? null);
-  const said = checking ? checking.line && plainWords(checking.line) : (line?.text ?? live?.doing?.label ?? null);
+  const said = checking ? checking.line && plainWords(checking.line) : (line?.text ?? null);
   const since = checking?.at ?? move.since;
-  const question = step ? step.step.title : checking ? "The finished work is being checked" : stage === "land" ? (move.timed ? move.timed.before.replace(/,$/, "") : move.text) : claudeDoes(task, stageInHand(task, false));
+  // The rows under it name what runs, so the line over the title says the step alone.
+  const at = atStep(task, move);
+  const named = live !== null && (live.doing !== null || live.jobs.length > 0);
+  const say = at && named && part.say?.startsWith(`${at}:`) ? at : (part.say ?? part.name);
+  const inHand = at ? progressOf(task.steps, hasLanded(task)).next : null;
+  const question = step ? step.step.title : checking ? "The finished work is being checked" : stage === "land" ? (inHand ? inHand.step.title : move.timed ? move.timed.before.replace(/,$/, "") : move.text) : claudeDoes(task, stageInHand(task, false));
   return (
     <StageRecord
       threadId={threadId}
       task={task}
       stage={stage}
       sign="work"
-      quiet={[`${part.say ?? part.name}${since ? `, for ${agoAt(since, now)}` : ""}`]}
+      quiet={[`${say}${since ? `, for ${agoAt(since, now)}` : ""}`]}
       question={question.replace(/\.$/, "")}
       why={failed ? `What Claude does now is not read: ${failed}` : said ? <>Now: {said}<WholeMessage threadId={threadId} line={line} /></> : null}
       first={live && !checking ? <NowRows threadId={threadId} live={live} /> : null}
@@ -184,6 +223,7 @@ function SwarmSheet({ threadId, task, swarm }: { threadId: string; task: Task; s
       sign="work"
       quiet={[`A swarm of ${parts}${swarm.startedAt === null ? "" : `, for ${agoAt(swarm.startedAt, now)}`}`]}
       question={partsIn(swarm)}
+      first={<StillRuns threadId={threadId} />}
       end={`Nothing here needs you. One report comes to you once the ${parts} work together.`}
       bar={<TellFoot threadId={threadId} />}
     />
@@ -275,6 +315,7 @@ function WaitSheet({ threadId, task, move, stage }: { threadId: string; task: Ta
         quiet={[`Waits on you${move.since ? ` for ${ago(move.since)}` : ""}`]}
         question={next?.step.title ?? move.text}
         why={`${nameOf(heldBy)} comes first, and it needs you.`}
+        first={<StillRuns threadId={threadId} stands />}
         bar={<SheetBar lines={["Claude goes on by itself after that."]}><Button kind="quiet" onClick={() => open(heldBy)}>Open {nameOf(heldBy)}</Button></SheetBar>}
       />
     );
@@ -308,6 +349,7 @@ function WaitSheet({ threadId, task, move, stage }: { threadId: string; task: Ta
       quiet={[line, ...(waits ? [<ReadAgain key="read" threadId={threadId} at={waits.pull.readAt} />] : [])]}
       question={rest?.needs ?? question}
       why={rest ? rest.why : waits ? null : stopped ? "It tries again by itself once the fix lands." : ticket ? `Claude goes on once ${ticketUntilText(ticket)}.${reads ? ` It reads ${reads} now.` : ""}` : timed ? "Claude goes on by itself at that time." : (next?.step.note ?? headOf(task))}
+      first={<StillRuns threadId={threadId} stands />}
       bar={<TellFoot threadId={threadId} />}
     />
   );
@@ -335,6 +377,7 @@ function MoveSheet({ threadId, task, move, part, stage }: { threadId: string; ta
       quiet={part.say === move.text || held || paused || stuck || yours ? [kind] : [kind, part.say]}
       question={yours ? yours.title : held || paused ? (next?.step.title ?? move.text) : move.text}
       why={stuck ? <span className="whitespace-pre-wrap">{stuck.why}</span> : yours ? yours.check && `Done when ${lowerFirst(yours.check)}` : held ? "The error is in its chat." : paused ? [paused.by, paused.why].filter(Boolean).join(" ") : headOf(task)}
+      first={paused ? <StillRuns threadId={threadId} stands /> : null}
       bar={<SheetBar lines={[stuck?.foot ?? outside ?? (yours ? "Claude goes on once you press it." : goesOnSaid(task))]}>{stuck ? <Button kind="primary" onClick={() => openChat(threadId)}>Open the chat</Button> : <MoveAction threadId={threadId} task={task} move={move} />}</SheetBar>}
     />
   );
@@ -353,6 +396,7 @@ function UntilSheet({ threadId, task, stage, until, bringBack }: { threadId: str
       quiet={["Put off by you"]}
       question={untilText(until)}
       why={next ? `Next is step ${next.number}: ${next.step.title}.` : headOf(task)}
+      first={<StillRuns threadId={threadId} stands />}
       bar={<SheetBar error={press.error} lines={["It asks nothing of you before that."]}><Button kind="quiet" disabled={press.pending} onClick={() => press.run(bringBack)}>Bring it back</Button></SheetBar>}
     />
   );

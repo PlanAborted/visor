@@ -464,12 +464,16 @@ async function taskPage(page, kind, name) {
     await shoot(page, kind, 'task', name, 'page-typed');
     await tell.fill('');
   }
-  // A seed with a live thread's events: the stage at work says what Claude does now.
+  // A seed with a live thread's events: the stage in hand says what Claude does now.
   if (host.seeds[name].events) {
-    if (!(await pressRow(page, kind, name, '[data-state="work"]'))) await fail(page, `no capture: ${kind}/${name}--page-now: no stage at work`);
+    if (!(await pressRow(page, kind, name, ':is([data-state="work"], [data-state="wait"], [data-state="aside"])'))) await fail(page, `no capture: ${kind}/${name}--page-now: no stage in hand`);
     else {
       await shoot(page, kind, 'task', name, 'page-now');
-      if (!(await sheetText(page)).includes(NOW_HEAD)) await fail(page, `${kind}/${name}--page-now: lacks ${NOW_HEAD}`);
+      const text = await sheetText(page);
+      const missing = [NOW_HEAD, ...(NOW_WORDS[name] ?? [])].filter((word) => !text.includes(word));
+      if (missing.length) await fail(page, `${kind}/${name}--page-now: lacks ${missing.join(', ')}`);
+      const twice = (NOW_NEVER[name] ?? []).filter((word) => text.includes(word));
+      if (twice.length) await fail(page, `${kind}/${name}--page-now: still says ${twice.join(', ')}`);
       // The first press to a whole message is the last line's, under Now.
       const last = host.seeds[name].events.findLast((event) => event.data.item?.type === 'agentMessage');
       if (last) {
@@ -832,8 +836,22 @@ async function landed(page) {
   await still(page);
   return page.evaluate(() => window.landed);
 }
-/** What the sheet of a stage at work heads Claude's rows with. */
+/** What a sheet heads the rows of what runs with: a stage at work, that waits, paused, put off or a swarm's. */
 const NOW_HEAD = 'In this step';
+/** What those rows, and the lines over them, must say besides. */
+const NOW_WORDS = {
+  'x-runs-one': ['Merged. Step 2 of 2', 'Read the nightly run after the merge', 'Claude waits for this command'],
+  'x-runs-beside': ["Claude's latest thought", "I'm checking whether both printers", 'Runs a command', 'This command runs meanwhile'],
+  'x-runs-paused': ['This command still runs'],
+  'x-runs-put-off': ['Put off by you', 'This command still runs'],
+  'x-runs-waits': ['This command still runs'],
+  'x-runs-held': ['comes first, and it needs you', 'This command still runs'],
+  'x-runs-many': ['receipts into the test shop', 'npm run test:changed', 'Claude waits for this helper'],
+  'x-runs-file': ['ticket-with-its-bay-over-the-time.png', 'This command runs meanwhile'],
+  swarm: ['Claude waits for this helper'],
+};
+/** What the sheet must not say, as its rows say it. */
+const NOW_NEVER = { 'x-runs-one': [': a command runs'] };
 /** The press beside a line Claude said that opens its message in the chat (app/WholeMessage.tsx). */
 const WHOLE_MESSAGE = 'The whole message';
 /** Labels no task page draws: a section, or a closed fold, for what the task was started on. */

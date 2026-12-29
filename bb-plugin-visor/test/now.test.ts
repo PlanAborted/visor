@@ -5,8 +5,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import { NOW_CHANGED, taskSchema } from "../model/index.js";
-import { foldEvent, longNowOf, nowAt, nowOf, startFold, type ThreadEvent } from "../read/now.js";
+import { countedNow, foldEvent, longNowOf, nowAt, nowOf, runsSaid, startFold, type ThreadEvent } from "../read/now.js";
 import type { Move } from "../read/move.js";
+import { atStep } from "../read/row.js";
 import { createNow } from "../domains/sessions/now.js";
 import { workHost } from "./support/host.js";
 
@@ -232,4 +233,99 @@ test("each finished turn's last line keeps the seq that opens its message, and i
   const turn = (seq: number, type: string): ThreadEvent => ({ seq, type, createdAt: seq });
   const now = nowAt([turn(1, "turn/started"), said(2), said(3), turn(4, "turn/completed"), turn(5, "turn/started"), said(6), said(7), turn(8, "turn/completed")], 9);
   assert.deepEqual([now.said, ...now.earlier].map((line) => [line?.at, line?.messageSeq]), [[7, 7], [6, null], [3, 3], [2, null]]);
+});
+
+const MIN = 60_000;
+const jobEvent = (seq: number, id: string, taskType: string, description: string): ThreadEvent => ({ seq, type: "item/started", createdAt: seq, data: { item: { type: "backgroundTask", id, taskType, description } } });
+const said = (events: ThreadEvent[], stands = false, at = 12 * MIN) => runsSaid(nowAt(events, at), stands, at).map(({ claim, code, status }) => [claim, code, status.replaceAll("\u00a0", " ")]);
+
+test("each command and helper Claude waits for says so, with how long it has run", () => {
+  const jobs = [jobEvent(1, "b1", "local_bash", "The nightly test run on main"), jobEvent(2, "b2", "local_agent", "Standards review")];
+  assert.deepEqual(said(jobs), [
+    ["The nightly test run on main", null, "Claude waits for this command, for 12 min"],
+    ["Standards review", null, "Claude waits for this helper, for 12 min"],
+  ]);
+});
+
+test("beside a turn that does something else, and on a task that is paused, Claude waits for no command", () => {
+  const job = jobEvent(1, "b1", "local_bash", "The nightly test run on main");
+  const turn: ThreadEvent[] = [{ seq: 2, type: "turn/started", createdAt: 11 * MIN }, { seq: 3, type: "item/started", createdAt: 12 * MIN - 9_000, data: { item: { type: "commandExecution", id: "c1", command: "npm test" } } }];
+  assert.deepEqual(said([job, ...turn]), [
+    ["Runs a command", "npm test", "For 9 s"],
+    ["The nightly test run on main", null, "This command runs meanwhile, for 12 min"],
+  ]);
+  assert.deepEqual(said([job], true), [["The nightly test run on main", null, "This command still runs, for 12 min"]]);
+});
+
+test("a command told by its shell shows it, without the folder it goes to first", () => {
+  const codeOf = (shell: string) => said([jobEvent(1, "b1", "local_bash", shell)])[0]!.slice(0, 2);
+  assert.deepEqual(codeOf("cd /Users/me/worktrees/shop; npm test -- --all"), ["A command", "npm test -- --all"]);
+  assert.deepEqual(codeOf('cd "/Users/me/my shop" && npm test'), ["A command", "npm test"]);
+  assert.deepEqual(codeOf("cd '/Users/me/my shop'\nnpm test"), ["A command", "npm test"]);
+  assert.deepEqual(codeOf("cd /Users/me/shop"), ["A command", "cd /Users/me/shop"]);
+});
+
+const thinks = (seq: number, content: string[], parentToolCallId: string | null = null): ThreadEvent => ({ seq, type: "item/completed", createdAt: seq, data: { item: { type: "reasoning", id: `r${seq}`, content, parentToolCallId } } });
+
+test("the latest thought of the turn is its last paragraph in plain words, and the next one takes its place", () => {
+  const events: ThreadEvent[] = [{ seq: 1, type: "turn/started", createdAt: 1 }, thinks(2, ["The rates differ.\n\nThe first is right. I'm checking **both** `rates` files."])];
+  assert.deepEqual(nowAt(events, 9).thought, { text: "The first is right. I'm checking both rates files.", at: 2 });
+  // A thought with no words, and a helper's own, leave the turn's last one.
+  assert.equal(nowAt([...events, thinks(3, []), thinks(4, ["I read the prices."], "helper")], 9).thought?.at, 2);
+  const next = nowAt([...events, thinks(5, ["Next is the total."])], 9);
+  assert.deepEqual(next.thought, { text: "Next is the total.", at: 5 });
+  assert.deepEqual([next.said, next.earlier], [null, []]);
+  // A thought that is a title alone is told by it.
+  assert.equal(nowAt([...events, thinks(6, ["**Checking the rates**"])], 9).thought?.text, "Checking the rates");
+});
+
+test("a thought goes once its turn ends, and the next turn starts with none", () => {
+  const events: ThreadEvent[] = [{ seq: 1, type: "turn/started", createdAt: 1 }, thinks(2, ["Next is the total."]), { seq: 3, type: "turn/completed", createdAt: 3 }];
+  assert.equal(nowAt(events, 9).thought, null);
+  assert.equal(nowAt([...events, { seq: 4, type: "turn/started", createdAt: 4 }], 9).thought, null);
+});
+
+test("the line over the title names the step after a landing with no word on what runs, and names none on another move", () => {
+  const task = taskSchema.parse({ finished: null, land: { state: "landed", tries: 1, detail: null, at: 1 }, steps: [{ title: "Move the button", owner: "claude", state: "done" }, { title: "Read the nightly run", owner: "claude", state: "doing", afterLanding: true }] });
+  assert.equal(atStep(task, { text: "Claude runs a command on step 2" }), "Merged. Step 2 of 2");
+  assert.equal(atStep(task, { text: "Claude drafts the plan" }), null);
+});
+
+test("a time stays on one line, and what the turn does is cut to one, as its next act takes its place", () => {
+  const reads: ThreadEvent[] = [{ seq: 1, type: "turn/started", createdAt: 1 }, { seq: 2, type: "item/started", createdAt: 2, data: { item: { type: "imageView", id: "v1", path: "/a/long/path.png" } } }, jobEvent(3, "b1", "local_bash", "The nightly test run on main")];
+  const [doing, job] = runsSaid(nowAt(reads, 9), false, 12 * MIN + 3);
+  assert.deepEqual([doing?.claim, doing?.cut, job?.cut], ["Works: /a/long/path.png", true, false]);
+  assert.equal(runsSaid(nowAt([jobEvent(1, "b1", "local_bash", "npm test && npm run lint")], 9), false, 9)[0]?.cut, true);
+  assert.equal(job?.status, "This command runs meanwhile, for\u00a012\u00a0min");
+});
+
+test("a background job bb counts no more is not said to run, and the turn's own helper still is", () => {
+  const helper: ThreadEvent = { seq: 3, type: "item/started", createdAt: 3, data: { item: { type: "delegation", id: "d1", label: "Prior art" } } };
+  const now = nowAt([jobEvent(1, "b1", "local_bash", "The nightly test run on main"), { seq: 2, type: "turn/started", createdAt: 2 }, helper], 9);
+  assert.deepEqual(countedNow(now, true).jobs.map((job) => job.id), ["d1", "b1"]);
+  assert.deepEqual(countedNow(now, false).jobs.map((job) => job.id), ["d1"]);
+  // With that job alone, a turn that said its line thinks since then.
+  const line: ThreadEvent = { seq: 3, type: "item/completed", createdAt: 3, data: { item: { type: "agentMessage", id: "m1", text: "The run is out." } } };
+  const lost = countedNow(nowAt([jobEvent(1, "b1", "local_bash", "The nightly test run on main"), { seq: 2, type: "turn/started", createdAt: 2 }, line], 9), false);
+  assert.deepEqual([lost.doing?.label, lost.doing?.since, lost.jobs], ["Thinks", 3, []]);
+});
+
+test("each command the turn runs at once has its own row, the last one first", () => {
+  const runs = (seq: number, command: string): ThreadEvent => ({ seq, type: "item/started", createdAt: 12 * MIN - seq * 1_000, data: { item: { type: "commandExecution", id: `c${seq}`, command } } });
+  const events: ThreadEvent[] = [{ seq: 1, type: "turn/started", createdAt: 1 }, runs(9, "npm test"), runs(4, "npm run lint")];
+  assert.deepEqual(said(events), [["Runs a command", "npm run lint", "For 4 s"], ["Runs a command", "npm test", "For 9 s"]]);
+});
+
+test("a command moved to the background keeps the time it ran before", () => {
+  const command: ThreadEvent = { seq: 2, type: "item/started", createdAt: 5_000, data: { item: { type: "commandExecution", id: "c1", command: "npm test" } } };
+  const moved: ThreadEvent = { seq: 3, type: "item/started", createdAt: 20_000, data: { item: { type: "backgroundTask", id: "b1", taskType: "local_bash", description: "The whole test run", parentToolCallId: "c1" } } };
+  assert.equal(nowAt([{ seq: 1, type: "turn/started", createdAt: 1 }, command, moved], 30_000).jobs.find((job) => job.id === "b1")?.since, 5_000);
+});
+
+test("between two acts of a turn no background command is said to hold Claude, and a helper of the turn is", () => {
+  const line: ThreadEvent = { seq: 3, type: "item/completed", createdAt: 3, data: { item: { type: "agentMessage", id: "m1", text: "The run is out." } } };
+  const events = [jobEvent(1, "b1", "local_bash", "The nightly test run on main"), { seq: 2, type: "turn/started", createdAt: 2 }, line];
+  assert.deepEqual(said(events), [["The nightly test run on main", null, "This command still runs, for 12 min"]]);
+  const helper: ThreadEvent = { seq: 4, type: "item/started", createdAt: 4, data: { item: { type: "delegation", id: "d1", label: "Prior art" } } };
+  assert.equal(said([...events, helper])[0]?.[2], "Claude waits for this helper, for 12 min");
 });

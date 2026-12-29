@@ -43,14 +43,23 @@ const CLOSED = Date.now() - 60 * 60_000;
 /** A seed's project id: proj_ and its project's name. */
 const projectOf = (name) => `proj_${name.replace(/[^a-z0-9]/g, '')}`;
 
-/** A thread as bb's sidebar lists it: read, with no work in the background, at rest or, when working, running a turn; `turn` is what else bb says of its session's turn (a seed's `turn`). */
-function listed(id, title, projectId, working, turn = null, parentThreadId = null) {
+const NOTHING_RUNS = { backgroundAgents: 0, backgroundCommands: 0 };
+/** What bb counts as running in the background of a thread, from its stored events. */
+function runsIn(events) {
+  const ended = new Set(events.filter(({ type }) => type === 'item/backgroundTask/completed').map(({ data }) => data.item.id));
+  const jobs = events.filter(({ type, data }) => type === 'item/started' && data.item.type === 'backgroundTask' && !ended.has(data.item.id));
+  const agents = jobs.filter(({ data }) => data.item.taskType === 'local_agent').length;
+  return { backgroundAgents: agents, backgroundCommands: jobs.length - agents };
+}
+
+/** A thread as bb's sidebar lists it: read, with the work in the background that `runs` counts, at rest or, when working, running a turn; `turn` is what else bb says of its session's turn (a seed's `turn`). */
+function listed(id, title, projectId, working, turn = null, parentThreadId = null, runs = NOTHING_RUNS) {
   const status = turn?.status ?? (working ? 'active' : 'idle');
   return {
     id, projectId, title, titleFallback: null, displayTitle: title, parentThreadId, lifecycleOwnerThreadId: null,
     parentNotifications: 'auto', sourceThreadId: null, sectionId: null, originKind: null, originPluginId: null, providerId: 'acp-stub',
     status, runtimeStatus: status, queuedWork: turn?.queuedWork ?? 'none', hasPendingInteraction: false,
-    activity: { workflows: 0, backgroundAgents: 0, backgroundCommands: 0, planMode: 0 }, indicator: working ? 'runtime' : 'none', indicatorLabel: working ? 'Thread working' : null,
+    activity: { workflows: 0, ...runs, planMode: 0 }, indicator: working ? 'runtime' : 'none', indicatorLabel: working ? 'Thread working' : null,
     isUnread: false, isPinned: false, pinnedAt: null, pinSortKey: null, isArchived: false, archivedAt: null,
     href: `/projects/${projectId}/threads/${id}`, isHidden: false, environment: null, host: null,
     createdAt: CREATED, updatedAt: CREATED, lastReadAt: CREATED, latestAttentionAt: CREATED,
@@ -149,6 +158,7 @@ export async function startFixtureHost(pluginDir) {
   };
   for (const name of names) {
     await run(['set', threadOf(name), JSON.stringify(linked(name, seeds))], `the seed ${name}`);
+    if (seeds[name].until) await harness.callRpc('defer_set', { threadId: threadOf(name), until: seeds[name].until });
     if (seeds[name].priority) await run(['priority', threadOf(name), seeds[name].priority], `the priority of ${name}`);
   }
   await run(['record-import', JSON.stringify(records)], 'the decision records');
@@ -167,7 +177,7 @@ export async function startFixtureHost(pluginDir) {
     projectOf: (threadId) => projectIdOf[threadId],
     threads: Object.fromEntries(names.map((name) => [name, threadOf(name)])),
     // Three threads that hold no task stand beside them, one with words not read yet.
-    sidebar: [...open.map((id) => listed(id, titleOf[id], projectIdOf[id], working.has(id), turnOf[id], parentOf[id])), ...LOOSE.map((title, index) => ({ ...listed(`thr_loose${index + 1}`, title, projectIdOf[open[0]], false), isUnread: index === 0 }))],
+    sidebar: [...open.map((id) => listed(id, titleOf[id], projectIdOf[id], working.has(id), turnOf[id], parentOf[id], runsIn(eventsOf[id] ?? []))), ...LOOSE.map((title, index) => ({ ...listed(`thr_loose${index + 1}`, title, projectIdOf[open[0]], false), isUnread: index === 0 }))],
     archived: names.filter((name) => seeds[name].archive).map(threadOf).map((id) => ({ ...listed(id, titleOf[id], projectIdOf[id], false, null, parentOf[id]), isArchived: true, archivedAt: CLOSED })),
     // No heavy-suite runs here: the slot waits are the seeds' (seeds.py's slotWait), each holder named by its seed's title.
     // What a scene looks at is not kept, so no scene's marks hang on the ones drawn before it.

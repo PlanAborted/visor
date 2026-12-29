@@ -27,7 +27,7 @@
   cause once, never by rerunning. After a fix, start at the test that failed and go on from there: what passed runs again once, at the end, and only where the fix reaches it. visor's own check, tests and gallery do so by themselves; in another repo, run the failed file first, then the files after it. When two fixes resting on one premise fail the same check, stop,
   write the premise in one sentence, and test it before a third.
 - A foreground command past 15 s moves to the background by itself. Start a long one (a test suite,
-  `bin/ui-gallery`, a build) with Bash's `run_in_background`: end your turn with one line, and its end starts your next turn. The plugin
+  `bin/ui-gallery`, a build) with Bash's `run_in_background`: end your turn with one line, and its end starts your next turn. Its `description` stands on the task's page while it runs: say what the command does for the user and name what you wait for ("The nightly test run on main"), never a note to yourself ("Wake me once...") and never shell. The plugin
   sends you nothing while it runs, but it cannot see `&`, `nohup` or a bb terminal: wait on a bb
   terminal with `bb terminal wait <id> --from-start --regex '<its end line>'` run that way.
 - Commit as you go, with only your own changes, then `git show --stat HEAD` to see every file

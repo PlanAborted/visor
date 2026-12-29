@@ -1031,3 +1031,36 @@ _asks = seeds["x-question-one-way"]
 seeds["x-question-markdown"] = {**_asks, "title": "Tickets of old accounts", "task": {**_asks["task"], "decisions": [{
     **_asks["task"]["decisions"][1], "question": "Does `purge_tickets` remove the **printed** tickets too?", "reason": "the shop keeps *no* paper",
     "recommended": 0, "options": [{"label": "Remove `tickets/**` too", "effect": "Nothing of the account **stays**."}, {"label": "Keep them", "effect": "The files stay in `tickets/`."}]}]}}
+
+# ── What runs, under In this step: background commands and helpers, the turn beside them, and its latest thought ──
+def runs_on(seq, about, minutes, task_type="local_bash"):
+    return {"seq": seq, "type": "item/started", "createdAt": NOW - minutes * M, "data": {"item": {"type": "backgroundTask", "id": f"job-{seq}", "taskType": task_type, "description": about}}}
+
+
+NIGHTLY = "The nightly test run on main"
+SHELL_RUNS = "cd /home/sam/code/shop/worktrees/ticket-bays; npm run test:changed -- --reporter=dot --max-workers=4 2>&1 | tail -40"
+_footer = base(tier=LIGHT, intent="The booking emails end with the French footer.",
+    interview=interview("French email footer", "The booking emails end with the French footer.", ["Each booking email ends with the French footer."], asStated=True),
+    steps=[step("Add the footer", check="A test email ends with the footer.", proof="A test email ended with the French footer."),
+           step("Read the nightly run after the merge", state="doing", check="The nightly run passes.", afterLanding=True)])
+_landed = {"project": "shop", "task": {**_footer, "opened": [pull("shop", 484, "merged", review="approved")]}}
+seeds["x-runs-one"] = {**_landed, "title": "Footer, nightly runs", "eventsAt": NOW, "events": [runs_on(1, NIGHTLY, 12)]}
+seeds["x-runs-many"] = {**seeds["x-said-markdown"], "title": "Tickets, four at once", "working": False, "eventsAt": NOW, "events": [
+    runs_on(1, "The copy of last year's receipts into the test shop", 26 * 60), runs_on(2, NIGHTLY, 64), runs_on(3, SHELL_RUNS, 3), runs_on(4, "Standards review of the ticket change", 2, "local_agent")]}
+# The thought holds what a thought can: headings, code, a mark, a string that looks like a key and more than its room.
+seeds["x-runs-beside"] = {**seeds["x-said-markdown"], "title": "Tickets, a thought", "events": [
+    *seeds["x-said-markdown"]["events"], runs_on(20, NIGHTLY, 12),
+    {"seq": 21, "type": "item/completed", "createdAt": NOW - 40_000, "data": {"item": {"type": "reasoning", "id": "thought-1", "content": [
+        "# The bay\n\nThe bay prints over the time.\n\n```ts\nconst key = 'sk-test-000';\n```\n\nI'm checking whether **both** printers cut `ticket.bay` at the same column with TOKEN=sk-test-0000000000000000000000000000, <b>and</b> then I will print one ticket on each of them to compare the two."]}}},
+    {"seq": 22, "type": "item/started", "createdAt": NOW - 9_000, "data": {"item": {"type": "commandExecution", "id": "turn-1", "command": SHELL_RUNS}}}]}
+seeds["x-runs-file"] = {**seeds["x-runs-beside"], "title": "Tickets, a file", "events": [*seeds["x-runs-beside"]["events"][:-1],
+    {"seq": 22, "type": "item/started", "createdAt": NOW - 9_000, "data": {"item": {"type": "imageView", "id": "turn-1", "path": "/home/sam/code/shop/worktrees/ticket-bays/proof/pictures/ticket-with-its-bay-over-the-time.png"}}}]}
+seeds["x-runs-paused"] = {"project": "shop", "title": "Footer, paused", "eventsAt": NOW, "events": [runs_on(1, NIGHTLY, 12)],
+    "task": {**_footer, "steps": [_footer["steps"][0], {**_footer["steps"][1], "afterLanding": False}], "hold": {"how": "paused", "by": "user", "why": "After the accounting export.", "at": NOW - 5 * M, "resumes": "user"}}}
+# The same command behind a task put off until a date, and behind a step that waits for a time.
+seeds["x-runs-put-off"] = {**seeds["x-runs-paused"], "title": "Footer, put off", "until": NOW + 24 * H}
+seeds["x-runs-waits"] = {**seeds["x-runs-paused"], "title": "Footer, waits", "task": {**_footer, "steps": [_footer["steps"][0], step("Read the night's emails", state="waiting", note="tonight's run", onUser=False, since=NOW - 9 * M, check="Each email of the night ends with the footer.")],
+    "waits": [{"until": "time", "at": NOW + 9 * H, "holds": "Read the night's emails", "reason": "read the night's emails", "since": NOW - 9 * M}]}}
+# The same command behind a step that another task's question holds back.
+seeds["x-runs-held"] = {**seeds["x-runs-paused"], "title": "Footer, held", "waits": {"step": 2, "on": "x-question-one-way"},
+    "task": {**_footer, "steps": [_footer["steps"][0], step("Name the clean-up in the footer", state="waiting", note="the clean-up", onUser=False, since=NOW - 9 * M, check="The footer names the clean-up.")]}}
