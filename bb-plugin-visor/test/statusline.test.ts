@@ -31,7 +31,7 @@ test("a line shows the step the task stands on, and its Go already pressed by th
 
 test("an answered question's line shows the user's own answer", () => {
   const { decision } = statusLine(CLASS, FULL_CLASS);
-  assert.ok(decision && "answeredBy" in decision);
+  assert.ok(decision);
   assert.deepEqual([decision.status, decision.answeredBy, decision.choice], ["answered", "user", CLASS.decisions[0]!.options[2]!.label]);
 });
 
@@ -41,20 +41,19 @@ test("a landed task's line states no step and no wait, and a question it withdre
   assert.deepEqual(statusWords(statusLine(LABELS, "11aa22bb"), day), [`Withdrawn: ${LABELS.decisions[1]!.question}`]);
 });
 
-test("a landing that runs says its stage; a question the record does not hold reads unknown, never as one that waits", () => {
+test("a landing that runs says its stage; a decision that is none of the task's questions leaves the plain line", () => {
   const landing = taskSchema.parse({ ...LABELS, land: { state: "blocked", tries: 1, detail: "the check failed", at: 1 } });
   assert.match(statusLine(landing).landing ?? "", /Claude fixes what stopped the landing/);
-  assert.deepEqual(statusLine(LABELS, "00000000").decision, { id: "00000000", status: "unknown" });
+  for (const wrong of ["00000000", "approve", "built:1", "not an id!", ""]) assert.deepEqual(statusLine(CLASS, wrong), statusLine(CLASS), wrong);
 });
 
 test("a held task's line says who held it and how, and one set aside says until when", () => {
   const held = taskSchema.parse({ steps: [{ title: "Build", owner: "claude", state: "waiting", note: "Waits on the API team" }], hold: { how: "paused", by: "chief", why: "slot", at: 1 } });
   const until = Date.UTC(2027, 0, 4);
-  assert.deepEqual(statusWords(statusLine(held, "gone", until), day), [
+  assert.deepEqual(statusWords(statusLine(held, null, until), day), [
     "Step 1 of 1, waiting: Build (waits on the API team)",
     "Paused by the chief",
     "Set aside: 2027-01-04",
-    "Question gone: not in this task's record",
   ]);
 });
 

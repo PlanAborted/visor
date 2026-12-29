@@ -16,12 +16,6 @@ export interface DecisionStatus {
   choice: string | null;
 }
 
-/** A question the line was asked about that the task's record does not hold. */
-export interface UnknownDecision {
-  id: string;
-  status: "unknown";
-}
-
 export interface TaskStatus {
   /** The step in hand: the first not done, as progressOf reads it; null when every step is done or none is planned. */
   step: { number: number; total: number; title: string; state: Step["state"]; note: string | null } | null;
@@ -31,8 +25,8 @@ export interface TaskStatus {
   hold: Pick<Hold, "how" | "by"> | null;
   /** When the user set the task aside until, in ms; null when it is not set aside. */
   asideUntil: number | null;
-  /** The question the reference names, when it names one. */
-  decision: DecisionStatus | UnknownDecision | null;
+  /** The question the reference names; null when it names none, or one the task's record does not hold. */
+  decision: DecisionStatus | null;
 }
 
 function pullLanding(task: Task): string | null {
@@ -46,9 +40,9 @@ function mainLanding(task: Task): string | null {
   return now === null || now.kind === "landed" ? null : now.title;
 }
 
-function decisionStatus(task: Task, id: string): DecisionStatus | UnknownDecision {
+function decisionStatus(task: Task, id: string): DecisionStatus | null {
   const decision = task.decisions.find((each) => each.id === id);
-  if (!decision) return { id, status: "unknown" };
+  if (!decision) return null;
   return {
     id,
     question: decision.question,
@@ -87,8 +81,7 @@ function stepWords(step: NonNullable<TaskStatus["step"]>): string {
   return `${where}, waiting: ${title}${step.note ? ` (waits on ${whoOfNote(step.note)})` : ""}`;
 }
 
-function decisionWords(decision: DecisionStatus | UnknownDecision): string {
-  if (decision.status === "unknown") return `Question ${decision.id}: not in this task's record`;
+function decisionWords(decision: DecisionStatus): string {
   if (decision.status === "waiting") return `Waits on your answer: ${plainWords(decision.question)}`;
   if (decision.status === "withdrawn") return `Withdrawn: ${plainWords(decision.question)}`;
   const by = decision.answeredBy ? ` by ${whoWords(decision.answeredBy)}` : "";

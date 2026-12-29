@@ -1061,10 +1061,25 @@ async function showHeld(page, kind, id, threadId, read) {
   await asked;
 }
 
+/** What the chief wrote as a line's decision that is no question of its task, and as its id that is no task. */
+const WRONG_DECISIONS = ['built:1', 'approve', 'not an id!'];
+const NO_TASKS = ['thr_notask', 'not a thread'];
+
+/** A wrong line of the chief's message draws the task, or one plain sentence where there is none, never the line's own words. */
+async function wrongLines(page, kind) {
+  const frame = page.locator('#frame');
+  const plain = await frame.getByText('The chief named a task here that Visor cannot find.', { exact: true }).count();
+  if (plain !== NO_TASKS.length) await fail(page, `a line with no task: ${kind}/message--chief: ${plain} of ${NO_TASKS.length} draw the plain sentence`);
+  const drawn = (await frame.innerText()).split('Lines whose decision is no question of the task:')[1]?.split('References that draw no task:')[0] ?? '';
+  const open = Object.keys(host.seeds).find((name) => !host.seeds[name].archive);
+  const cards = drawn.split(host.seeds[open].title).length - 1;
+  if (cards !== WRONG_DECISIONS.length || WRONG_DECISIONS.some((words) => drawn.includes(words))) await fail(page, `a wrong decision: ${kind}/message--chief: ${cards} of ${WRONG_DECISIONS.length} draw their task's card alone`);
+}
+
 /**
  * The chief's message with the status lines bb draws in it: ::on-you, a ::task line for each open seed and one closed
- * seed, one with the question it answered, and references that draw no task (a thread with no task, text that is no
- * thread, a question id that is none). Prose paragraphs sit between them as bb draws them (a p with mb-2 last:mb-0,
+ * seed, one with the question it answered, one for each decision that is no question of its task (it still draws the
+ * task), and references that draw no task (a thread with no task, text that is no thread). Prose paragraphs sit between them as bb draws them (a p with mb-2 last:mb-0,
  * the directives in a paragraph's place with no spacing of their own), and the task lines run back to back.
  */
 function chiefMessage() {
@@ -1079,10 +1094,10 @@ function chiefMessage() {
     ...[...open, ...closed].map((name) => ({ id: 'task', attributes: { id: THREADS[name] } })),
     { prose: 'One question you answered earlier:' },
     ...(answered ? [{ id: 'task', attributes: { id: THREADS[asked], decision: answered.id } }] : []),
+    { prose: 'Lines whose decision is no question of the task:' },
+    ...WRONG_DECISIONS.map((decision) => ({ id: 'task', attributes: { id: THREADS[open[0]], decision } })),
     { prose: 'References that draw no task:' },
-    { id: 'task', attributes: { id: 'thr_notask' } },
-    { id: 'task', attributes: { id: 'not a thread' } },
-    { id: 'task', attributes: { id: THREADS[open[0]], decision: 'not an id!' } },
+    ...NO_TASKS.map((id) => ({ id: 'task', attributes: { id } })),
     { prose: 'That is all.' },
   ];
 }
@@ -1118,6 +1133,7 @@ async function chief() {
     await page.evaluate(([directives, threadId]) => window.showMessage(directives, threadId), [chiefMessage(), CHIEF]);
     await shoot(page, kind, 'chief', 'message');
     await unreadLines(page, kind);
+    await wrongLines(page, kind);
     await shootFull(page, kind, 'chief', 'message');
   }))));
   // The chief's own cards in its message, at every width, the first with an option picked.

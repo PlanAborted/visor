@@ -190,7 +190,7 @@ test("bb visor chief claims reads the chief's reply against the open tasks, and 
   const reply = "SHOP-12 still waits for your Go.";
   const read = await harness.runCli(["chief", "claims", "thr_chief", reply]);
   assert.equal(read.exitCode, 0, read.stderr);
-  assert.deepEqual(JSON.parse(read.stdout ?? ""), { named: [{ id: "thr_shop", by: "SHOP-12", how: "key" }], stated: [{ kind: "waitsOnUser", words: "waits for your" }] });
+  assert.deepEqual(JSON.parse(read.stdout ?? ""), { named: [{ id: "thr_shop", by: "SHOP-12", how: "key" }], stated: [{ kind: "waitsOnUser", words: "waits for your" }], sendBack: null });
   // Each claim lands in the plugin's log, the record the hook no longer sends back to the chief.
   const warned = () => harness.logEntries.filter((entry) => entry.level === "warn" && entry.message.startsWith("chief reply")).map((entry) => entry.message);
   assert.deepEqual(warned(), [
@@ -199,5 +199,11 @@ test("bb visor chief claims reads the chief's reply against the open tasks, and 
   ]);
   assert.equal((await harness.runCli(["chief", "claims", TASK, reply])).stdout, "");
   assert.equal(warned().length, 2);
+  // A wrong task line is read against the task's own record, and logged.
+  const lines = async (text: string) => (JSON.parse((await harness.runCli(["chief", "claims", "thr_chief", text])).stdout ?? "") as { sendBack: string | null }).sendBack;
+  assert.equal(await lines('::task{id="thr_shop"}'), null);
+  assert.match((await lines('::task{id="thr_shop" decision="built:1"}')) ?? "", /"built:1" is none of the task's questions[\s\S]*- ::task\{id="thr_shop"\} draws the task/);
+  for (const none of ['::task{id="thr_nothing"}', '::task{id="not a thread"}']) assert.match((await lines(none)) ?? "", /It names no task/, none);
+  assert.equal(warned().at(-1), 'chief reply holds a wrong task line: ::task{id="not a thread"}');
   assert.equal((await harness.runCli(["chief", "claims", "thr_chief"])).exitCode, 1);
 });

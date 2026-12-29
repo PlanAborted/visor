@@ -253,7 +253,7 @@ test("a check that runs again after its main moves during the first gives the la
   // The first run moves main and closes the gate; the second waits on it.
   const check = `if [ -e ${gate}.first ]; then ${whileGate(gate)}; else touch ${gate}.first ${gate}; ${moves(checkout)}; fi`;
   const { wait } = await start([{ name: "shop", worktree, checkout, check, checked: null, base: null }]);
-  const running = (await until(() => wait(50), (read) => "budgetMs" in read || read.state !== "running", "a longer budget")) as { budgetMs?: number };
+  const running = (await until(() => wait(0), (read) => "budgetMs" in read || read.state === "landed" || read.state === "stopped", "a longer budget")) as { budgetMs?: number };
   assert.equal(running.budgetMs, TIMEOUT_MS * 2);
   rmSync(gate);
   assert.equal((await wait(HANG_MS)).state, "landed");

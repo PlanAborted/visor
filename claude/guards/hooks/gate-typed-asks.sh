@@ -7,7 +7,7 @@
 # a fix of its own landed work. The chief's is visor_chief_ask, whose ::ask line in the reply draws the card: any
 # question of the chief's in prose with no line that draws one is sent back too, as nothing in it can be pressed.
 #
-# The chief's replies are never sent back for their wording (gate-chief-status.sh says why). This one is, though the
+# The chief's replies are never sent back for how they word a task's state (gate-chief-status.sh says why). This one is, though the
 # user already saw the first reply: what is missing is the card itself, and without it nothing can be pressed.
 #
 # An ask has three parts, and the hook reads each: who acts (the user, so 'they can answer "yes"' and 'the docs now
@@ -130,7 +130,8 @@ typed = first(ORDERS, lambda found: user_acts(found) and not on_card(found)) \
 offer = re.search(OFFERS, masked, re.I | re.M)
 # Any question of the chief.
 asked = re.search(r"[^.!?\n]*\?(?=[\s)*_]|$)", masked, re.M)
-# A line that draws something to press: a card of its own, a question of a task, or what waits on the user first.
+# A line that draws something to press: a card of its own, a question of a task, or what waits on the user first. A
+# decision that is no question of the task draws none: gate-chief-status.sh reads the record and sends that line back.
 card = re.search(r"^[ \t]*::(ask\{|on-you\b|task\{[^}\n]*\bdecision=)", prose, re.M)
 said = lambda found: " ".join(prose[found.start():found.end()].split())[:120] if found else ""
 # The words of a task session, then those of the chief: one line each.

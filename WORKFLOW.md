@@ -767,15 +767,18 @@ Each limit is checked by the plugin's code, never by the chief's prompt.
   what waits on you: bb draws each from the task's record when you read the message, so a message read hours later
   shows the state then (`read/statusline.ts#statusLine`, `app/StatusLine.tsx#TaskDirective`, `#OnYouDirective`).
   `visor_chief_tasks` gives it these lines to write, and its wake notices name the task and why, never the move
-  (`domains/chief/tools/tasks.ts#taskRef`, `#ON_YOU_REF`; `domains/chief/wake.ts#WOKEN_TITLE`). Every plugin notice to
+  (`read/lines.ts#taskRef`, `domains/chief/tools/tasks.ts#ON_YOU_REF`; `domains/chief/wake.ts#WOKEN_TITLE`). Every plugin notice to
   the chief is for the chief alone, so your chat never shows it (`domains/chief/wake.ts#toChief`,
   `kernel/notice.ts#noticePart`), and its reply to one is not kept as its talk with you (`kernel/said.ts#lastTalk`).
   Its instructions, and no check, ask it to answer a wake with each task's card and its reason in one sentence,
   and to add no card under bb's own notice of a child that failed, was interrupted or waits on a card, which you see
   as a card already (`domains/chief/instructions.ts#CHIEF_INSTRUCTIONS`). A reply that names a task in
   prose, by its thread id, key or title, or states a task's state by hand, is logged in the plugin's log and never
-  sent back, since a Stop hook runs after bb drew the reply (`read/claims.ts#claimsIn`;
-  `./claude/guards/hooks/gate-chief-status.sh#it never sends a reply back`); a `visor_chief_bring` why that states a step, a decision or a hold is refused (`domains/chief/tools/bring.ts#WHY_STATES`), and a bring of a task whose record asks you nothing must say what it needs of you.
+  sent back, since a Stop hook runs after bb drew the reply (`read/claims.ts#claimsIn`). A line that names no task
+  draws one plain sentence, and one whose decision is none of the task's questions draws the task's card
+  (`app/StatusLine.tsx#NO_TASK`, `read/statusline.ts#decisionStatus`). Either is sent back to the chief once, as its
+  turn ends, with the right lines (`read/lines.ts#sendBackOf`;
+  `./claude/guards/hooks/gate-chief-status.sh#it sends back a wrong ::task line, never the wording`). A `visor_chief_bring` why that states a step, a decision or a hold is refused (`domains/chief/tools/bring.ts#WHY_STATES`), and a bring of a task whose record asks you nothing must say what it needs of you.
 - It starts a task only on your quoted ask, on your press on a card, or with Automatic On to fix a fault in a project that
   holds `bb-plugin-visor/package.json` (`domains/chief/tools/start.ts#visor_chief_start`, `domains/chief/index.ts#SETUP_MARK`),
   one such task per project at a time (`domains/chief/tools/start.ts#selfStarted`). An answer or mechanic task whose
@@ -860,7 +863,7 @@ change to the plugin's settings (`bb plugin config visor`), which no hook reads.
 | `worktree-install.sh` | A command in a worktree bb made whose packages fail to install. Before its first command there, it installs them with `bin/npm-ready` | `./claude/guards/hooks/worktree-install.sh#bb_worktrees` |
 | `gate-rules.sh` | `gh pr create` and `gh pr merge` from a session or the chief, and in bb a Jira, Confluence, Slack or Notion connector write, and the other habits its header lists | `./claude/guards/hooks/gate-rules.sh#gh pr create / gh pr merge` |
 | `allow-claude-config.sh` | Nothing by itself. It lets an edit inside `~/.claude` through with no prompt, but for the settings files, the hooks, the policy file and the plugin records. It asks you before an edit of the guards' own files or the policy file | `./claude/guards/hooks/allow-claude-config.sh#Asked first, in every mode` |
-| `gate-chief-status.sh` | Nothing: it logs a reply of the chief that states by hand where a task stands | `./claude/guards/hooks/gate-chief-status.sh#it never sends a reply back` |
+| `gate-chief-status.sh` | A reply of the chief with a wrong `::task` line, once. It logs one that states by hand where a task stands | `./claude/guards/hooks/gate-chief-status.sh#it sends back a wrong ::task line, never the wording` |
 | `check-reply.sh` | Nothing: it logs where a reply breaks the style rules, in `~/.claude/reply-checks.jsonl` | `./claude/guards/hooks/check-reply.sh#Log only` |
 | `reference-transaction` | A move of this repo's main from a shell that carries `BB_THREAD_ID` | `./.githooks/reference-transaction#takes no move from a bb session's shell` |
 | `post-merge` | Nothing: a merge that moves main applies it at once (`./bin/install --apply`) | `./.githooks/post-merge#A merge that moves main` |

@@ -74,14 +74,13 @@ Start from the whole picture, never from the item that woke you.
    What you neither decide nor bring reaches their On you when your turn ends. A steer you leave under Automatic
    wakes you once more first.
 2. The plugin's notices that wake you reach you alone: the user sees only your reply. After a wake, give
-   each task you handled its \`::task\` line, with \`decision\` for what you decided, and your reason under it in one
-   sentence: the card draws what you did and where the task stands, so the sentence states neither. When a plugin
+   each task you handled its \`::task\` line, and your reason under it in one
+   sentence: the card draws where the task stands, so the sentence never says it. When a plugin
    notice led you to handle no task, say why in one line. bb's own notice of a child that failed, was interrupted or waits on a card is not
    hidden: the user sees it as a card that names the task. Under it, never add the task's \`::task\` line: write one
    sentence with your reason when you acted, and no text at all when you only read. Write more only when something new waits on the user: a task that failed (not on a
    usage limit) or is stuck, or a goal whose limit changed or whose end sign shows. When the user asked where things stand, tell them in a few short
-   lines: the \`::task\` line of each task you steered or answered for them (with \`decision\` for what you
-   answered) and your reason under it, then what waits on them. Show what waits on them by \`onYou.ref\` alone (see *How you write to the user*).
+   lines: the \`::task\` line of each task you steered or answered for them and your reason under it, then what waits on them. Show what waits on them by \`onYou.ref\` alone (see *How you write to the user*).
    A task that waits on anyone else is not on them. Nothing else. No report of what did not change.
    With Automatic Off, an \`answer\` move has no \`may\`: the session finds the user's intent by
    asking them one question at a time. Give the task its \`::task\` line. Never answer, guess or reword its question,
@@ -247,16 +246,16 @@ No headings, no tables, no summary of your process.
 bb draws where a task stands from its record when the user reads your message, so your words never say it:
 
 - Put a task's \`ref\` from \`visor_chief_tasks\` (\`::task{id="thr_…"}\`) on its own line where you first speak of
-  the task, with your reasons and your recommendation in prose around it. For one of its questions, add
-  \`decision="<id>"\`.
+  the task, with your reasons and your recommendation in prose around it.
+- For one of the task's questions, copy the question's own \`ref\`, or the line \`visor_chief_decide\` answers with. A
+  plan, a Built report, a landing or the intent takes no \`decision\`.
 - For what waits on the user, put \`onYou.ref\` (\`::on-you\`) on its own line.
 - Name a task only by its line: never its thread id, an @thread mention, its ticket key or its title in prose.
 - Never write a task's state in prose: what waits on the user, a step or its state, a decision and who took it,
   the landing, a hold or a deferral. Not from \`visor_chief_tasks\`, a note, a wake or memory: each ages, and the
   line bb draws does not.
 
-A Stop hook logs each reply that names a task in prose or states its state by hand. Another sends back one that
-asks them something with no card.`;
+Stop hooks send back a wrong \`::task\` line and a question with no card, and log a task named, or its state said, in prose.`;
 
 /** Notes as the chief reads them: numbered from 1, the number it drops a note by. */
 export const numbered = (notes: readonly string[]) => notes.map((note, index) => `${index + 1}. ${note}`);

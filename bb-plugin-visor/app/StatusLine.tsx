@@ -9,6 +9,7 @@ import type { Task } from "../model";
 import { notReadAgain } from "../read/blind";
 import { askKey, chiefAsksOf, isBeside } from "../read/beside";
 import { withBeside } from "../read/order";
+import { THREAD_ID } from "../read/lines";
 import { queueOf } from "../read/queue";
 import { asideUntil } from "../read/sidebar";
 import { statusLine, statusWords } from "../read/statusline";
@@ -21,9 +22,8 @@ import { ReadFailed } from "./frame";
 import { KeyedTaskLink } from "./KeyedTitle";
 import { control, line, Mark, radius, space, Text, type, type MarkName } from "./ui";
 
-/** A task reference: a bb thread id. Directive attributes are untrusted text. */
-const THREAD_ID = /^thr_[a-z0-9]+$/;
-const DECISION_ID = /^[a-z0-9]+$/;
+/** Said in place of a card when the line names no thread, or one with no task. */
+const NO_TASK = "The chief named a task here that Visor cannot find.";
 
 /**
  * The frame every status line sits in, apart from the message's prose around it. bb sets a directive in a paragraph's
@@ -62,7 +62,7 @@ function TaskStatusLine({ threadId, decisionId }: { threadId: string; decisionId
   if (failed) return <ReadFailed className={space.mb[2]} what="The task" why={failed} onRetry={() => (retry(), readClosed(threadId, true))} />;
   if (deferred.failed) return <ReadFailed className={space.mb[2]} what="The dates tasks are set aside until" why={deferred.failed} onRetry={deferred.retry} />;
   if (task === undefined || deferred.deferrals === null) return <NotDrawn why="Reading the task…" />;
-  if (task === null) return <NotDrawn why={`${threadId} holds no task.`} />;
+  if (task === null) return <NotDrawn why={NO_TASK} />;
   const until = asideUntil({ id: threadId, parentThreadId: null }, { deferrals: deferred.deferrals, now });
   const status = statusLine(task, decisionId, until > now ? until : null);
   return (
@@ -81,11 +81,10 @@ function TaskStatusLine({ threadId, decisionId }: { threadId: string; decisionId
   );
 }
 
-/** ::task{id="thr_x" decision="<id>"}: one task's status line. */
+/** ::task{id="thr_x" decision="<id>"}: one task's status line. A decision that is none of its questions still draws the task. */
 export function TaskDirective({ attributes }: PluginMessageDirectiveProps) {
   const { id, decision } = attributes;
-  if (!id || !THREAD_ID.test(id)) return <NotDrawn why={`Not a task reference: ${id ?? "no id"}`} />;
-  if (decision !== undefined && !DECISION_ID.test(decision)) return <NotDrawn why={`Not a question id: ${decision}`} />;
+  if (!id || !THREAD_ID.test(id)) return <NotDrawn why={NO_TASK} />;
   return <TaskStatusLine threadId={id} decisionId={decision ?? null} />;
 }
 

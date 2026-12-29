@@ -49,7 +49,7 @@ const DIRECTIVE_LINE = /^[ \t]*::[a-z][a-z-]*(?:\{[^}\n]*\})?[ \t]*$/gm;
 /** A Markdown link's target, and a bare URL: an address, not prose. */
 const LINK_TARGET = /\]\([^)\s]*\)/g;
 const URL = /\bhttps?:\/\/\S+/g;
-const FENCE = /^[ \t]*(```|~~~).*?^[ \t]*\1[^\n]*$/gms;
+export const FENCE = /^[ \t]*(```|~~~).*?^[ \t]*\1[^\n]*$/gms;
 const QUOTE_LINE = /^[ \t]*>.*$/gm;
 const INLINE_CODE = /`[^`\n]*`/g;
 /** Words in straight or curly double quotes on one line, such as a notice's title the reply quotes. */

@@ -1,6 +1,6 @@
 // The chief's visor_chief_hold: pause or stop a child's session, defer its task on the user's words, and archive it on their ask.
 import { z } from "zod";
-import { taskRef } from "./tasks.js";
+import { taskRef } from "../../../read/lines.js";
 import { HoldHow, line } from "../../../model/index.js";
 import { refuse } from "../../../kernel/index.js";
 import { automaticOf } from "../state.js";

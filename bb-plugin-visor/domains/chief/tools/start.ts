@@ -13,7 +13,7 @@ import { SUMMARY_RULE, summaryProblem } from "../../../read/asked.js";
 import { createNameCheck, NAME_RULE } from "../../tasks/index.js";
 import { ROUND_ONE } from "../../../read/interview.js";
 import { leadBrief } from "../../../read/split.js";
-import { taskRef } from "./tasks.js";
+import { taskRef } from "../../../read/lines.js";
 
 /** The tier a swarm starts at: its split is read before a part starts, so its plan is never a light one's. */
 const SWARM_TIER: Tier = { level: "medium", why: "several sessions build it at once" };

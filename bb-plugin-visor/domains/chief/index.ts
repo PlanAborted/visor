@@ -52,8 +52,9 @@ import type { WaitTarget } from "../../read/waits.js";
 import type { TurnFacts } from "../../read/turn.js";
 import { isAutomationRun } from "../../read/sidebar.js";
 import { claimsIn, type NamedTask } from "../../read/claims.js";
+import { sendBackOf, taskLinesOf, THREAD_ID, type WrongLine, wrongLine } from "../../read/lines.js";
 
-/** The chief command's read of a reply, which the Stop hook gate-chief-status.sh runs on each of the chief's replies. It logs each claim it finds as a warning. */
+/** The chief command's read of a reply, which the Stop hook gate-chief-status.sh runs on each of the chief's replies. It logs each claim and each wrong task line it finds as a warning, and answers with what to tell the chief of the lines. */
 export const CLAIMS = "claims";
 
 export { CHIEF_INSTRUCTIONS, CHIEF_TOOLS } from "./instructions.js";
@@ -332,7 +333,7 @@ export async function createChief(deps: ChiefDeps) {
       ["bb visor chief fault <text>", "Bring the chief a fault the setup reports in itself, such as a failed apply"],
       ["bb visor chief wake", "Ask the chief for its pass now"],
       ["bb visor chief words", "Print what the chief's quote check reads as the user's words"],
-      ["bb visor chief claims <thread-id> <reply>", "Print what a reply of the chief says of a task by hand (read/claims.ts); nothing for another thread's reply"],
+      ["bb visor chief claims <thread-id> <reply>", "Print what a reply of the chief says of a task by hand (read/claims.ts), and what to tell it of a wrong ::task line (read/lines.ts); nothing for another thread's reply"],
     ],
     reads: ([sub]) => sub === undefined || sub === "words" || sub === CLAIMS,
     thread: false,
@@ -371,12 +372,20 @@ export async function createChief(deps: ChiefDeps) {
       const claims = claimsIn(reply, await openTasksNamed());
       for (const each of claims.named) bb.log.warn(`chief reply names a task in prose: ${each.by} (${each.id}, by ${each.how})`);
       for (const each of claims.stated) bb.log.warn(`chief reply states a task's state by hand: "${each.words}" (${each.kind})`);
-      return { exitCode: 0, stdout: JSON.stringify(claims) };
+      const wrong = await wrongLinesOf(reply);
+      for (const each of wrong) bb.log.warn(`chief reply holds a wrong task line: ${each.text}`);
+      return { exitCode: 0, stdout: JSON.stringify({ ...claims, sendBack: sendBackOf(wrong) }) };
     }
     if (sub === "words") {
       return { exitCode: 0, stdout: JSON.stringify(await words(), null, 2) };
     }
     return { exitCode: 0, stdout: JSON.stringify(await store.state(), null, 2) };
+  }
+
+  /** The reply's wrong ::task lines, each read from the record its card is drawn from, a closed task's too. */
+  async function wrongLinesOf(reply: string): Promise<WrongLine[]> {
+    const read = await Promise.all(taskLinesOf(reply).map(async (line) => wrongLine(line, line.id !== null && THREAD_ID.test(line.id) ? await deps.readTask(line.id) : null)));
+    return read.filter((each) => each !== null);
   }
 
   async function openTasksNamed(): Promise<NamedTask[]> {

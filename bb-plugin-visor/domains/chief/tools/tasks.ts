@@ -11,6 +11,7 @@ import { chiefAsksOf, isBeside } from "../../../read/beside.js";
 import { withBeside } from "../../../read/order.js";
 import { askRef } from "./ask.js";
 import { openMove, queueOf, saidOf, shownMoveOf, type QueueRow } from "../../../read/queue.js";
+import { taskRef } from "../../../read/lines.js";
 import { minutesSince } from "../../ranks/index.js";
 import { notesLeftOut, numbered } from "../instructions.js";
 import { rowSaid } from "../../../read/row.js";
@@ -30,8 +31,8 @@ const MS_PER_MINUTE = 60_000;
 const minutes = (ms: number) => Math.round(ms / MS_PER_MINUTE);
 /** The line the chief writes for what waits on the user: bb draws it from On you when the user reads the message. */
 export const ON_YOU_REF = "::on-you";
-/** The line the chief writes for a task, or one of its questions: bb draws its status line from its record when the user reads it. */
-export const taskRef = (threadId: string, decision: string | null = null) => `::task{id="${threadId}"${decision === null ? "" : ` decision="${decision}"`}}`;
+const withRefs = (threadId: string, questions: Task["decisions"]) => questions.map((question) => ({ ref: taskRef(threadId, question.id), ...question }));
+const waitingOf = (task: Task) => task.decisions.filter((decision) => decision.status === "waiting");
 /** How many of the chief's latest messages to a task a summary keeps: the steer in force and the two before it. */
 const TOLD_SHOWN = 3;
 
@@ -49,7 +50,7 @@ function roundOf(interview: Task["interview"]) {
  * report's outcome, drifts and internal choices, and its landing. The grounding, the interview and the artifacts' bodies are left out:
  * a long task's whole record passes 100,000 characters, more than the chief's tool output holds.
  */
-function summaryOf(task: Task) {
+function summaryOf(threadId: string, task: Task) {
   return {
     kind: task.kind,
     keys: task.keys,
@@ -67,7 +68,7 @@ function summaryOf(task: Task) {
     brief: task.brief,
     interview: task.interview ? { current: currentOf(task.interview)?.id ?? null, awaitsAgreement: awaitsAgreement(task.interview), round: roundOf(task.interview) } : null,
     steps: task.steps.map((step, index) => ({ number: index + 1, title: step.title, owner: step.owner, state: step.state, note: step.note, proof: step.proof, waitsOn: step.waitsOn, afterLanding: step.afterLanding })),
-    openQuestions: task.decisions.filter((decision) => decision.status === "waiting"),
+    openQuestions: withRefs(threadId, waitingOf(task)),
     plan: standing(task.plan),
     built: task.built
       ? {
@@ -91,7 +92,7 @@ function summaryOf(task: Task) {
   };
 }
 
-function fullOf(task: Task) {
+function fullOf(threadId: string, task: Task) {
   return {
     kind: task.kind,
     keys: task.keys,
@@ -102,7 +103,7 @@ function fullOf(task: Task) {
     grounding: task.grounding,
     interview: task.interview ? { ...task.interview, current: currentOf(task.interview)?.id ?? null, awaitsAgreement: awaitsAgreement(task.interview), round: roundOf(task.interview) } : null,
     steps: task.steps.map((step, index) => ({ number: index + 1, ...step })),
-    questions: task.decisions,
+    questions: withRefs(threadId, task.decisions),
     plan: task.plan,
     built: task.built,
     // A stopped or blocked landing's detail is its reason and the land command's last lines.
@@ -200,7 +201,7 @@ export function registerTasks(kit: ChiefToolKit): void {
   bb.agents.registerTool({
     name: "visor_chief_tasks",
     description:
-      "Open on the whole picture, then list every task. The picture: each project's goal (purpose, measure, end sign, the date the user set it, what limits it today and the task that owns that limit; endAsked once you asked whether the end sign shows), the time from start to landing over the last 14 days per project in minutes (building, waiting on the user, waiting on others such as a review, checks, another task or a ticket, waiting on the test slot, landing, stops, with the median), and each stale wait: a step that waits on someone or something with no waitsOn link and that no open visor_wait of its task holds, so nothing wakes it. Read the picture before you act on any one item: an act that serves no goal, or a second task on a limit another owns, is the first thing to question. heard lists what happened to your tasks since your last read of this list, oldest first, each given once: a task that landed on main, merged (every pull request), closed (bb archived its thread) or restarted (a turn started after a failed one). None of these starts a turn of yours: read them here, and say them to the user only when they ask or something waits on them. Then every task, first in the order first: its thread, its name, its priority (urgent, normal or later) and the rule that set it (visor_chief_priority sets it), its goal fit and the project it serves, its rank in the order that level, goal fit, nearness to done and age give, each test slot's holder and waiters by task in the order they take it, each with the minutes it has held or waited (a swarm has slots of its own, named by its lead in swarm, whose runs go in the order they came; swarm null is a slot every other task shares), and per repo whether main passes its main check, why not, and which task's last commit fixes it (the tasks there wait on it, so it is urgent unless the user chose its level), whose move it is, what waits, and what you may do with it, and whether the user's Automatic switch is On. yourCards lists each card of your own (visor_chief_ask) that still waits on the user, or whose answer did not reach you yet (answer: act on it, with its id as press): close one that waits and no longer applies. onYou is what the user's On you shows now, your own cards among it: the first item (its task, name, asks and move), how many items wait, and ref, the line you write in a message for what waits on the user, which bb draws from On you when the user reads it. Each task's ref is the line you write for that task (add decision=\"<id>\" for one of its questions): bb draws its status line from its record, so the move and the state here are for your reasoning, never for your words. With task, read that one task instead, as a summary: its intent and brief, steps with proof, open questions with their options, where the plan, the Built report, the answer, the pull request drafts and the replies stand (version, status, the user's note), the report's outcome, drifts, internal choices, what it did not see work (unverified, which you judge like a drift), the real-system changes not made (notDone) and its work for later (followUps), the landing on main (its state, its tries, and on a stop its reason with the land command's last lines), and the latest of your messages to it; read it before you decide, bring or relay anything on it. With full true as well, read the whole record: the grounding, the interview, every question, and the bodies of the plan, the report and the drafts; read it before you decide a plan or a report in the user's place, or when the summary does not answer what you need. may is steer (the plugin sent the session on with this move and it stopped on it again: read why, then steer it with visor_chief_tell or bring it), decide (take it in the user's place with visor_chief_decide, or bring it), or bring (the user's: bring it with visor_chief_bring). asks says what a move on the user asks of them: decide (a press in On you or on the task's page), answer (their own words to a session's question, given in On you or on the task's page), or do (an act of their own, with its press on the task's page). use says the tokens a task that is over used, a swarm's parts with it (null until it is over). cardsBehind lists each own card of a task whose work landed that is not in the board's done list, with the list it is in: a move that missed, or one that waits for another open task on the card; read why before you bring it. held says a held task is stopped, paused or deferred; deferred gives when the user put it off and their words: leave such a task be, never as waiting on them, until their word brings it back; its ::task line says it is deferred. saved says the task was saved for later and never ran; first says what it waits for first (text), the thread that makes it true (on) and when it happened (metAt): with no on, compare the text with heard and the tasks, and tell the user once when it happened. Call it when you are woken and before you answer the user about the tasks." +
+      "Open on the whole picture, then list every task. The picture: each project's goal (purpose, measure, end sign, the date the user set it, what limits it today and the task that owns that limit; endAsked once you asked whether the end sign shows), the time from start to landing over the last 14 days per project in minutes (building, waiting on the user, waiting on others such as a review, checks, another task or a ticket, waiting on the test slot, landing, stops, with the median), and each stale wait: a step that waits on someone or something with no waitsOn link and that no open visor_wait of its task holds, so nothing wakes it. Read the picture before you act on any one item: an act that serves no goal, or a second task on a limit another owns, is the first thing to question. heard lists what happened to your tasks since your last read of this list, oldest first, each given once: a task that landed on main, merged (every pull request), closed (bb archived its thread) or restarted (a turn started after a failed one). None of these starts a turn of yours: read them here, and say them to the user only when they ask or something waits on them. Then every task, first in the order first: its thread, its name, its priority (urgent, normal or later) and the rule that set it (visor_chief_priority sets it), its goal fit and the project it serves, its rank in the order that level, goal fit, nearness to done and age give, each test slot's holder and waiters by task in the order they take it, each with the minutes it has held or waited (a swarm has slots of its own, named by its lead in swarm, whose runs go in the order they came; swarm null is a slot every other task shares), and per repo whether main passes its main check, why not, and which task's last commit fixes it (the tasks there wait on it, so it is urgent unless the user chose its level), whose move it is, what waits, and what you may do with it, and whether the user's Automatic switch is On. yourCards lists each card of your own (visor_chief_ask) that still waits on the user, or whose answer did not reach you yet (answer: act on it, with its id as press): close one that waits and no longer applies. onYou is what the user's On you shows now, your own cards among it: the first item (its task, name, asks and move), how many items wait, and ref, the line you write in a message for what waits on the user, which bb draws from On you when the user reads it. Each task's ref is the line you write for that task (each open question holds its own ref, with its id as decision; what waits names, such as built:1, is never a line's decision): bb draws its status line from its record, so the move and the state here are for your reasoning, never for your words. With task, read that one task instead, as a summary: its intent and brief, steps with proof, open questions with their options, where the plan, the Built report, the answer, the pull request drafts and the replies stand (version, status, the user's note), the report's outcome, drifts, internal choices, what it did not see work (unverified, which you judge like a drift), the real-system changes not made (notDone) and its work for later (followUps), the landing on main (its state, its tries, and on a stop its reason with the land command's last lines), and the latest of your messages to it; read it before you decide, bring or relay anything on it. With full true as well, read the whole record: the grounding, the interview, every question, and the bodies of the plan, the report and the drafts; read it before you decide a plan or a report in the user's place, or when the summary does not answer what you need. may is steer (the plugin sent the session on with this move and it stopped on it again: read why, then steer it with visor_chief_tell or bring it), decide (take it in the user's place with visor_chief_decide, or bring it), or bring (the user's: bring it with visor_chief_bring). asks says what a move on the user asks of them: decide (a press in On you or on the task's page), answer (their own words to a session's question, given in On you or on the task's page), or do (an act of their own, with its press on the task's page). use says the tokens a task that is over used, a swarm's parts with it (null until it is over). cardsBehind lists each own card of a task whose work landed that is not in the board's done list, with the list it is in: a move that missed, or one that waits for another open task on the card; read why before you bring it. held says a held task is stopped, paused or deferred; deferred gives when the user put it off and their words: leave such a task be, never as waiting on them, until their word brings it back; its ::task line says it is deferred. saved says the task was saved for later and never ran; first says what it waits for first (text), the thread that makes it true (on) and when it happened (metAt): with no on, compare the text with heard and the tasks, and tell the user once when it happened. Call it when you are woken and before you answer the user about the tasks." +
       READING,
     presentation: { label: { pending: "Reading the tasks", completed: "Read the tasks" } },
     parameters: z.object({ task: z.string().min(1).nullable().default(null), full: z.boolean().default(false) }),
@@ -214,7 +215,7 @@ export function registerTasks(kit: ChiefToolKit): void {
         keepRead(one, task);
         const chief = await store.state();
         return JSON.stringify(
-          { name: each.thread.title, ...standsOf(await rowOf(one, each, chief), chief), waits: each.item?.key ?? null, may: await mayOf(one, each), ...(full ? fullOf(task) : summaryOf(task)) },
+          { ref: taskRef(one), name: each.thread.title, ...standsOf(await rowOf(one, each, chief), chief), waits: each.item?.key ?? null, may: await mayOf(one, each), ...(full ? fullOf(one, task) : summaryOf(one, task)) },
           null,
           1,
         );
@@ -255,6 +256,7 @@ export function registerTasks(kit: ChiefToolKit): void {
             yourChild: each.thread.parentThreadId === store.id(),
             ...standsOf(queueRow, chief),
             waits: each.item?.key ?? null,
+            openQuestions: each.task ? waitingOf(each.task).map(({ id: question, question: asks }) => ({ ref: taskRef(id, question), asks })) : [],
             use: each.move.group === "resting" ? useLine(Object.values(await deps.usesOf([id, ...Object.values(each.task?.swarm?.threads ?? {})]))) : null,
             may: await mayOf(id, each),
             held: each.held,

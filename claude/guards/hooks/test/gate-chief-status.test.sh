@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# gate-chief-status.sh never sends a chief reply back: replies that state a task's state by hand, and every
-# other reply, pass with no output, while the visor plugin's read (bb visor chief claims) still runs on each, so the
-# plugin logs its claims. A read that fails passes too, and outside bb nothing runs. The stand-in bb records each read
-# and prints the plugin's own check (read/claims.ts) on the chief's thread, with the open tasks the replies name.
+# gate-chief-status.sh sends a chief reply back once for a wrong ::task line, with the right ones, and never for its
+# wording: replies that state a task's state by hand pass with no output, while the visor plugin's read (bb visor
+# chief claims) still runs on each, so the plugin logs its claims. A read that fails passes too, and outside bb nothing
+# runs. The stand-in bb records each read and prints the plugin's own checks (read/claims.ts, read/lines.ts) on the
+# chief's thread, with the tasks the replies name.
 # Run: claude/guards/hooks/test/gate-chief-status.test.sh
 set -uo pipefail
 
@@ -12,12 +13,18 @@ plugin="$(cd "$here/../../../../bb-plugin-visor" && pwd)"
 stub=$(mktemp -d); trap 'rm -rf "$stub"' EXIT
 reads="$stub/reads"
 cat > "$stub/claims.ts" <<EOF
+import { readFileSync } from "node:fs";
+import { taskSchema } from "$plugin/model/index.ts";
 import { claimsIn } from "$plugin/read/claims.ts";
+import { sendBackOf, taskLinesOf, wrongLine } from "$plugin/read/lines.ts";
 const tasks = [
   { id: "thr_class00001", keys: [], title: "Take bookings for the bread class" },
   { id: "thr_labels0001", keys: ["SHOP-12"], title: "Colour the shelf labels by day" },
 ];
-console.log(JSON.stringify(claimsIn(process.argv[2] ?? "", tasks)));
+const reply = process.argv[2] ?? "";
+const record = taskSchema.parse(JSON.parse(readFileSync("$plugin/test/replay/go-answered.json", "utf8")));
+const wrong = taskLinesOf(reply).flatMap((line) => wrongLine(line, tasks.some(({ id }) => id === line.id) ? record : null) ?? []);
+console.log(JSON.stringify({ ...claimsIn(reply, tasks), sendBack: sendBackOf(wrong) }));
 EOF
 # A stand-in bb: thr_chief is the chief, whose replies the plugin reads; thr_garbled prints what is no claims;
 # thr_down cannot answer. Each call appends its thread to the reads file.
@@ -47,8 +54,32 @@ expect_pass() { # expect_pass <reply> [stop_hook_active] [read|unread]: no outpu
     if [[ $code -ne 0 || -n "$out" || "$got" != "$want" ]]; then
         echo "FAIL  exit $code, $got (want $want), output \"${out:0:120}\"  ${reply:0:70}"; failed=1; return
     fi
+    # A read that breaks passes too: on the chief's own thread it hides what the read would have said.
+    if [[ "$BB_THREAD_ID" == thr_chief && -s "$stub/stderr" ]]; then echo "FAIL  $(head -c 200 "$stub/stderr")  ${reply:0:70}"; failed=1; return; fi
     echo "ok    pass ($got)  ${reply:0:70}"
 }
+
+expect_back() { # expect_back <reply> <words the reason holds>...: exit 0, and one block decision with each
+    local reply=$1 out reason word
+    shift
+    out=$("$hook" 2>"$stub/stderr" <<<"$(jq -n --arg m "$reply" '{last_assistant_message: $m, stop_hook_active: false}')") || { echo "FAIL  exit $?  ${reply:0:70}"; failed=1; return; }
+    reason=$(jq -r 'select(.decision == "block") | .reason' <<<"$out")
+    for word in "$@"; do
+        if [[ "$reason" != *"$word"* ]]; then echo "FAIL  no \"$word\" in \"${reason:0:200}\"  ${reply:0:70}"; failed=1; return; fi
+    done
+    echo "ok    sent back  ${reply:0:70}"
+}
+
+# A wrong line comes back with the right ones, once.
+w_built='The page reads well.
+
+::task{id="thr_class00001" decision="built:1"}'
+expect_back "$w_built" '"built:1" is none of the task' '::task{id="thr_class00001"} draws' '::task{id="thr_class00001" decision="33cc44dd"} draws its question' 'write no text at all'
+expect_back '::task{id="thr_nothing"}' 'names no task' 'visor_chief_tasks'
+expect_pass "$w_built" true
+expect_pass '::task{id="thr_class00001" decision="33cc44dd"}'
+BB_THREAD_ID=thr_garbled expect_pass "$w_built"
+BB_THREAD_ID=thr_down expect_pass "$w_built"
 
 # Replies that state a task's state by hand.
 r_waits="The invitation in @thread:thr_class00001 waits for your eye. I accepted the page with the seats this morning."

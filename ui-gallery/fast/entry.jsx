@@ -178,8 +178,8 @@ try {
   const { threads, archived, all, projects, projectOf, cards = {} } = await (await fetch('/sidebar')).json();
   const app = await loadPluginApp(() => import('/app.js'));
   // bb's sidebar lists the threads that are not archived: a pane reads a thread it does not list as closed. The test
-  // runtime gives one list to every caller, whatever lifecycles it asks, so the task list, which asks the archived
-  // threads too, gets its own.
+  // runtime gives one list to every caller, whatever lifecycles it asks, so the task list and the chief's
+  // message, which ask the archived threads too, get their own.
   const sidebarThreads = { status: 'ready', threads, projects, sections: [], experimental_archived: null };
   const listThreads = { ...sidebarThreads, threads: [...threads, ...archived] };
   let shown = null;
@@ -237,7 +237,7 @@ try {
       }
       const registration = app.messageDirectives.find((one) => one.id === each.id);
       if (!registration) throw new Error(`the plugin registers no message directive ${each.id}`);
-      const drawn = renderSlot(registration, { attributes: each.attributes, source: `::${each.id}`, message, openWorkspaceFile: null }, { rpc, pluginId: 'visor', context: { projectId: message.projectId, threadId }, sidebarThreads, sdk, servers });
+      const drawn = renderSlot(registration, { attributes: each.attributes, source: `::${each.id}`, message, openWorkspaceFile: null }, { rpc, pluginId: 'visor', context: { projectId: message.projectId, threadId }, sidebarThreads: listThreads, sdk, servers });
       markRoot(drawn.container);
       body.append(drawn.container);
       return drawn;

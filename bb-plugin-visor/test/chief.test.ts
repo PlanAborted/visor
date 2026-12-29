@@ -811,7 +811,8 @@ test("visor_chief_tasks with a task gives a summary without the grounding, the i
   for (const left of ["grounding", "questions", "slack"]) assert.equal(summary[left], undefined, left);
   assert.doesNotMatch(JSON.stringify(summary), /PLAN BODY|export-code/);
   assert.deepEqual(summary.steps, [{ number: 1, title: "Build it", owner: "claude", state: "done", note: null, proof: "Ran the tests and saw 12 pass.", waitsOn: null, afterLanding: false }]);
-  assert.deepEqual(summary.openQuestions.map((each: { id: string }) => each.id), ["open"]);
+  // The line the chief copies for the task, and for each question that waits.
+  assert.deepEqual([summary.ref, ...summary.openQuestions.map((each: { ref: string }) => each.ref)], [`::task{id="${CHILD}"}`, `::task{id="${CHILD}" decision="open"}`]);
   assert.deepEqual(summary.plan, { version: 2, status: "approved", note: "Keep it small." });
   assert.deepEqual(summary.built, { version: 1, status: "waiting", note: null, outcome: "Every recipe card sits in one drawer.", drifts: [{ text: "Renamed a file.", why: "Its name lied." }], internals: [], unverified: ["A card with a torn corner."], notDone: [], followUps: [] });
   assert.deepEqual(summary.land, { state: "stopped", tries: 2, detail: "A check failed.", ranBy: null });
@@ -1535,6 +1536,14 @@ test("visor_chief_tasks gives the chief references to write, never a line of sta
   assert.equal(picture.onYou.ref, "::on-you");
   assert.equal("line" in picture.onYou, false);
   assert.equal(picture.tasks.find((row) => row.task === CHILD)?.ref, `::task{id="${CHILD}"}`);
+  // A question's own line, in the list and in the whole record.
+  const option = (label: string) => ({ label, effect: `${label} it.` });
+  tasks.set(CHILD, taskSchema.parse({ decisions: [{ id: "glaze", question: "Which glaze?", options: [option("Sugar"), option("Egg")], status: "waiting", askedAt: 1 }] }));
+  const question = `::task{id="${CHILD}" decision="glaze"}`;
+  const listed = JSON.parse((await call("visor_chief_tasks", {})).text) as { tasks: { task: string; openQuestions: unknown }[] };
+  assert.deepEqual(listed.tasks.find((row) => row.task === CHILD)?.openQuestions, [{ ref: question, asks: "Which glaze?" }]);
+  const whole = JSON.parse((await call("visor_chief_tasks", { task: CHILD, full: true })).text) as { questions: { ref: string }[] };
+  assert.deepEqual(whole.questions.map(({ ref }) => ref), [question]);
   assert.match(CHIEF_INSTRUCTIONS, /Put a task's `ref` from `visor_chief_tasks`/);
   assert.match(CHIEF_INSTRUCTIONS, /Name a task only by its line/);
   assert.match(CHIEF_INSTRUCTIONS, /Never write a task's state in prose/);

@@ -3,6 +3,7 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { First, Hold, Task } from "../../model/index.js";
 import { code, messageOf, SLOW_READ_CRON, type Notice, type SendRule } from "../../kernel/index.js";
+import { taskRef } from "../../read/lines.js";
 import { TASK_COMMAND } from "../../read/move.js";
 import { readWaitEnd, waitOfStep, type WaitTarget } from "../../read/waits.js";
 
@@ -174,7 +175,7 @@ export function createSaved(bb: BbPluginApi, deps: SavedDeps) {
       await deps.notifyChief(threadId, {
         title: "What a task saved for later waits for first happened",
         lines: [`It waits for: ${first.text}`, `${first.onName ?? "That task"} (${code(first.on)}) ${how}.`],
-        next: `Tell the user in one line, with the line ${code(`::task{id="${threadId}"}`)}. Never start it: only their word does.`,
+        next: `Tell the user in one line, with the line ${code(taskRef(threadId))}. Never start it: only their word does.`,
       });
     } catch (cause) {
       await updateTask(threadId, (latest) => (latest.hold?.saved ? withFirst(latest, first, null) : latest));

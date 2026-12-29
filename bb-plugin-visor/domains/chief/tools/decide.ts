@@ -2,7 +2,7 @@
 // shares run first; then each kind of what waits has its own handler: a plan or a Built report, the
 // intent interview, or a question.
 import { z } from "zod";
-import { taskRef } from "./tasks.js";
+import { taskRef } from "../../../read/lines.js";
 import { CHIEF_CHANGED, itemKey, line, TAKEN_BACK, type Task } from "../../../model/index.js";
 import { agreeKey, answerKey, builtIsUsers, CHIEF_APPROVE_TAKES_NO_NOTE, planIsUsers, workIsUsers } from "../../../read/asks.js";
 import { brainstorms } from "../../../read/brainstorm.js";
