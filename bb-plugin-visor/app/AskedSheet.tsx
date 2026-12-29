@@ -6,7 +6,7 @@ import { useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
 import type { DecisionRecord, Task } from "../model";
 import type { AskKind } from "../read/asks";
-import { askedItem, didOf, Pressed, readAt, recordOfPress, takesBack, type Did } from "../read/did";
+import { askedItem, didOf, Pressed, readAt, recordOfPress, takesBack, wordAhead, type Did } from "../read/did";
 import { isBeside } from "../read/beside";
 import { pageAsks } from "../read/page";
 import { clockOf } from "../read/time";
@@ -15,7 +15,7 @@ import { useWaits } from "./chief";
 import { nameOf, useOpenEntry } from "./entries";
 import { useNow, useRecords, useTaskClosed, useThreadState } from "./data";
 import { StageOpener } from "./panel";
-import { Button, DecidedSheet, DidBar, NextPress, useAct, type Decided, type MarkName } from "./ui";
+import { Button, DecidedSheet, DidBar, NextPress, useAct, WordAhead, type Decided, type MarkName } from "./ui";
 
 const OVERVIEW = "overview";
 const MARKS: Record<Pressed, MarkName> = { [Pressed.yes]: "ok", [Pressed.back]: "work", [Pressed.no]: "past" };
@@ -79,12 +79,19 @@ function useNext(threadId: string, task: Task): ReactNode {
     : <NextPress name={null} onClick={() => navigate.toPluginPanel(OVERVIEW)} />;
 }
 
+/** When the press was made. Until its record is read, that is when the page first showed it decided: the time then stands there at once. */
+function useAt(record: DecisionRecord | null): number {
+  const [noticed] = useState(() => Date.now());
+  return record?.at ?? noticed;
+}
+
+const DidLine = ({ verb, record }: { verb: string; record: DecisionRecord | null }) => <>{verb} at {clockOf(useAt(record))}</>;
+
 function Foot({ threadId, task, item, did, record, onBack }: { threadId: string; task: Task; item: string; did: Did; record: DecisionRecord | null; onBack: () => void }) {
   const rpc = useRpc<typeof rpcContract>();
   const press = useAct();
   const closed = useTaskClosed(threadId);
-  const [noticed] = useState(() => Date.now());
-  const at = record?.at ?? noticed;
+  const at = useAt(record);
   const { now } = useNow(threadId, !closed);
   const read = record ? readAt(now, record.at) : null;
   const next = useNext(threadId, task);
@@ -126,15 +133,18 @@ export function AskedSheet({ threadId, task, asked, stands, backs, onBack }: { t
     if (stands === "waits") return null;
     if (stands === "taken back") return { line: "Taken back", answer: null, words: null, bar: <BackFoot threadId={threadId} task={task} /> };
     return {
-      line: `${stands.verb}${record ? ` at ${clockOf(record.at)}` : ""}`,
+      line: <DidLine verb={stands.verb} record={record} />,
       answer: stands.answer,
       words: stands.words,
+      pick: stands.pick,
       bar: <Foot threadId={threadId} task={task} item={asked.item} did={stands} record={record} onBack={onBack} />,
     };
   };
   return (
     <DecidedSheet.Provider value={decided()}>
-      <Fragment key={HOLDS_PRESS.has(asked.kind) ? backs : 0}>{askSheet(asked.kind, threadId, asked.task, asked.decision)}</Fragment>
+      <WordAhead.Provider value={wordAhead(asked.kind)}>
+        <Fragment key={HOLDS_PRESS.has(asked.kind) ? backs : 0}>{askSheet(asked.kind, threadId, asked.task, asked.decision)}</Fragment>
+      </WordAhead.Provider>
     </DecidedSheet.Provider>
   );
 }

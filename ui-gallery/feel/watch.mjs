@@ -83,7 +83,7 @@ export function watch(opens) {
         if (hadRecentInput) continue;
         for (const source of sources) {
           const [was, is, thing] = [source.previousRect, source.currentRect, elementOf(source)];
-          if (was.height > 0 && is.height > 0 && thing?.closest?.('[data-bb-plugin]')?.matches(REGION)) kept.push({ at: startTime, px: Math.max(Math.abs(is.x - was.x), Math.abs(is.y - was.y)), what: short(thing.innerText) });
+          if (was.height > 0 && is.height > 0 && thing?.closest?.('[data-bb-plugin]')?.matches(REGION)) kept.push({ at: startTime, px: Math.max(Math.abs(is.x - was.x), Math.abs(is.y - was.y)), what: short(thing.innerText) || short(thing.outerHTML) });
         }
       }
     }).observe({ type: 'layout-shift', buffered: true });

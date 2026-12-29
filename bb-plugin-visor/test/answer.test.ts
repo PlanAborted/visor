@@ -10,6 +10,7 @@ import { chiefMay, chiefMayNot } from "../read/chief.js";
 import { answerShown, itemOf, moveOf, panesOf } from "../read/move.js";
 import plugin from "../server.js";
 import { BRIEF, DRAWN, GROUNDING, call, workHost } from "./support/host.js";
+import { SIZE } from "./support/picture.js";
 
 const CHIEF = "thr_chief";
 const NOTES = "/code/notes";
@@ -67,6 +68,7 @@ async function host(t: TestContext, projects = "{}", startGit: NotesGit = "plain
         return { files: (input as { paths: string[] }).paths.map((path) => ({ path, text: path === "/storage/drafts.md" ? DRAFTS : null })) };
       }
       if (method === "missingFiles") return { missing: (input as { files: string[] }).files.filter((file) => !stored.has(file)) };
+      if (method === "pictureSizes") return { sizes: Object.fromEntries((input as { files: string[] }).files.map((file) => [file, SIZE])), unread: [] };
       if (method === "repoRoot") {
         if ((input as { path: string }).path === SITE) return { root: SITE, checkout: SITE, name: "site", branch: "main" };
         if (git === "plain") throw new Error(NOT_GIT);
@@ -288,6 +290,9 @@ test("the answer is refused on a change task, before the last step, and with a d
   const pictures = { ...ANSWER, mockups: [{ file: "mockups/index.html", caption: "The board." }], media: [{ file: "shots/now.png", caption: "Today.", before: "shots/then.png" }] };
   assert.match(refusal(await harness.callAgentTool("visor_report_answer", pictures, { threadId: thread })) ?? "", /Not found, or empty, in \/storage: mockups\/index\.html, shots\/now\.png, shots\/then\.png/);
   await assert.rejects(harness.callAgentTool("visor_report_answer", { ...ANSWER, findings: [], document: null }, { threadId: thread }), /findings, the document, or both/);
+  await call(harness, "visor_report_answer", { ...ANSWER, media: [{ file: "now.png", caption: "Today." }] }, { threadId: thread });
+  const { pictures: kept } = (await harness.callRpc("task_get", { threadId: thread } as never)) as Task;
+  assert.deepEqual(kept, { "now.png": SIZE });
   await call(harness, "visor_begin", { title: "Fix the login" }, { threadId: "thr_change" });
   assert.match(refusal(await harness.callAgentTool("visor_report_answer", ANSWER, { threadId: "thr_change" })) ?? "", /This is a change task/);
 });

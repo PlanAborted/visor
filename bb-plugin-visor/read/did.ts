@@ -1,6 +1,6 @@
 // What became of an ask once the user pressed: what they decided, read from the task itself, in the words its sheet
 // says it in, and when Claude took it up. The sheet stays as it was pressed (app/AskedSheet.tsx) until the user goes on.
-import { INTENT_ITEM, itemKey, parseItem, type DecisionRecord, type Now, type RecordKind, type Task, TurnState } from "../model/index.js";
+import { INTENT_ITEM, itemKey, parseItem, type Branch, type DecisionRecord, type Now, type RecordKind, type Task, TurnState } from "../model/index.js";
 import { mergeable, type AskKind } from "./asks.js";
 import { saidOf, waitingRound } from "./brainstorm.js";
 import { goFollows, questionFollows } from "./follows.js";
@@ -8,6 +8,7 @@ import { waitingDecisions } from "./held.js";
 import { AGREED_BY_CHIEF, awaitsAgreement, currentOf } from "./interview.js";
 import { GO_LABEL, intentYes, planFollows } from "./presses.js";
 import { acceptFollows } from "./report.js";
+import { picksOf } from "./sheets.js";
 import { pressedOn, setsOff } from "./takeback.js";
 
 /** The key the decision record gives what an ask of this kind asks now; `decision` names one of several commands. Null when it asks nothing the record keeps. */
@@ -51,7 +52,7 @@ export type Pressed = (typeof Pressed)[keyof typeof Pressed];
 
 export interface Did {
   how: Pressed;
-  /** What the user answered, behind the question: "Not yet."; null where the question takes no such word. */
+  /** The word the question ends with once it is decided: "Not yet."; null where the option picked, or the user's own words, say it. */
   answer: string | null;
   /** The user's own words, under the question; null when they gave none. */
   words: { label: string; text: string } | null;
@@ -61,21 +62,32 @@ export interface Did {
   kind: RecordKind;
   /** What was chosen, as the record of an interview's answer holds it. */
   choice: string;
+  /** The option a question was answered with, by its place, wherever the user pressed it; null for their own words alone. */
+  pick?: number | null;
 }
 
-/** The longest answer that stands behind its question: about a line of the heading. A longer one stands under it. */
-const ANSWER_MAX = 80;
-const sentence = (text: string) => (/[.?!]$/.test(text) ? text : `${text}.`);
-
-/** An answer in the user's words or an option's: behind the question while it is short, under it past that. */
-function answered(text: string, note: string | null = null): Pick<Did, "answer" | "words"> {
-  const short = text.length <= ANSWER_MAX && !text.includes("\n");
-  return { answer: short ? sentence(text) : null, words: short ? (note ? { label: "You added", text: note } : null) : { label: "You answered", text: note ? `${text}\n${note}` : text } };
+/** An answer to a question: its option's own row shows a pick, and the user's words stand under the question. */
+function answered(pick: number | null, words: string | null): Pick<Did, "answer" | "words" | "pick"> {
+  return { answer: null, words: words === null ? null : { label: pick === null ? "You answered" : "You added", text: words }, pick };
 }
 
+/** The pick an interview's answer holds, and the details that came with it (read/presses.ts, answerWords). */
+function answeredBranch(branch: Branch, answer: string): ReturnType<typeof answered> {
+  const picks = picksOf(branch);
+  const whole = picks.findIndex((pick) => pick.answer === answer || (pick.words === null && branch.take === answer));
+  if (whole >= 0) return answered(whole, null);
+  const detailed = picks.findIndex((pick) => answer.startsWith(`${pick.answer}\n`));
+  return detailed >= 0 ? answered(detailed, answer.slice(picks[detailed]!.answer.length + 1)) : answered(null, answer);
+}
+
+const NOT_YET = "Not yet.";
 const RETURNS = "It returns here once it is changed.";
 const YES = { how: Pressed.yes, answer: "Yes.", words: null, choice: "" } as const;
-const back = (note: string | null) => ({ how: Pressed.back, answer: "Not yet.", words: note ? { label: "You asked", text: note } : null, verb: "Sent back", follows: RETURNS, choice: "" }) as const;
+const back = (note: string | null) => ({ how: Pressed.back, answer: NOT_YET, words: note ? { label: "You asked", text: note } : null, verb: "Sent back", follows: RETURNS, choice: "" }) as const;
+
+/** The longest word a question of each kind can end with once it is decided, whose room it holds while it waits; null for a kind that takes none. */
+const LONGEST_WORD: Record<AskKind, string | null> = { question: null, react: null, answer: null, agree: null, go: YES.answer, merge: YES.answer, plan: NOT_YET, built: NOT_YET, open: NOT_YET, post: NOT_YET, send: NOT_YET };
+export const wordAhead = (kind: AskKind): string | null => LONGEST_WORD[kind];
 
 /** What the user decided on an item, as the task holds it now; null while it waits, and where Claude or the chief ended it. */
 export function didOf(task: Task, item: string): Did | null {
@@ -90,12 +102,12 @@ export function didOf(task: Task, item: string): Did | null {
           ? { ...YES, verb: "Started", follows: goFollows(task, decision), kind: "question" }
           : { how: Pressed.no, answer: "No.", words: decision.note ? { label: "You said", text: decision.note } : null, verb: "Declined", follows: "The command does not run.", kind: "question", choice: "" };
       }
-      return { how: Pressed.yes, ...(option ? answered(option, decision.note) : answered(decision.note ?? "")), verb: "Answered", follows: questionFollows(task, decision), kind: "question", choice: option ?? decision.note ?? "" };
+      return { how: Pressed.yes, ...answered(decision.choice, decision.note), verb: "Answered", follows: questionFollows(task, decision), kind: "question", choice: option ?? decision.note ?? "" };
     }
     case "branch": {
       const branch = task.interview?.branches.find((each) => each.id === id);
       if (branch?.state !== "answered" || branch.answeredBy !== "user" || branch.answer === null) return null;
-      return { how: Pressed.yes, ...answered(branch.answer), verb: "Answered", follows: "Claude asks the next question here, or writes back what you want.", kind: "intent", choice: branch.answer };
+      return { how: Pressed.yes, ...answeredBranch(branch, branch.answer), verb: "Answered", follows: "Claude asks the next question here, or writes back what you want.", kind: "intent", choice: branch.answer };
     }
     case "round": {
       const round = task.interview?.brainstorm?.rounds.find((each) => String(each.shownAt) === id);

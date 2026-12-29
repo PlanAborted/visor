@@ -66,6 +66,8 @@ export const TASK_RECORD: FrameMap = {
     // The texts of the messages proposed and sent are the report check's record: the page shows the message itself.
     "messageTexts",
     "messages",
+    // The size of each picture only holds its room: the picture itself shows.
+    "pictures",
     // When the build started picks whether the Build stage shows.
     "buildStarted",
   ],

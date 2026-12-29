@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { OnSheet } from "./Field";
 import { FoldDepth } from "./Fold";
 import { control, corner, frame, line, radius, sheetInk, sheetType, space, surface, tone, type } from "./tokens";
+import { RECORDING, type PictureSize } from "../../model";
 import { slackMarkdown } from "../../read/slackmark";
 import { asWritten } from "./written";
 import { experimental_Diff as BbDiff, Markdown as BbMarkdown } from "@get-bb/plugin-sdk/app";
@@ -65,23 +66,15 @@ export function SlackText({ children }: { children: string }) {
   return <Markdown content={slackMarkdown(children)} />;
 }
 
-/** A recording plays in place; anything else draws as a picture. */
-const RECORDING = /\.(mp4|mov|webm)$/i;
-
-/** A picture's own size, in its pixels. */
-interface Size {
-  width: number;
-  height: number;
-}
-/** The room of a picture this browser never drew: the shape of a window at a desk, as wide as the box. A taller one still moves what is under it, once. */
-const UNSEEN: Size = { width: 1600, height: 1000 };
+/** The room of a picture whose size nobody read and this browser never drew: the shape of a window at a desk, as wide as the box. */
+const UNSEEN: PictureSize = { width: 1600, height: 1000 };
 /** A file's size stays with the browser: a picture kept under its name is seldom drawn anew, and a new size replaces it. */
 const sizeKey = (threadId: string, file: string) => `work:picture:${threadId}:${file}`;
-function seenSize(threadId: string, file: string): Size {
+function seenSize(threadId: string, file: string): PictureSize | null {
   const [width, height] = (window.localStorage.getItem(sizeKey(threadId, file)) ?? "").split("x").map(Number);
-  return width && height ? { width, height } : UNSEEN;
+  return width && height ? { width, height } : null;
 }
-const sizeOf = (drawn: EventTarget | null): Size | null =>
+const sizeOf = (drawn: EventTarget | null): PictureSize | null =>
   drawn instanceof HTMLImageElement ? { width: drawn.naturalWidth, height: drawn.naturalHeight }
   : drawn instanceof HTMLVideoElement ? { width: drawn.videoWidth, height: drawn.videoHeight }
   : null;
@@ -89,12 +82,13 @@ const sizeOf = (drawn: EventTarget | null): Size | null =>
 /**
  * One picture or recording on the thread's machine, open in a box, drawn by bb's Markdown so a press opens it at full
  * size. file is a path inside root, or an absolute path: bb serves either from the thread's machine; root is null while
- * it is read. The box has the picture's room from the start, so what is under it stays where it is. A file that does
+ * it is read. The box has the picture's room from the start, by `size` or else the size this browser drew, so what is under it stays where it is. A file that does
  * not load is named in a line in place of bb's broken image.
  */
-export function Picture({ threadId, root, file, caption }: { threadId: string; root: string | null; file: string; caption: string }) {
+export function Picture({ threadId, root, file, caption, size }: { threadId: string; root: string | null; file: string; caption: string; size: PictureSize | null }) {
   const [state, setState] = useState<"loading" | "drawn" | "failed">("loading");
-  const [room] = useState(() => seenSize(threadId, file));
+  const [seen] = useState(() => seenSize(threadId, file));
+  const room = size ?? seen ?? UNSEEN;
   const onSheet = useContext(OnSheet);
   // These events of an image do not bubble: the box hears them in the capture phase, from inside bb's renderer, and
   // from before the paint, as a picture the browser holds loads at once.

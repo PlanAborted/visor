@@ -6,12 +6,34 @@ thread as active, and the practice bb, which cannot hold a thread busy, shows it
 
     python3 -I seeds.py
 """
-import json, os, runpy, sys, time
+import json, os, re, runpy, struct, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def load():
+    return {name: sized(seed) for name, seed in chosen().items()}
+
+
+def size_of(made):
+    """The size of a sample's picture: as it is made, or as the PNG it is copied from says."""
+    if "png" in made:
+        return made["png"][:2]
+    with open(os.path.join(HERE, made["copy"]), "rb") as f:
+        return struct.unpack(">II", f.read(24)[16:])
+
+
+def sized(seed):
+    """The seed with the size of each picture its task shows, as the plugin keeps it (bb-plugin-visor/domains/tasks/pictures.ts)."""
+    if seed["task"] is None:
+        return seed
+    held = {file: made for file, made in seed.get("files", {}).items() if file.endswith(".png")}
+    cited = {file: {"copy": file} for file in re.findall(r'"(/[^"]+\.png)"', json.dumps(seed["task"])) if os.path.isfile(file)}
+    sizes = {file: size_of(made) for file, made in {**held, **cited}.items()}
+    return {**seed, "task": {**seed["task"], "pictures": {file: {"width": width, "height": height} for file, (width, height) in sizes.items()}}} if sizes else seed
+
+
+def chosen():
     # The seeds import their helpers from shapes.py; no bytecode folder is written beside them in the repo.
     if HERE not in sys.path:
         sys.path.insert(0, HERE)

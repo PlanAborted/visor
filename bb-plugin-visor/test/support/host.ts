@@ -1,6 +1,7 @@
 // The SDK's fake host for the visor plugin, disposed once the test ends, and its tool calls read
 // as text: a refusal is a value the SDK returns, so a set-up call made through `call` that bb
 // refuses fails the test where it happens.
+import { pictureHandlers } from "../../host/pictures.js";
 import type { TestContext } from "node:test";
 import { createFakePluginHost, type CreateFakePluginHostOptions, type FakePluginHarness, type FakePluginHost } from "@get-bb/plugin-sdk/testing";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
@@ -13,6 +14,7 @@ export { BRIEF, call, DRAWN, GO, GROUNDING, INSTALLED_HERE, OPENED, REASONS, ref
 
 
 type HostCall = Parameters<NonNullable<CreateFakePluginHostOptions["experimental_callHostRpc"]>>[0];
+const pictureSizes = pictureHandlers.pictureSizes as unknown as (input: unknown) => Promise<unknown>;
 const unseenFiles = buildHandlers.unseenFiles as unknown as (input: unknown) => Promise<{ missing: string[] }>;
 
 
@@ -65,6 +67,7 @@ export function workHost(t: TestContext, options: CreateFakePluginHostOptions = 
       if (call.method === "workAccounts") return { accounts: [] };
       // A test with no stub of its own starts its tasks in a git project: answer.test.ts reads the other folders.
       if (!stub && call.method === "repoRoot") return aRepo(call.input);
+      if (!stub && call.method === "pictureSizes") return pictureSizes(call.input);
       if (!stub) throw new Error(`fake plugin host has no experimental_callHostRpc stub for "${call.method}"`);
       return stub(call);
     },

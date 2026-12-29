@@ -83,6 +83,34 @@ const refused = (tools, name, on, steps, says, { still = '', gone = null }) => t
 /** Presses of a screen that end with the user on the same ask: Never mind takes the note away and leaves the ask as it stood. */
 const neverMind = ({ press }, on, steps, asks) => press({ name: `never mind on ${on}`, on, steps, press: 'Never mind' }, { act: null, shows: asks, gone: /^Never mind/m });
 
+/** What a title is made of, cut where a test needs it to end. */
+const LONG = 'keep the rate of the day it was sold for each shop that asks for it before the end of the month and say so on the receipt';
+/** The titles a decided sheet is tried with: one a word behind it takes to a second line, one to a third, and one it leaves on its line. */
+const ENDS = { 'one line to two': 1, 'two lines to three': 2, 'one line to one': 0 };
+/** The words that end a sheet's title at its last line's end, so that "Yes." starts a new one: on `lines` lines, or a short title for none. `asking` is the title around its words, as the page shows it. */
+const wordsThatEnd = (page, lines, asking) => page.evaluate(({ lines, long, before, after }) => {
+  if (lines === 0) return long.slice(0, 13);
+  const title = [...document.querySelectorAll('[data-sheet] h3')].find((each) => each.offsetParent !== null);
+  const copy = title.cloneNode();
+  title.after(copy);
+  const count = (text) => { copy.textContent = text; return Math.round(copy.offsetHeight / parseFloat(getComputedStyle(copy).lineHeight)); };
+  const found = Array.from({ length: long.length - 3 }, (_, cut) => long.slice(0, cut + 4).trimEnd()).find((words) => count(before + words + after) === lines && count(`${before}${words}${after} Yes.`) === lines + 1);
+  copy.remove();
+  return found ?? null;
+}, { lines, long: LONG, before: asking[0], after: asking[1] });
+
+/** Where the head of the page's sheet stands: the lines of its title's own words, the space under the head, and the top of what follows, in px. */
+const headOf = (page) => page.evaluate(() => {
+  const title = [...document.querySelectorAll('[data-sheet] h3')].find((each) => each.offsetParent !== null);
+  const head = title.closest('header');
+  const boxes = [...head.parentElement.children].slice([...head.parentElement.children].indexOf(head) + 1).flatMap((each) => (getComputedStyle(each).display === 'contents' ? [...each.children] : [each]));
+  const first = boxes.find((each) => each.getBoundingClientRect().height > 1).getBoundingClientRect().top;
+  const range = document.createRange();
+  range.selectNodeContents(title.firstChild);
+  const words = [...range.getClientRects()].map(({ left, top, width }) => [left, top, width].map(Math.round).join(' ')).join(', ');
+  return { words, space: Math.round(first - head.getBoundingClientRect().bottom), first: Math.round(first) };
+});
+
 export const uncovered = {
   'app/asks/agree.tsx#AnswerSheet onSend "Ask something else about it"': 'Command and Enter does what Send it to Claude does',
   'app/asks/answer.tsx#NewAnswer onSend "Your new answer to:"': 'Command and Enter does what Send the new answer does',
@@ -277,6 +305,55 @@ export const screens = {
           { act: 'decision_take_back', gone: /^Take it back/m, record },
         );
       }
+    },
+  },
+  'asks-decided': {
+    reaches: [DECIDED, 'bb-plugin-visor/app/ui/Sheet.tsx', 'bb-plugin-visor/read/did.ts'],
+    walk(tools) {
+      const { task, trial, settled, rpc, thread } = tools;
+      const [question, interview, command, plan, report] = ['ask: one question', 'ask: an interview question', 'ask: a command', 'ask: the plan', 'ask: the report, lands by pull request'].map((on) => ({ on, held: task(on) }));
+      const questioned = ({ held }) => (words) => ({ ...held, decisions: held.decisions.map((each, index) => (index === 0 ? { ...each, question: `${words}?` } : each)) });
+      const bodyOf = ({ held }, part, change) => ({ ...held, [part]: { ...held[part], body: { ...held[part].body, ...change } } });
+      // Claude's take is kept in words of its own, which are not its answer's.
+      const PICKS = { take: 'Weekly ones: they dry out first', changes: [{ answer: 'Weekly ones', effect: 'One reminder a week.', isTake: true }, { answer: 'All of them', effect: 'One a day.' }] };
+      const interviewed = (words) => ({ ...interview.held, interview: { ...interview.held.interview, branches: interview.held.interview.branches.map((each, index) => (index === 0 ? { ...each, ...PICKS, question: `${words}?` } : each)) } });
+      const sheets = [
+        ['an interview question', interview, ['', '?'], interviewed, inTurn(option(), button(/^Answer: /))],
+        ['a question', question, ['', '?'], questioned(question), inTurn(option(), button(/^Answer: /))],
+        ['a command', command, ['', '?'], questioned(command), inTurn(tick, button(/^Run it/))],
+        ['a plan', plan, ['Approve the plan to ', '?'], (words) => bodyOf(plan, 'plan', { purpose: words }), button('Approve the plan')],
+        ['a report', report, ['Accept ', '?'], (words) => bodyOf(report, 'built', { names: words }), button(/^Accept/)],
+      ];
+      for (const [what, { on }, asking, record, decide] of sheets) {
+        for (const [grows, lines] of Object.entries(ENDS)) {
+          trial(`decide ${what} whose title a word takes from ${grows}`, on, async (page, fault) => {
+            const words = await wordsThatEnd(page, lines, asking);
+            if (words === null) { fault('no title ends at the end of its line'); return; }
+            await holding(tools, on, record(words), words)(page);
+            const before = await headOf(page);
+            await decide(page);
+            await named(page, 'button', 'Take it back').or(seen(page.locator('[data-sheet="did"]'))).first().waitFor(STEP);
+            await settled(page);
+            const after = await headOf(page);
+            if (Math.abs(after.first - before.first) > 1) fault(`what stands under the title moved by ${after.first - before.first} px`);
+            if (Math.abs(after.space - before.space) > 1) fault(`the space under the title went from ${before.space} to ${after.space} px`);
+            if (after.words !== before.words) fault(`the words of the title moved: ${before.words} to ${after.words}`);
+          });
+        }
+      }
+      trial('a question answered elsewhere shows that answer, and its time before the record is read', question.on, async (page, fault) => {
+        await holding(tools, question.on, question.held, 'Which rate holds on a refund?')(page);
+        await option()(page);
+        let read = () => {};
+        const held = new Promise((done) => { read = done; });
+        await page.route('**/rpc/records_all', async (route) => { await held; await route.continue(); });
+        await rpc('decision_answer', { threadId: thread(question.on), id: question.held.decisions[0].id, choice: 1, note: null });
+        await seen(page.locator('[data-sheet="did"]')).waitFor(STEP);
+        const picked = await page.getByRole('radio').filter({ visible: true }).evaluateAll((all) => all.map((each) => each.getAttribute('aria-checked') === 'true'));
+        if (picked.join() !== picked.map((_, index) => index === 1).join()) fault(`the options stand as ${picked.join(', ')}, where the second was the answer`);
+        if ((await page.getByText(/^Answered at \d/).filter({ visible: true }).count()) === 0) fault('no time shows before the record is read');
+        read();
+      });
     },
   },
   'asks-commands': {

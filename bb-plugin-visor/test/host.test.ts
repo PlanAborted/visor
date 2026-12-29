@@ -270,6 +270,18 @@ test("a proof file counts only inside the storage folder and when it holds somet
   assert.deepEqual(answer, { missing: ["proof/empty.png", "../outside.png", "proof/absent.png", "proof"] });
 });
 
+test("the size of a picture and of a recording is read, and a file with none is named", async (t) => {
+  const root = tempDir(t, "host-sizes-");
+  // One white pixel, as a PNG.
+  writeFileSync(join(root, "one.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==", "base64"));
+  writeFileSync(join(root, "broken.png"), "png");
+  const recording = join(import.meta.dirname, "fixtures", "recording-64x48.mp4");
+  assert.deepEqual(await handlers.pictureSizes!({ root, files: ["one.png", "broken.png", "absent.mp4", recording] }), {
+    sizes: { "one.png": { width: 1, height: 1 }, [recording]: { width: 64, height: 48 } },
+    unread: ["broken.png", "absent.mp4"],
+  });
+});
+
 test("a linked worktree goes when it is clean, and stays with git's reason when it holds work", async (t) => {
   const { work } = repoWithOrigin(t);
   const clean = join(work, "..", "clean");

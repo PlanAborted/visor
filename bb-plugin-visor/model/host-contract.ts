@@ -13,6 +13,7 @@ import { peerPullSchema, reviewEventSchema } from "./reviews.js";
 import { slackLinkSchema, slackMessageSchema, slackPersonSchema, slackPostSchema } from "./slack.js";
 import { sleepSpanSchema } from "./sleep.js";
 import { checkItemSchema, ticketAttachmentSchema, ticketCommentSchema, trackerSchema } from "./tickets.js";
+import { pictureSizesSchema } from "./pictures.js";
 import { SHOW_FOLDER, SHOW_WAIT_SLICE_MS, showFolderSchema, showResultSchema } from "./show.js";
 
 /** The most paths one call reads or watches: a contextFiles setting and a session's instruction files name a few dozen at most. */
@@ -306,6 +307,12 @@ export const hostContract = defineRpcContract({
   unseenFiles: {
     input: z.object({ paths: z.array(z.string().min(1)).max(MAX_PATHS), folders: z.boolean().default(false) }).strict(),
     output: z.object({ missing: z.array(z.string()) }),
+    experimental_retryable: true,
+  },
+  /** The size of each picture or recording, by its path in root or an absolute one, and the files whose size could not be read. */
+  pictureSizes: {
+    input: z.object({ root: z.string().min(1), files: z.array(z.string().min(1)) }).strict(),
+    output: z.object({ sizes: pictureSizesSchema, unread: z.array(z.string()) }),
     experimental_retryable: true,
   },
   missingFiles: {

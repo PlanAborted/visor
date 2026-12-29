@@ -21,7 +21,7 @@ import { unproposedDraft } from "../../read/proposed.js";
 import type { Decisions } from "../decisions/index.js";
 import type { Repos } from "../repos/index.js";
 import { frozenRefusal, type Settings } from "../settings/index.js";
-import type { Tasks } from "../tasks/index.js";
+import type { KeepPictures, Tasks } from "../tasks/index.js";
 import { mechanicRefusal } from "../../read/mechanic.js";
 import { builtOnPress } from "../tasks/index.js";
 import { landTitleBreaks, squashTitleOf, titlesBreak, untitledOf, untitledWords } from "../../read/title.js";
@@ -60,6 +60,7 @@ export const reportedBuiltSchema = builtSchema.omit({ diagram: true }).extend({
 
 export interface BuildDeps {
   host: HostClient;
+  keepPictures: KeepPictures;
   /** Why a swarm's part is not merged as it stands, or null: a file it changed that is not its own (the swarm domain). */
   outsideOf(threadId: string, task: Task): Promise<string | null>;
   said: Kernel["said"];
@@ -103,7 +104,7 @@ const RETRY_PAUSE_MS = 5_000;
 type Outcome = { text: string; refused: boolean; replaced?: boolean; ran?: Ran[] };
 
 export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
-  const { host, said, tell, notice, openThreads, readTask, updateTask, requireTask, propose, closeTask, switchToChange, remember, reposOf, aheadOf, changedFiles, projectAt, startTask, whereTaskRuns } = deps;
+  const { host, keepPictures, said, tell, notice, openThreads, readTask, updateTask, requireTask, propose, closeTask, switchToChange, remember, reposOf, aheadOf, changedFiles, projectAt, startTask, whereTaskRuns } = deps;
   const acceptedHandlers: ((accepted: Accepted) => void)[] = [];
   /** The answer tasks a Build this press starts a change task for now: a second press starts none. */
   const building = new Set<string>();
@@ -246,6 +247,7 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
     host.call("checkWait", { path: repo.path, commit: repo.commit, waitMs: CHECK_WAIT_SLICE_MS }, { hostId, timeoutMs: CHECK_WAIT_SLICE_MS + CHECK_HOST_MARGIN_MS });
 
   async function proposeBuilt(threadId: string, built: Built, ran: Ran[], ahead: string[], proceeds: boolean): Promise<number> {
+    await keepPictures(threadId, mediaFiles(built.media));
     return propose(threadId, "built", (task, version) => ({
       ...task,
       // A new report is a new landing: the last one's state and tries belong to the report it landed.
@@ -454,6 +456,7 @@ export function createBuild(bb: BbPluginApi, deps: BuildDeps) {
       const { missing } = await host.call("missingFiles", { root: storage.storageRootPath, files }, { hostId: storage.hostId });
       if (missing.length > 0) throw new Error(`Not found, or empty, in ${storage.storageRootPath}: ${missing.join(", ")}. Save each file there first.`);
     }
+    await keepPictures(threadId, mediaFiles(answer.media));
     return propose(threadId, "answer", (current, version) => ({
       ...current,
       answer: { kind: "answer", version, status: "waiting", note: null, body: answer, buildThread: null },

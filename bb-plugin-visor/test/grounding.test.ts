@@ -10,6 +10,7 @@ import entry from "../host.js";
 import plugin from "../server.js";
 import { pictureOf, restsOf, unknownIn } from "../read/grounding.js";
 import { REASONS, askNaming, BRIEF, call, GROUNDING, OPENED, refusal, workHost } from "./support/host.js";
+import { SIZE, writePicture } from "./support/picture.js";
 import { until } from "./support/until.js";
 
 const shared = mkdtempSync(join(tmpdir(), "grounding-"));
@@ -104,7 +105,11 @@ test("a source must be on the machine: a file not there, or a page's screenshot 
   assert.match(await refusal(harness, "visor_ground", { ...GROUNDING, sources: [file] }, on), new RegExp(`Not found, or empty.*${gone}`));
   const page = { id: "export-code", kind: "page", ref: "https://www.figma.com/design/abc?node-id=1-2", image: join(shared, "never-saved.png"), seen: "The month view." };
   assert.match(await refusal(harness, "visor_ground", { ...GROUNDING, sources: [page] }, on), /never-saved\.png/);
-  await call(harness, "visor_ground", { ...GROUNDING, sources: [{ ...page, image: OPENED }] }, on);
+  const shot = join(shared, "month.png");
+  writePicture(shot);
+  await call(harness, "visor_ground", { ...GROUNDING, sources: [{ ...page, image: shot }] }, on);
+  const { pictures } = (await harness.callRpc("task_get", { threadId: TASK } as never)) as { pictures: object };
+  assert.deepEqual(pictures, { [shot]: SIZE });
   // A folder the session opened grounds as a file source; as a page's screenshot, it does not.
   const folder = dirname(OPENED);
   await call(harness, "visor_ground", { ...GROUNDING, sources: [{ ...file, ref: folder }] }, on);

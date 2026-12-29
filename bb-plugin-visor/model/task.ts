@@ -10,6 +10,7 @@ import { planArtifactSchema } from "./plan.js";
 import { pullSchema, repoSchema } from "./repos.js";
 import { actorSchema } from "./records.js";
 import { outgoingArtifactSchema, slackNoteSchema } from "./slack.js";
+import { pictureSizesSchema } from "./pictures.js";
 import { partSchema, swarmSchema, UNREAD_PART, UNREAD_SWARM } from "./split.js";
 import { stepSchema } from "./steps.js";
 import { cardStepsSchema, cardTextSchema, landingSchema, ticketSchema } from "./tickets.js";
@@ -242,6 +243,8 @@ export const taskSchema = z.object({
   replaced: replacedSchema.nullable().default(null),
   pulls: pullsArtifactSchema.nullable().default(null),
   replies: repliesArtifactSchema.nullable().default(null),
+  /** The size of each picture the task shows, by its file as the record names it, so a page holds its room before it loads; a file whose size was not read has none. */
+  pictures: pictureSizesSchema.default({}),
   /** The message to Slack the session drafted last, waiting or decided. */
   outgoing: outgoingArtifactSchema.nullable().default(null),
   /** Each text a message to Slack held when the session proposed it or the user sent it, so a report can name an earlier one. */
@@ -341,6 +344,7 @@ export const storedTaskSchema = z.object({
   replaced: replacedSchema.nullable().catch(null),
   pulls: pullsArtifactSchema.nullable().catch(null),
   replies: repliesArtifactSchema.nullable().catch(null),
+  pictures: pictureSizesSchema.catch({}),
   outgoing: outgoingArtifactSchema.nullable().catch(null),
   messageTexts: z.array(z.string()).catch([]),
   opened: z.array(pullSchema).catch([]),

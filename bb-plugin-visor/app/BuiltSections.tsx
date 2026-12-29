@@ -10,6 +10,7 @@ import { useRead } from "./data";
 import { subChecks } from "./fold";
 import { ago, ReadFailed } from "./frame";
 import { ownChecks } from "./sections";
+import { TaskPicture } from "./TaskPicture";
 import * as ui from "./ui";
 
 /** Past this many, the sub-checks that passed are counted and not named. */
@@ -119,7 +120,7 @@ export function Seen({ threadId, media }: { threadId: string; media: BuiltArtifa
 
 /** `root` is null while it is read: each picture then has its room alone. `bare`: beside a claim that already says what the picture shows, so its words are for a reader who cannot see it, and a pair stays side by side. */
 export function Media({ threadId, media, root, bare = false }: { threadId: string; media: BuiltArtifact["body"]["media"]; root: string | null; bare?: boolean }) {
-  const shown = (file: string, caption: string) => <ui.Picture key={file} threadId={threadId} root={root} file={file} caption={caption} />;
+  const shown = (file: string, caption: string) => <TaskPicture key={file} threadId={threadId} root={root} file={file} caption={caption} />;
   const quiet = cn(ui.sheetType.aside, ui.sheetInk[2]);
   const side = (label: string, file: string, caption: string) => (
     <div className={cn("flex min-w-0 flex-col", ui.space.gap[1])}>

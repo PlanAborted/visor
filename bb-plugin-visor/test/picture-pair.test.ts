@@ -7,6 +7,7 @@ import { builtSchema } from "../model/index.js";
 import { pairRefusal, realRefusal } from "../read/plan.js";
 import plugin from "../server.js";
 import { BRIEF, call, DRAWN, GROUNDING, refusal, workHost } from "./support/host.js";
+import { until } from "./support/until.js";
 
 const TASK = "thr_task";
 const AFTER = { file: "proof/after.png", caption: "The list shows the share link." };
@@ -32,6 +33,7 @@ test("a picture marked new with a before is refused", () => {
 
 test("visor_report_built refuses an unpaired picture and a before not in storage, and takes a pair or a new view", async (t) => {
   const stored = new Set(["proof/after.png", "proof/new-screen.png"]);
+  const task = async () => (await harness.callRpc("task_get", { threadId: TASK } as never)) as { built: { version: number } | null; pictures: object };
   const { bb, harness } = workHost(t, {
     settings: { projects: JSON.stringify({ "/code/shop": { landing: "pull-request", check: "npm test" } }) },
     sdk: {
@@ -52,6 +54,11 @@ test("visor_report_built refuses an unpaired picture and a before not in storage
       if (method === "checkWait") return { state: "ended", exit: 0, output: "12 pass" };
       if (method === "readFiles") return { files: [] };
       if (method === "missingFiles") return { missing: input.files.filter((file) => !stored.has(file)) };
+      if (method === "pictureSizes") {
+        // A size that cannot be read holds no report back: the one with the new screen is taken without any.
+        if (input.files.includes("proof/new-screen.png")) throw new Error("the machine is away");
+        return { sizes: Object.fromEntries(input.files.map((file) => [file, { width: 390, height: 844 }])), unread: [] };
+      }
       throw new Error(`no host method ${method} in this test`);
     },
   } as never);
@@ -87,4 +94,10 @@ test("visor_report_built refuses an unpaired picture and a before not in storage
   await call(harness, "visor_report_built", { ...built, media: [AFTER, { file: "proof/new-screen.png", caption: "The new share page.", new: true, real: true }] }, context);
   stored.add("proof/before.png");
   await call(harness, "visor_report_built", { ...built, media: [{ ...AFTER, before: "proof/before.png", real: true }] }, context);
+  await until(task, (now) => now.built?.version === 2, "the second report");
+  assert.deepEqual((await task()).pictures, { "proof/after.png": { width: 390, height: 844 }, "proof/before.png": { width: 390, height: 844 } });
+  // The same file handed over again with no size to read: the size of the older one is gone.
+  await call(harness, "visor_report_built", { ...built, media: [{ ...AFTER, real: true }, { file: "proof/new-screen.png", caption: "The new share page.", new: true }] }, context);
+  await until(task, (now) => now.built?.version === 3, "the third report");
+  assert.deepEqual((await task()).pictures, { "proof/before.png": { width: 390, height: 844 } });
 });

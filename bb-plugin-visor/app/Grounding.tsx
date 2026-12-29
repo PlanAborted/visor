@@ -8,7 +8,8 @@ import { pictureOf, type Rest } from "../read/grounding";
 import { ticketUrlOf } from "../read/tickets";
 import { CitedPath, usePathRoots, type PathRoots } from "./CitedPath";
 import { useTask } from "./data";
-import { ClaimRow, Claims, ExternalLink, ink, Picture, SheetPart, space, TicketKey, type, Words } from "./ui";
+import { TaskPicture } from "./TaskPicture";
+import { ClaimRow, Claims, ExternalLink, ink, SheetPart, space, TicketKey, type, Words } from "./ui";
 
 function SourceRef({ source, tickets, roots }: { source: GroundingSource; tickets: readonly Ticket[]; roots: PathRoots }) {
   if (source.kind === "page") return <ExternalLink url={source.ref} dense>{source.ref}</ExternalLink>;
@@ -24,7 +25,7 @@ export function SourcePicture({ threadId, source }: { threadId: string; source: 
   const picture = pictureOf(source);
   return picture ? (
     <span data-picture className={cn("block", space.pt[2])}>
-      <Picture key={picture} threadId={threadId} root={MACHINE_ROOT} file={picture} caption={`What Claude saw at ${source.ref}`} />
+      <TaskPicture key={picture} threadId={threadId} root={MACHINE_ROOT} file={picture} caption={`What Claude saw at ${source.ref}`} />
     </span>
   ) : null;
 }

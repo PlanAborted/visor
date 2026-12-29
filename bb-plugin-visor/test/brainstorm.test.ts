@@ -2,7 +2,7 @@
 // visor_brainstorm, the sheet's press and what each surface says of a round, in the real plugin on the SDK's fake host.
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DraftState, type IntentDraft, itemKey, Reaction, taskSchema, type Interview, type ShownRound, type Task } from "../model/index.js";
@@ -18,6 +18,7 @@ import { partsOf } from "../read/parts.js";
 import { RowMark, rowSaid } from "../read/row.js";
 import { reopen } from "../read/takeback.js";
 import plugin from "../server.js";
+import { SIZE, writePicture } from "./support/picture.js";
 import { BRIEF, briefed, GROUNDING, REASONS, workHost } from "./support/host.js";
 
 const scene = (name: string, picture = "/tmp/scene.png") => ({ name, moment: `Tuesday, 16:40. ${name}.`, picture, possible: "Bread is bought while it is warm.", couldFail: "Two messages on a quiet day, and she mutes the shop." });
@@ -282,7 +283,7 @@ async function host(t: TestContext) {
   const folder = mkdtempSync(join(tmpdir(), "brainstorm-"));
   t.after(() => rmSync(folder, { recursive: true }));
   const picture = join(folder, "scene.png");
-  writeFileSync(picture, "png");
+  writePicture(picture);
   const sent: string[] = [];
   const timelines: Record<string, unknown[]> = { [TASK]: [], [CHIEF]: [] };
   const { bb, harness } = workHost(t, {
@@ -323,7 +324,9 @@ async function host(t: TestContext) {
 test("a round shown by the session reaches the page, and a press with words reaches the session", async (t) => {
   const { call, press, read, sent, round } = await host(t);
   assert.match(await call({ ask: ASK, round }), /Round 1 waits for the user/);
-  const shownAt = waitingRound((await read()).interview)!.round.shownAt;
+  const shown = await read();
+  assert.deepEqual(Object.values(shown.pictures), [SIZE]);
+  const shownAt = waitingRound(shown.interview)!.round.shownAt;
   await press({ round: shownAt, reactions: [{ name: "The warm tray", reaction: "more" }], words: WORDS });
   const heard = sent.at(-1) ?? "";
   assert.match(heard, /The user reacted to round 1/);

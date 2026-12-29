@@ -15,7 +15,7 @@ import { createSettings } from "./domains/settings/index.js";
 import { createRepos } from "./domains/repos/index.js";
 import { createTickets } from "./domains/tickets/index.js";
 import { accountsOf, createDecisions, gateHeld, gateStoresOn, gateUnreadyOn } from "./domains/decisions/index.js";
-import { createTasks, SESSION_INSTRUCTIONS } from "./domains/tasks/index.js";
+import { createKeepPictures, createTasks, SESSION_INSTRUCTIONS } from "./domains/tasks/index.js";
 import { createIntent } from "./domains/intent/index.js";
 import { createPlan } from "./domains/plan/index.js";
 import { createBuild } from "./domains/build/index.js";
@@ -167,7 +167,8 @@ export default async function plugin(bb: BbPluginApi) {
   // An act the user's typed words asked for, run with no press and read back (domains/acts/).
   const acts = createActs(bb, { outward, readTask, ...onHost });
   // The interview that finds a task's intent, and the user's answers and yes on the Intent sheet (domains/intent/).
-  const intent = createIntent(bb, { said, notice, readTask, updateTask, requireTask, interviewOf, updateInterview, saidToTask: tasks.saidToTask, remember, precedents, quotableTickets: tickets.quotableTickets, storedReads: tickets.storedReads, describeCard: tickets.describeCard, host, wordsRefusalFor: context.wordsRefusalFor, projectOf });
+  const keepPictures = createKeepPictures(bb, { host, updateTask });
+  const intent = createIntent(bb, { said, notice, readTask, updateTask, requireTask, interviewOf, updateInterview, saidToTask: tasks.saidToTask, remember, precedents, quotableTickets: tickets.quotableTickets, storedReads: tickets.storedReads, describeCard: tickets.describeCard, host, keepPictures, wordsRefusalFor: context.wordsRefusalFor, projectOf });
   const plan = createPlan(bb, {
     said,
     tell,
@@ -190,6 +191,7 @@ export default async function plugin(bb: BbPluginApi) {
   // What a change task hands over, what an answer task answers, and each project's check (domains/build/).
   const build = createBuild(bb, {
     host,
+    keepPictures,
     // The swarm domain is made below: a part's report is decided only once the plugin runs.
     outsideOf: (threadId, task) => swarm.outsideOf(threadId, task),
     said,

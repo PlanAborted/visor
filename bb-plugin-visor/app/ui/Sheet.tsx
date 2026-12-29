@@ -41,18 +41,33 @@ export interface Around {
 export const SheetAround = createContext<Around | null>(null);
 
 /**
- * How an ask stands once the user pressed: its sheet stays as it was, quiet, with the answer behind the question, and
- * `bar` (a DidBar) in the place of its presses. Null while it waits.
+ * How an ask stands once the user pressed: its sheet stays as it was, quiet, with what they decided behind the question,
+ * and `bar` (a DidBar) in the place of its presses. Null while it waits.
  */
 export interface Decided {
   /** When it was decided, in place of the quiet line. */
-  line: string;
+  line: ReactNode;
   answer: string | null;
   /** The user's own words, in place of why it was asked. */
   words: { label: string; text: string } | null;
+  /** The option the question was answered with, whatever this page had picked; left out where the sheet asks no one question. */
+  pick?: number | null | undefined;
   bar: ReactNode;
 }
 export const DecidedSheet = createContext<Decided | null>(null);
+/** The longest word the question can end with once it is decided: it holds that room from the start, so no line comes with the word. Null when it takes none. */
+export const WordAhead = createContext<string | null>(null);
+
+/** The word behind the question. `ahead` holds its room, so neither its coming nor its length moves a word of the question. */
+function EndWord({ ends, word, ahead }: { ends: boolean; word: string | null; ahead: string | null }) {
+  const said = <span className={sheetInk[1]}>{word}</span>;
+  return (
+    <>
+      {ends ? null : <span className={word === null ? "invisible" : undefined}>.</span>}{" "}
+      {ahead === null ? said : <span className="inline-grid *:[grid-area:1/1]"><span aria-hidden="true" className="invisible">{ahead}</span>{said}</span>}
+    </>
+  );
+}
 
 /** What a decided sheet still says, in the quiet ink: the user reads the answer, and where it goes. */
 const WENT = "[&_*:not(svg,svg_*)]:!text-inherit [&_svg]:opacity-70";
@@ -93,9 +108,6 @@ export const goesOn = (): void => {
   wentOnAt = performance.now();
 };
 
-/** The most the space under a sheet's head gives to a taller one, in px: one line of a phone's question, which an answer after it can add. */
-const GIVES_PX = 28;
-
 const hasNoFocus = () => document.activeElement === null || document.activeElement === document.body;
 
 /** The words that take the keyboard's place on a sheet once what held it is gone: the Tab key goes on from there, and Enter presses nothing. */
@@ -126,6 +138,7 @@ export function Sheet({ sign = null, quiet, question: asked, why = null, choice 
   const first = useContext(FirstBecause);
   const blocks = useContext(Blocks);
   const did = useContext(DecidedSheet);
+  const ahead = useContext(WordAhead);
   // The words are a session's own, and a heading draws no markup.
   const question = plainWords(asked);
   const around = useContext(SheetAround);
@@ -148,12 +161,12 @@ export function Sheet({ sign = null, quiet, question: asked, why = null, choice 
   }, [follows]);
   const header = useRef<HTMLElement>(null);
   const stood = useRef<number | null>(null);
-  // An answer changes how tall the words over it are: the space under them gives or takes the difference, so what was pressed stays where it is.
+  // A decided sheet says less over its question: the space under it takes the difference, so what was pressed stays where it is.
   useLayoutEffect(() => {
     if (!header.current) return;
     if (!decided) stood.current = header.current.offsetHeight;
-    const grew = decided && stood.current !== null ? header.current.offsetHeight - stood.current : 0;
-    header.current.style.marginBottom = grew === 0 ? "" : `${-Math.min(grew, GIVES_PX)}px`;
+    const shrank = decided && stood.current !== null ? stood.current - header.current.offsetHeight : 0;
+    header.current.style.marginBottom = shrank > 0 ? `${shrank}px` : "";
   });
   const under = did?.words ? <>{did.words.label}: <b className={cn("font-semibold whitespace-pre-wrap", sheetInk[1])}>{did.words.text}</b></> : plainNode(why);
   return (
@@ -179,7 +192,8 @@ export function Sheet({ sign = null, quiet, question: asked, why = null, choice 
             {first && !plain ? <p className="shrink-0 pl-4 max-md:hidden">{first}</p> : null}
           </div>
           <h3 className={cn("max-w-[620px] text-balance [overflow-wrap:anywhere]", sheetType.question, did?.answer ? sheetInk[2] : sheetInk[1])}>
-            {did?.answer ? <>{/[.?!]$/.test(question) ? question : `${question}.`} <span className={sheetInk[1]}>{plainWords(did.answer)}</span></> : question}
+            {question}
+            {did?.answer || ahead ? <EndWord ends={/[.?!]$/.test(question)} word={did?.answer ? plainWords(did.answer) : null} ahead={ahead} /> : null}
           </h3>
           {under ? <div className={cn("mt-2 max-w-[600px] text-pretty [overflow-wrap:anywhere]", sheetType.body, sheetInk[2])}>{under}</div> : null}
           {blocks && !plain ? <p className={cn("mt-2", sheetType.aside, sheetInk[2])}>Blocks <b className={cn("font-semibold", sheetInk[1])}>{blocks}</b></p> : null}
@@ -394,7 +408,7 @@ function OptionName({ name, chosen }: { name: string; chosen: boolean }) {
  * recommended one carries the word, and why. An answer's box has its room before it is picked, so the picked one only
  * fills it.
  */
-export function SheetChoice({ label, options, recommended = null, reason = null, choice, locked = false, onChoose }: {
+export function SheetChoice({ label, options, recommended = null, reason = null, choice: picked, locked = false, onChoose }: {
   label: string;
   options: readonly { label: string; effect?: string }[];
   recommended?: number | null;
@@ -405,9 +419,9 @@ export function SheetChoice({ label, options, recommended = null, reason = null,
   locked?: boolean;
   onChoose: (index: number) => void;
 }) {
+  const decided = useContext(DecidedSheet)?.pick;
+  const choice = decided === undefined ? picked : decided;
   const many = typeof choice === "object" && choice !== null;
-  // Once decided, the filled circle alone says what was picked: the answer can stand right over its row, where a ground would touch it.
-  const decided = useContext(DecidedSheet) !== null;
   const isChosen = (index: number) => (many ? choice.includes(index) : index === choice);
   return (
     <div role={many ? "group" : "radiogroup"} aria-label={label} onKeyDown={many ? undefined : walkRadios} className={cn("flex flex-col", rhythm.detail)}>
@@ -432,7 +446,7 @@ export function SheetChoice({ label, options, recommended = null, reason = null,
               "-mr-3 -ml-10 w-[calc(100%+52px)] px-3 py-2 text-left max-md:-mr-2 max-md:-ml-9 max-md:min-h-11 max-md:w-[calc(100%+44px)] max-md:px-2", sheetType.body,
               corner.row,
               control.focus,
-              chosen && !decided && frame.chosen,
+              chosen && frame.chosen,
               locked ? "cursor-default" : cn("cursor-pointer", !chosen && frame.hover),
             )}
           >

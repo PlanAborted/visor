@@ -10,7 +10,7 @@ import { writeAgain } from "../../read/withdraw.js";
 import type { Context } from "../context/index.js";
 import { keptPrecedent, PRECEDENT_RULE, type Decisions } from "../decisions/index.js";
 import type { Settings } from "../settings/index.js";
-import type { Tasks } from "../tasks/index.js";
+import type { KeepPictures, Tasks } from "../tasks/index.js";
 import type { Tickets } from "../tickets/index.js";
 import { AGREED_BY_CHIEF, AGREED_BY_USER } from "../../read/interview.js";
 import { brainstorms, draftLines, drawnOf, reactionSaid, roundNow, saidOf } from "../../read/brainstorm.js";
@@ -18,7 +18,7 @@ import { agreeDraft, endBrainstorm, react, reactInThread, showRound } from "./br
 import { agreeInPane, answerInPane, applyIntent } from "./rules.js";
 import { mechanicRefusal } from "../../read/mechanic.js";
 import { briefRefusal } from "../../read/brief.js";
-import { answersRefusal, groundingRefusal, NO_GROUNDING, restsRefusal } from "../../read/grounding.js";
+import { answersRefusal, groundingRefusal, NO_GROUNDING, pictureOf, restsRefusal } from "../../read/grounding.js";
 import { figmaFrames, figmaRefusal } from "../../read/figma.js";
 import { proposesAsking, triedRefusal } from "../../read/tried.js";
 
@@ -46,12 +46,13 @@ export interface IntentDeps {
   storedReads: Tickets["storedReads"];
   describeCard: Tickets["describeCard"];
   host: HostClient;
+  keepPictures: KeepPictures;
   wordsRefusalFor: Context["wordsRefusalFor"];
   projectOf: Settings["projectOf"];
 }
 
 export function createIntent(bb: BbPluginApi, deps: IntentDeps) {
-  const { said, notice, readTask, updateTask, requireTask, interviewOf, updateInterview, saidToTask, remember, precedents, quotableTickets, storedReads, describeCard, host, wordsRefusalFor, projectOf } = deps;
+  const { said, notice, readTask, updateTask, requireTask, interviewOf, updateInterview, saidToTask, remember, precedents, quotableTickets, storedReads, describeCard, host, keepPictures, wordsRefusalFor, projectOf } = deps;
 
   /**
    * Whether one of a task's tickets sits under one of the epics, its parent or its parent's parent, or why the
@@ -119,6 +120,7 @@ export function createIntent(bb: BbPluginApi, deps: IntentDeps) {
         const missing = [...(await unseen(files, true)), ...(await unseen(images, false))];
         if (missing.length > 0) return refuse(`Not found, or empty, on the thread's machine: ${missing.join(", ")}. Cite a file or folder you opened, and save a page's screenshot before you cite it.`);
       }
+      await keepPictures(threadId, input.sources.flatMap((source) => pictureOf(source) ?? []));
       await updateTask(threadId, (latest) => ({ ...latest, grounding: { ...input, at: Date.now() } }));
       return "The grounding is recorded. Write the brief with visor_brief: what the end person sees today and after, in the words its sources use.";
     },
@@ -323,6 +325,7 @@ export function createIntent(bb: BbPluginApi, deps: IntentDeps) {
         const storage = await bb.sdk.threads.storageLocation({ threadId });
         const { missing } = await host.call("unseenFiles", { paths: round.scenes.map((scene) => scene.picture), folders: false }, { hostId: storage.hostId });
         if (missing.length > 0) return refuse(`Not found, or empty, on the thread's machine: ${missing.join(", ")}. Draw each scene's picture and look at it before you show it.`);
+        await keepPictures(threadId, round.scenes.map((scene) => scene.picture));
       }
       const last = roundNow(await interviewOf(threadId));
       const typed = reaction || agreed ? await typedSince(bb, threadId, last?.round.shownAt ?? 0) : [];

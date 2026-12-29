@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { nowSchema, recordSchema, taskSchema, type Task } from "../model/index.js";
-import { askedItem, didOf, Pressed, readAt, recordOfPress, takesBack } from "../read/did.js";
+import { askedItem, didOf, Pressed, readAt, recordOfPress, takesBack, wordAhead } from "../read/did.js";
 import { seedTask } from "./support/seeds.js";
 
 const with_ = (task: Task, change: object): Task => taskSchema.parse({ ...task, ...change });
@@ -32,11 +32,44 @@ test("what still waits, a newer version, what was withdrawn and what the chief d
   assert.equal(didOf(taskSchema.parse({ decisions: [asked({ status: "answered", answeredBy: "chief", choice: 0 })] }), "question:q1"), null);
 });
 
-test("a short answer stands behind its question; a long one stands under it, whole", () => {
+test("an option picked is left to its row, and the user's own words stand under the question, whole", () => {
   const answer = (more: object) => didOf(taskSchema.parse({ decisions: [asked({ status: "answered", answeredBy: "user", ...more })] }), "question:q1");
-  assert.deepEqual([answer({ choice: 1, note: "At 2" })?.answer, answer({ choice: 1, note: "At 2" })?.words], ["Sunday.", { label: "You added", text: "At 2" }]);
-  const long = "Ask each shop which night it closes first, and take the one that most of them name to us.";
-  assert.deepEqual([answer({ choice: null, note: long })?.answer, answer({ choice: null, note: long })?.words?.text], [null, long]);
+  const shown = (more: object) => [answer(more)?.answer, answer(more)?.words];
+  assert.deepEqual([answer({ choice: 1 })?.pick, answer({ choice: null, note: "Ask them" })?.pick], [1, null]);
+  assert.deepEqual(shown({ choice: 1 }), [null, null]);
+  assert.deepEqual(shown({ choice: 1, note: "At 2" }), [null, { label: "You added", text: "At 2" }]);
+  assert.deepEqual(shown({ choice: null, note: "Ask them" }), [null, { label: "You answered", text: "Ask them" }]);
+});
+
+test("an answer of the interview is told as the pick it was, whatever words it was kept in", () => {
+  const changes = [{ answer: "Friday", effect: "One run." }, { answer: "Sunday", effect: "Two runs.", isTake: true }];
+  const branch = { id: "night", title: "Night", question: "Which night?", why: "It sets the run.", take: "Sunday: the shops are closed", changes, whose: "user", state: "answered", answeredBy: "user" };
+  const answer = (text: string) => {
+    const did = didOf(taskSchema.parse({ interview: { ask: "Export", branches: [{ ...branch, answer: text }] } }), "branch:night");
+    return [did?.pick, did?.words];
+  };
+  // A pick of Claude's take is kept as the take, whose words are not its row's.
+  assert.deepEqual(answer("Sunday: the shops are closed"), [1, null]);
+  assert.deepEqual(answer("Friday"), [0, null]);
+  assert.deepEqual(answer("Friday\nAt 2"), [0, { label: "You added", text: "At 2" }]);
+  assert.deepEqual(answer("Ask them"), [null, { label: "You answered", text: "Ask them" }]);
+});
+
+test("a question holds the room of the longest word it can end with, and only where it takes one", () => {
+  const sent = (kind: "built" | "pulls" | "replies", seed: string) => {
+    const task = seedTask(seed);
+    return with_(task, { [kind]: { ...task[kind], status: "sent-back", note: "Again", by: "user" } });
+  };
+  const ends = [
+    [didOf(taskSchema.parse({ plan: plan("approved") }), "plan:2"), "plan"],
+    [didOf(taskSchema.parse({ plan: plan("sent-back", { note: "Drop step 2" }) }), "plan:2"), "plan"],
+    [didOf(taskSchema.parse({ decisions: [asked({ command: "ls", status: "answered", answeredBy: "user", choice: 1 })] }), "question:q1"), "go"],
+    [didOf(sent("built", "built"), "built:1"), "built"],
+    [didOf(sent("pulls", "pulls"), "pulls:1"), "open"],
+    [didOf(sent("replies", "replies"), "replies:1"), "post"],
+  ] as const;
+  for (const [did, kind] of ends) assert.ok(did?.answer && did.answer.length <= (wordAhead(kind)?.length ?? 0), kind);
+  assert.deepEqual([wordAhead("question"), wordAhead("merge"), wordAhead("send")], [null, "Yes.", "Not yet."]);
 });
 
 test("a press can be taken back until the work moved on, and never a command or a Slack message", () => {

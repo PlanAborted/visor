@@ -26,6 +26,7 @@ import { PLAIN_RULE } from "../../read/plain.js";
 
 export { createNameCheck, NAME_RULE } from "./name.js";
 export { onYouItem } from "./notify.js";
+export { createKeepPictures, type KeepPictures } from "./pictures.js";
 export { stepRefusal, type StepMove } from "./rules.js";
 export { builtOnPress, switchQuestion, switchRefusal, SwitchRefused } from "./switch.js";
 

@@ -10,6 +10,7 @@ export * from "./interview.js";
 export * from "./brief.js";
 export * from "./grounding.js";
 export * from "./artifact.js";
+export * from "./pictures.js";
 export * from "./plan.js";
 export * from "./built.js";
 export * from "./answer.js";

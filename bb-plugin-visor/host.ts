@@ -9,6 +9,7 @@ import { flowHandlers } from "./host/flow.js";
 import { landingHandlers } from "./host/landing.js";
 import { mainHealthHandlers } from "./host/mainhealth.js";
 import { slotHandlers } from "./host/slots.js";
+import { pictureHandlers } from "./host/pictures.js";
 import { pullHandlers } from "./host/pulls.js";
 import { repoHandlers } from "./host/repos.js";
 import { reviewHandlers } from "./host/reviews.js";
@@ -27,6 +28,7 @@ export default experimental_defineHostEntry({
     ...pullHandlers,
     ...ticketHandlers,
     ...buildHandlers,
+    ...pictureHandlers,
     ...landingHandlers,
     ...mainHealthHandlers,
     ...slotHandlers,

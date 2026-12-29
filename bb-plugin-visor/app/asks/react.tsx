@@ -12,7 +12,8 @@ import { useMinute } from "../data";
 import { useDraft } from "../draft";
 import { ago } from "../frame";
 import { ShowBack } from "../ShowAction";
-import { Button, ClaimRow, Claims, Idea, Picture, ReactionPress, Reactions, Scene, Scenes, rhythm, Sheet, SheetBar, SheetPart, SoFar, SoFarLine, useAct, Words, type FoldPart } from "../ui";
+import { TaskPicture } from "../TaskPicture";
+import { Button, ClaimRow, Claims, Idea, ReactionPress, Reactions, Scene, Scenes, rhythm, Sheet, SheetBar, SheetPart, SoFar, SoFarLine, useAct, Words, type FoldPart } from "../ui";
 import { OwnWords, useHoldsRow } from "./parts";
 import type { AskSheet } from "./sheet";
 
@@ -32,7 +33,7 @@ type Pressed = Partial<Record<string, Reaction>>;
 const recorded = (round: Round): string => JSON.stringify(Object.fromEntries(round.scenes.map((scene) => [scene.name, scene.reaction])));
 
 const ScenePicture = ({ threadId, scene }: { threadId: string; scene: SceneRecord }) =>
-  scene.picture === null ? null : <Picture threadId={threadId} root={MACHINE_ROOT} file={scene.picture} caption={scene.name} />;
+  scene.picture === null ? null : <TaskPicture threadId={threadId} root={MACHINE_ROOT} file={scene.picture} caption={scene.name} />;
 
 /** What the user wants so far, each line over what of theirs it comes from, and the heading an earlier draft had it under. */
 const DraftParts = ({ interview, round }: { interview: Interview; round: Round }) => {
