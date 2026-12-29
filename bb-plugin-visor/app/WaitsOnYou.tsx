@@ -21,6 +21,7 @@ import { CardSheet } from "./CardSheet";
 import { useBeside, useBlocks, useFirstBecause, type QueueItem, type WaitsEntry } from "./chief";
 import { useMinute, useParts, useStands, useTask } from "./data";
 import { StageOpener } from "./panel";
+import { useReturn } from "./route";
 import { useMarkSeen } from "./seen";
 import { useShowOnHome } from "./shown";
 import { StageSheet } from "./StageSheet";
@@ -149,6 +150,12 @@ export function WaitsOnYou({ items: all, steps = false, over = null, after, empt
   const live = here ?? follows ?? (held ? undefined : items[index]);
   const entry = live ?? held;
   const because = useFirstBecause(live && !isBeside(live) ? live.thread.id : "");
+  // Away for hours, they come back to what waits now, not to what they decided before.
+  useReturn(() => {
+    setAt(null);
+    setHeld(null);
+    onLeave?.();
+  }, !live && held !== null);
   useShowOnHome(steps || !entry || isBeside(entry) ? null : entry.thread.id);
   if (live && (at?.key !== keyOf(live) || at.index !== keys.indexOf(keyOf(live)))) setAt({ key: keyOf(live), index: keys.indexOf(keyOf(live)) });
   if (live && held !== live) setHeld(live);

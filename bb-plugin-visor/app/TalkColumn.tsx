@@ -2,7 +2,8 @@
 import { useState, type ReactNode } from "react";
 import type { SlackColleague, SlackPerson, SlackTalkRow } from "../model";
 import { nameHolds } from "../read/slack";
-import { personOf, talkHolds, TalkRows, type useTalks } from "./Conversations";
+import { personOf, talkHolds, TalkRows } from "./Conversations";
+import type { TalksRead } from "./data";
 import { ReadFailed } from "./frame";
 import { WorkspaceFound } from "./People";
 import { ColumnBody, ColumnHead, ColumnRow, EmptyState, SearchBox } from "./ui";
@@ -12,7 +13,7 @@ const waitingFirst = (list: readonly SlackTalkRow[]): SlackTalkRow[] => [...list
 
 export function TalkColumn({ head, read, list, people, opened, empty, writes = true, over = null, after = null, onOpen, onWrite }: {
   head: string;
-  read: ReturnType<typeof useTalks>;
+  read: TalksRead;
   list: readonly SlackTalkRow[];
   people: readonly SlackColleague[];
   opened: string | null;

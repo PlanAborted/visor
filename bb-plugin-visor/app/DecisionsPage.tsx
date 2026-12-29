@@ -2,9 +2,8 @@
 // user's answer; beside it every answer the user and the chief gave, newest first, with a search. A kind's name lists its
 // answers. The address opens the answers where the place is narrow (/record), and one part of them (/record/<kind>).
 import { useEffect, useMemo, useState } from "react";
-import { useBbNavigate, useRpc, type PluginNavPanelProps } from "@get-bb/plugin-sdk/app";
+import { useBbNavigate, type PluginNavPanelProps } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
-import type { rpcContract } from "../server";
 import { count, type DecisionRecord, type Ticket } from "../model";
 import { lastRead } from "../read/blind";
 import { DECIDER } from "../read/decider";
@@ -12,11 +11,12 @@ import { answersOf, askedSaid, BY_CHIEF, daysOf, decidesSaid, guessedOf, KINDS_O
 import { plainWords } from "../read/spoken";
 import { leftSaid } from "../read/time";
 import { TakeBack } from "./ChiefDecided";
-import { useChief } from "./chief";
+import { useAutomatic, useShownChief } from "./ChiefSwitches";
 import { useAllTasks, useMinute, useOpenDecided, useRecords, useStands } from "./data";
-import { ReadFailed } from "./frame";
+import { FirstRead } from "./frame";
+import { useKeptPlace, useWayBack } from "./route";
 import { KeyedTitle } from "./KeyedTitle";
-import { Answer, Answers, ColumnHead, BackRow, ClaimRow, Claims, ColumnBody, EmptyState, GoRow, Hung, KindName, Mark, NameLink, NarrowWords, PageRoom, PageWord, QuietPress, SearchBox, Sheet, SheetAround, SheetLink, SheetPart, SheetSays, space, TaskFrame, TellPress, useAct, type MarkName } from "./ui";
+import { Answer, Answers, ColumnHead, BackRow, ClaimRow, Claims, ColumnBody, EmptyState, GoRow, Hung, KindName, Mark, NameLink, NarrowWords, PageRoom, PageWord, QuietPress, SearchBox, Sheet, SheetAround, SheetLink, SheetPart, SheetSays, space, TaskFrame, TellPress, useHeldSign, type MarkName } from "./ui";
 
 export const DECISIONS_PATH = "decisions";
 const RECORD = "record";
@@ -81,14 +81,14 @@ function AnswersColumn({ records, part, compact }: { records: readonly DecisionR
   useEffect(() => {
     for (const threadId of threads.split(" ").filter(Boolean)) readClosed(threadId);
   }, [threads, readClosed]);
-  const open = (path?: string) => navigate.toPluginPanel(DECISIONS_PATH, path === undefined ? undefined : { subPath: path });
+  const back = useWayBack();
   const name = nameOfPart(part);
   const searched = query.trim() !== "";
   return (
     <>
       <ColumnBody key={part ?? ""}>
-        {compact ? <Hung><BackRow onClick={() => open()}>What the chief decides</BackRow></Hung> : null}
-        <ColumnHead side={name ? <SheetLink onClick={() => open(compact ? recordPath() : undefined)}>Show all</SheetLink> : null}>{searched ? `${name ? `${name}: ` : ""}${found.length} found` : (name ?? EVERY)}</ColumnHead>
+        {compact ? <Hung><BackRow onClick={() => back(DECISIONS_PATH)}>What the chief decides</BackRow></Hung> : null}
+        <ColumnHead side={name ? <SheetLink onClick={() => (compact ? navigate.toPluginPanel(DECISIONS_PATH, { subPath: recordPath() }) : back(DECISIONS_PATH))}>Show all</SheetLink> : null}>{searched ? `${name ? `${name}: ` : ""}${found.length} found` : (name ?? EVERY)}</ColumnHead>
         {found.length === 0 ? (
           <EmptyState>{searched ? "Nothing matches." : "No answer yet. Each one you or the chief gives lands here."}</EmptyState>
         ) : (
@@ -103,19 +103,18 @@ function AnswersColumn({ records, part, compact }: { records: readonly DecisionR
 
 /** Who decides, in one line, and the press that turns it: the chief's Automatic switch. Nothing where no chief runs. */
 function WhoBar({ automatic }: { automatic: boolean }) {
-  const rpc = useRpc<typeof rpcContract>();
-  const press = useAct();
+  const { on, pending, turn } = useAutomatic(automatic);
   const many = KINDS_OF_ASK.filter((kind) => whoDecides(kind, true) === "chief").length;
   return (
-    <SheetSays error={press.error} says={automatic ? `The chief decides ${count(many, "kind")}.` : "You decide everything."}>
-      <SheetLink disabled={press.pending} onClick={() => press.run(() => rpc.call("chief_automatic", { on: !automatic }))}>{automatic ? "Decide everything myself" : "Let the chief decide"}</SheetLink>
+    <SheetSays says={on ? `The chief decides ${count(many, "kind")}.` : "You decide everything."}>
+      <SheetLink disabled={pending} onClick={turn}>{on ? "Decide everything myself" : "Let the chief decide"}</SheetLink>
     </SheetSays>
   );
 }
 
 function KindsSheet({ records, compact }: { records: readonly DecisionRecord[]; compact: boolean }) {
   const navigate = useBbNavigate();
-  const chief = useChief();
+  const chief = useShownChief();
   const now = useMinute();
   const { stands } = useStands();
   const automatic = chief?.automatic ?? false;
@@ -138,7 +137,16 @@ function KindsSheet({ records, compact }: { records: readonly DecisionRecord[]; 
                 <ClaimRow
                   key={kind.id}
                   mark={<Mark name={MARK_OF[whoDecides(kind, automatic)]} />}
-                  claim={<KindName name={<SheetLink onClick={() => open(recordPath(kind.id))}>{kind.name}</SheetLink>} said={decidesSaid(kind, automatic)} />}
+                  claim={
+                    // Both wordings hold the row's room, so who decides turns with no row moved.
+                    <div className="grid *:[grid-area:1/1]">
+                      {[automatic, !automatic].map((each) => (
+                        <div key={String(each)} aria-hidden={each !== automatic} className={each === automatic ? undefined : "invisible"}>
+                          <KindName name={<SheetLink onClick={() => open(recordPath(kind.id))}>{kind.name}</SheetLink>} said={decidesSaid(kind, each)} />
+                        </div>
+                      ))}
+                    </div>
+                  }
                   proof={guessed.of > 0 ? <><NarrowWords>The chief guessed right</NarrowWords>{guessed.right} of {guessed.of}</> : "No guess yet"}
                 />
               );
@@ -158,11 +166,14 @@ export function DecisionsPage({ subPath }: PluginNavPanelProps) {
   const { records, failed, retry } = useRecords();
   const [page, part = null] = (subPath ?? "").split("/");
   const side = page === RECORD;
-  if (records === null) return <PageRoom>{failed ? <ReadFailed what="The decisions" why={failed} onRetry={retry} className={space.m[4]} /> : <EmptyState className={space.m[4]}>Reading the decisions…</EmptyState>}</PageRoom>;
+  const back = useWayBack();
+  const reads = useHeldSign(records === null && failed === null);
+  const place = useKeptPlace(reads || records === null ? null : `${DECISIONS_PATH}/${subPath}`);
+  if (reads || records === null) return <PageRoom><FirstRead what="The decisions" failed={failed} onRetry={retry} className={space.m[4]} /></PageRoom>;
   return (
     <PageRoom>
-      {compact ? null : <PageWord><TellPress aria-pressed={side} onClick={() => navigate.toPluginPanel(DECISIONS_PATH, side ? undefined : { subPath: recordPath() })}>{EVERY}</TellPress></PageWord>}
-      <div className="min-h-0 flex-1">
+      {compact ? null : <PageWord><TellPress aria-pressed={side} onClick={() => (side ? back(DECISIONS_PATH) : navigate.toPluginPanel(DECISIONS_PATH, { subPath: recordPath() }))}>{EVERY}</TellPress></PageWord>}
+      <div ref={place} className="min-h-0 flex-1">
         <TaskFrame label="The answers" side={side} wide={false} column={<AnswersColumn records={records} part={part} compact={compact} />}>
           <KindsSheet records={records} compact={compact} />
         </TaskFrame>

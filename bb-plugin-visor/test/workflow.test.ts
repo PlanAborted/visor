@@ -1,4 +1,4 @@
-// WORKFLOW.md's citations, and the guide's (docs/how-it-works.md), resolved in this checkout of visor: each names a file and a symbol in it
+// WORKFLOW.md's citations, the guide's (docs/how-it-works.md) and those of the UI rules (.claude/rules/plugin-ui.md), resolved in this checkout of visor: each names a file and a symbol in it
 // (`path#symbol`), and a symbol that moves or is renamed fails here instead of rotting in the prose.
 // In code, the symbol must be declared or named as a key or a string (a function, a tool's name, a handler);
 // elsewhere (a hook, a profile, a principle) the words after # must stand in the file as written.
@@ -11,6 +11,7 @@ const PLUGIN = process.cwd();
 const SETUP = resolve(PLUGIN, "..");
 const WORKFLOW = readFileSync(resolve(PLUGIN, "../WORKFLOW.md"), "utf8");
 const GUIDE = readFileSync(resolve(PLUGIN, "../docs/how-it-works.md"), "utf8");
+const UI_RULES = readFileSync(resolve(PLUGIN, "../.claude/rules/plugin-ui.md"), "utf8");
 const README = readFileSync(resolve(PLUGIN, "../README.md"), "utf8");
 const CODE = /\.(?:ts|tsx|mjs|js)$/;
 
@@ -67,6 +68,11 @@ test("every citation in WORKFLOW.md names a file and a symbol that is in it", ()
 test("every citation in the guide for people names a file and a symbol that is in it", () => {
   assert.ok(unresolved(GUIDE).length === 0, unresolved(GUIDE).join("\n"));
   assert.ok([...GUIDE.matchAll(/`[^`]*#[^`]+`/g)].length > 5, "the guide cites the code that holds its rules");
+});
+
+test("every citation in the rules of the plugin's UI names a file and a symbol that is in it", () => {
+  assert.deepEqual(unresolved(UI_RULES), []);
+  assert.ok([...UI_RULES.matchAll(/`[^`]*#[^`]+`/g)].length > 10, "the UI rules cite the code");
 });
 
 test("each diagram the README shows is one of the guide's, word for word, so the two copies cannot drift", () => {

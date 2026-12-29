@@ -4,12 +4,11 @@ import { useRpc } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
 import { CHANGE_CHANGED, changeKey, type ChangeNote, type ChangeState } from "../model";
 import { patchMark } from "../model/patch";
-import { useReadAgain, type Read } from "./data";
+import { useKeptRead, type Read } from "./data";
 import { useLive } from "./live";
 
 export function useChangeState(threadId: string): Read<ChangeState> {
-  const rpc = useRpc<typeof rpcContract>();
-  const [state, again] = useReadAgain(() => rpc.call("change_state", { threadId }), [rpc, threadId]);
+  const [state, again] = useKeptRead("change_state", { threadId });
   const heard = useCallback((payload: unknown) => {
     if ((payload as { threadId?: string } | null)?.threadId === threadId) again();
   }, [again, threadId]);

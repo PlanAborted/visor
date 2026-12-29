@@ -5,6 +5,7 @@
 // and the gallery measures this one closed, half open and open (measureFold in ui-gallery/checks.mjs).
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Icon } from "@/components/ui/icon";
+import { motion } from "@/components/ui/motion";
 import { cn } from "@/lib/utils";
 import { BLED, BLEED, COLUMNS, INSET, PROOF } from "./columns";
 import { control, corner, edge, frame, rhythm, sheetInk, sheetType } from "./tokens";
@@ -113,11 +114,11 @@ export function Fold({ title, holds = null, under = null, defaultOpen = false, s
     <div data-fold-part className="min-w-0">
       {open && place ? <Pinned row={row} title={title} holds={holds} onShut={shutFromPin} /> : null}
       <button ref={row} type="button" data-fold-row aria-expanded={open} onClick={turn} className={FOLD_ROW}>
-        <Icon name="ChevronRight" aria-hidden="true" className={cn(FOLD_SIGN, "transition-transform duration-[180ms] motion-reduce:transition-none", open && "rotate-90")} />
+        <Icon name="ChevronRight" aria-hidden="true" className={cn(FOLD_SIGN, motion.turn, open && "rotate-90")} />
         <FoldWords title={title} holds={holds} under={under} />
       </button>
       {/* An item brought into view stops under the pin (scroll-mt). The rows under it slide with its height, which a transform cannot give them: it moves what it is set on alone. */}
-      <div data-fold-body className={cn("-mr-2 -ml-9 grid transition-[grid-template-rows,opacity,visibility] duration-[180ms] ease-out motion-reduce:transition-none", open ? "grid-rows-[1fr]" : "invisible grid-rows-[0fr] opacity-0")}>
+      <div data-fold-body className={cn("-mr-2 -ml-9 grid", motion.slide, open ? "grid-rows-[1fr]" : "invisible grid-rows-[0fr] opacity-0")}>
         {/* Clipped, not hidden: a hidden box still scrolls sideways when a row in it is brought into view, and shifts every row. */}
         <div className="min-h-0 min-w-0 overflow-clip pr-2 pl-9">
           {drawn ? (

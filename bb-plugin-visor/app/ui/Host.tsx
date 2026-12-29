@@ -2,7 +2,7 @@
 // controls, so the gallery's checks skip what lies inside data-host-component, but for an element that spills past it.
 // bb widens a table up to the nearest ancestor that clips sideways, centred by negative margins: the Markdown wrapper
 // clips sideways, so a table stays inside its box and scrolls there.
-import { useContext, useEffect, useRef, useState, type ComponentProps } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { OnSheet } from "./Field";
@@ -68,33 +68,66 @@ export function SlackText({ children }: { children: string }) {
 /** A recording plays in place; anything else draws as a picture. */
 const RECORDING = /\.(mp4|mov|webm)$/i;
 
+/** A picture's own size, in its pixels. */
+interface Size {
+  width: number;
+  height: number;
+}
+/** The room of a picture this browser never drew: the shape of a window at a desk, as wide as the box. A taller one still moves what is under it, once. */
+const UNSEEN: Size = { width: 1600, height: 1000 };
+/** A file's size stays with the browser: a picture kept under its name is seldom drawn anew, and a new size replaces it. */
+const sizeKey = (threadId: string, file: string) => `work:picture:${threadId}:${file}`;
+function seenSize(threadId: string, file: string): Size {
+  const [width, height] = (window.localStorage.getItem(sizeKey(threadId, file)) ?? "").split("x").map(Number);
+  return width && height ? { width, height } : UNSEEN;
+}
+const sizeOf = (drawn: EventTarget | null): Size | null =>
+  drawn instanceof HTMLImageElement ? { width: drawn.naturalWidth, height: drawn.naturalHeight }
+  : drawn instanceof HTMLVideoElement ? { width: drawn.videoWidth, height: drawn.videoHeight }
+  : null;
+
 /**
  * One picture or recording on the thread's machine, open in a box, drawn by bb's Markdown so a press opens it at full
- * size. file is a path inside root, or an absolute path: bb serves either from the thread's machine. A file that does
+ * size. file is a path inside root, or an absolute path: bb serves either from the thread's machine; root is null while
+ * it is read. The box has the picture's room from the start, so what is under it stays where it is. A file that does
  * not load is named in a line in place of bb's broken image.
  */
-export function Picture({ threadId, root, file, caption }: { threadId: string; root: string; file: string; caption: string }) {
-  const [failed, setFailed] = useState(false);
+export function Picture({ threadId, root, file, caption }: { threadId: string; root: string | null; file: string; caption: string }) {
+  const [state, setState] = useState<"loading" | "drawn" | "failed">("loading");
+  const [room] = useState(() => seenSize(threadId, file));
   const onSheet = useContext(OnSheet);
-  // An image's error event does not bubble: the box hears it in the capture phase, from inside bb's renderer.
+  // These events of an image do not bubble: the box hears them in the capture phase, from inside bb's renderer, and
+  // from before the paint, as a picture the browser holds loads at once.
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const holder = box.current;
     if (!holder) return;
-    const fail = (event: Event) => {
-      if (event.target instanceof HTMLImageElement || event.target instanceof HTMLVideoElement) setFailed(true);
+    const drawn = ({ target }: Event) => {
+      const size = sizeOf(target);
+      if (!size) return;
+      setState("drawn");
+      if (size.width && size.height) window.localStorage.setItem(sizeKey(threadId, file), `${size.width}x${size.height}`);
     };
-    holder.addEventListener("error", fail, true);
-    return () => holder.removeEventListener("error", fail, true);
-  }, []);
-  if (failed) return <p data-picture-failed={file} className={cn("[overflow-wrap:anywhere]", onSheet ? sheetType.aside : type.label, tone.bad)}>The picture does not load: {file}</p>;
+    const fail = ({ target }: Event) => {
+      if (sizeOf(target)) setState("failed");
+    };
+    const heard = [["load", drawn], ["loadedmetadata", drawn], ["error", fail]] as const;
+    for (const [event, hear] of heard) holder.addEventListener(event, hear, true);
+    return () => {
+      for (const [event, hear] of heard) holder.removeEventListener(event, hear, true);
+    };
+  }, [threadId, file]);
+  if (state === "failed") return <p data-picture-failed={file} className={cn("[overflow-wrap:anywhere]", onSheet ? sheetType.aside : type.label, tone.bad)}>The picture does not load: {file}</p>;
   const path = file.split("/").map(encodeURIComponent).join("/");
+  const recording = RECORDING.test(file);
+  const from = root === null ? undefined : ({ threadId, rootPath: root, target: { kind: "thread-storage", threadId, path: "proof.md" } } as const);
   return (
     <div ref={box} className={cn("overflow-hidden [&_img]:my-0! [&_img]:block [&_img]:max-w-full [&_p]:m-0 [&_video]:max-w-full", radius.box, line.all, surface.box)}>
-      <Markdown
-        content={RECORDING.test(file) ? `<video controls src="${path}"></video>\n\n[Open the recording](${path})` : `![${caption}](${path})`}
-        experimental_document={{ threadId, rootPath: root, target: { kind: "thread-storage", threadId, path: "proof.md" } }}
-      />
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start *:[grid-area:1/1]">
+        {state === "loading" ? <span aria-hidden="true" className="block max-w-full" style={{ width: room.width, aspectRatio: `${room.width} / ${room.height}` }} /> : null}
+        {from ? <Markdown content={recording ? `<video controls src="${path}"></video>` : `![${caption}](${path})`} experimental_document={from} /> : null}
+      </div>
+      {recording ? <Markdown content={`[Open the recording](${path})`} experimental_document={from} /> : null}
     </div>
   );
 }

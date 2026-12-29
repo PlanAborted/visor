@@ -30,7 +30,7 @@
 // It builds the plugin (bb plugin build) and the page (Bun), writes <out>/report.md with the time each surface took
 // and each real-size seed's pane over its open-word budget (BUDGET, a report and never a failure), and exits 1 when a
 // check fails. Its own failures:
-// - still loading: a read of the plugin is still in flight, or draws a Loading spinner, 15 s on: nothing is captured.
+// - still loading: a read of the plugin is still in flight, or draws a Loading spinner or the place it will take, 15 s on: nothing is captured.
 // - no capture: the page could not draw the surface, or drew no region of the plugin.
 // - read failed: a page whose list read failed draws no alert saying so.
 // - crashed: a capture, or a surface, threw (a press that timed out): the line names it and what it waited for;
@@ -195,7 +195,7 @@ async function newPage(ctx) {
 
 /**
  * Waits until the surface drew a box (the probe draws none), no read of the plugin is in flight but the one held on
- * purpose, nothing else is on its way (fast/still.mjs) and no Loading spinner of the plugin is left (unless a read is held),
+ * purpose, nothing else is on its way (fast/still.mjs) and no Loading spinner of the plugin, or place it will take, is left (unless a read is held),
  * all of it at two reads of the page LOOK_MS apart; gives back why not when that does not happen within DRAW_MS. Node
  * polls: the page's own timers are clamped in a headless window, a 100 ms one firing after 250 ms or more.
  */
@@ -209,7 +209,7 @@ async function drawn(page, held = null) {
       pending: Object.entries(window.reads).filter(([name, n]) => n > 0 && name !== held).map(([name]) => name),
       drew: Boolean(window.visible) || [...document.querySelectorAll('[data-bb-plugin-root] > *')].some((el) => el.getBoundingClientRect().height > 0),
       coming: window.onItsWay(),
-      spinning: !held && Boolean(document.querySelector('[data-bb-plugin="visor"] [aria-label="Loading"]')),
+      spinning: !held && Boolean(document.querySelector('[data-bb-plugin="visor"] :is([aria-label="Loading"], [data-waits])')),
     }), held);
     if (state.failed) return `the page failed: ${state.failed}`;
     quiet = state.pending.length || !state.drew || state.spinning || state.coming.length ? 0 : quiet + 1;

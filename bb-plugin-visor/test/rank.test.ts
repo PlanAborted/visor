@@ -6,7 +6,7 @@ import { prioritiesSchema, type Priorities } from "../model/index.js";
 import { rankTasks, type RankRow } from "../read/rank.js";
 import { taskSchema } from "../model/index.js";
 import plugin from "../server.js";
-import { listedOpen, workHost } from "./support/host.js";
+import { listing, workHost } from "./support/host.js";
 import { call, refusal } from "./support/tools.js";
 
 const row = (threadId: string, stage: number, createdAt: number, waitsOn: string[] = [], lead: string | null = null): RankRow => ({ threadId, stage, createdAt, waitsOn, lead });
@@ -108,10 +108,9 @@ test("the menu's Priority sets a task's level and its place, and the chief holds
   const tasks = ["thr_a", "thr_b", "thr_c"];
   const { bb, harness } = workHost(t, {
     sdk: {
-      threads: {
-        list: listedOpen,
+      threads: listing({
         get: async ({ threadId }: { threadId: string }) => ({ id: threadId, title: threadId, projectId: "proj_1", parentThreadId: null, status: "idle", archivedAt: null, createdAt: tasks.indexOf(threadId) }),
-      },
+      }),
       projects: { list: async () => [] },
     } as never,
   });
@@ -138,10 +137,9 @@ test("a wait tied with visor_wait makes the task it waits on urgent, as a step's
   const tasks = ["thr_waiter", "thr_fix", "thr_other"];
   const { bb, harness } = workHost(t, {
     sdk: {
-      threads: {
-        list: listedOpen,
+      threads: listing({
         get: async ({ threadId }: { threadId: string }) => ({ id: threadId, title: threadId, projectId: "proj_1", parentThreadId: null, status: "idle", archivedAt: null, createdAt: tasks.indexOf(threadId) }),
-      },
+      }),
       projects: { list: async () => [] },
     } as never,
   });
@@ -172,14 +170,13 @@ test("visor_chief_start with unblocks ties the stuck task a wait on the new task
   const ASK = "Fix the fault the stuck task hit";
   const { bb, harness } = workHost(t, {
     sdk: {
-      threads: {
-        list: listedOpen,
+      threads: listing({
         get: async ({ threadId }: { threadId: string }) => ({ id: threadId, title: threadId, projectId: "proj_setup", parentThreadId: null, status: "idle", archivedAt: null, createdAt: threadId === "thr_new1" ? 30 : threadId === STUCK ? 10 : 20 }),
         timeline: async () => ({ rows: [{ kind: "conversation", role: "user", initiator: "user", senderThreadId: null, text: ASK, createdAt: 1 }], timelinePage: { olderCursor: null } }),
         update: async () => ({}),
         spawn: async () => ({ id: "thr_new1" }),
         send: async () => ({}),
-      },
+      }),
       environments: { get: async () => ({ id: "env_1", hostId: "host_1", path: process.cwd() }) },
       projects: { list: async () => [{ id: "proj_setup", name: "setup", sources: [{ type: "local_path", hostId: "host_1", path: "/code/setup", isDefault: true }] }] },
     } as never,
@@ -224,10 +221,9 @@ test("a landed, merged or agreed task holds no place, so the live tasks read 1 a
   const tasks = Object.keys(seeded);
   const { bb, harness } = workHost(t, {
     sdk: {
-      threads: {
-        list: listedOpen,
+      threads: listing({
         get: async ({ threadId }: { threadId: string }) => ({ id: threadId, title: threadId, projectId: "proj_1", parentThreadId: null, status: "idle", archivedAt: null, createdAt: tasks.indexOf(threadId) }),
-      },
+      }),
       projects: { list: async () => [] },
     } as never,
   });

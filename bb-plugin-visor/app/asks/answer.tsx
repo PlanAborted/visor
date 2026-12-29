@@ -21,6 +21,7 @@ import { briefOf } from "../Brief";
 import { groundingOf, picturedOf, SourceProof } from "../Grounding";
 import { ShowBack, useShowSend } from "../ShowAction";
 import { Button, ClaimRow, Claims, Failed, OwnWordsPress, Sheet, SheetBar, SheetChoice, SheetPart, SheetQuestion, rhythm, sheetInk, sheetType, space, QuietPress, TicketKey, useAct, Words, type FoldPart } from "../ui";
+import { goesOn } from "../ui/Sheet";
 import { asClaudeAsked, EarlierDecision, OwnWords, restsPart, undone, useHoldsRow, useWordsField } from "./parts";
 import { roundParts } from "./react";
 import type { AskSheet } from "./sheet";
@@ -197,7 +198,9 @@ function InterviewSheet({ threadId, task, interview, branch }: { threadId: strin
     );
   };
   const send = () => {
-    if (sent && !taken) press.run(() => answer(sent.words));
+    if (!sent || taken) return;
+    goesOn();
+    press.run(() => answer(sent.words));
   };
   const question = branch.plain ?? branch.question;
   const rewritten = branch.at !== shownAt;

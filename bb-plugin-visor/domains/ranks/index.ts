@@ -4,7 +4,7 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { HoldHow, PRIORITY, RANKS_CHANGED, SLOTS_CHANGED, prioritiesSchema, prioritySchema, warnAwake, type FitTag, type HostClient, type Priorities, type Priority, type Ranked, type RpcInput, type SlotRun, type Task, type TaskSlotWait } from "../../model/index.js";
 import type { Repos } from "../repos/index.js";
-import { mapAtOnce, type Command } from "../../kernel/index.js";
+import { listedThreads, mapAtOnce, type Command } from "../../kernel/index.js";
 import { code, type Notice } from "../../kernel/notice.js";
 import { STAGES, hasLanded, stageOf } from "../../read/move.js";
 import { rankTasks, type RankRow } from "../../read/rank.js";
@@ -26,7 +26,7 @@ export interface RanksDeps {
   host: HostClient;
   /** heavy-suite's path on each host, as the tools setting names it. */
   heavySuite(): Promise<string>;
-  reposOf: Repos["reposOf"];
+  foldersOf: Repos["foldersOf"];
   /** The order changed: what serves by rank looks again (the chief's session cap). */
   changed(): void;
   /** Send the chief a notice: about a task, sent as from its thread, or, with null, from the plugin. */
@@ -77,10 +77,9 @@ export function createRanks(bb: BbPluginApi, deps: RanksDeps) {
   const read = async (): Promise<Priorities> => prioritiesSchema.parse((await bb.storage.kv.get<unknown>(PRIORITY_KEY)) ?? {});
 
   /** An open task as the order reads it, or null for the chief, an archived thread and a finished task: a landed one whose after-landing steps are left included, so it waits behind every live task. */
-  async function rowOf(threadId: string, mainWaits: Map<string, string[]>): Promise<RankRow | null> {
-    if (threadId === deps.chiefId()) return null;
-    const thread = await bb.sdk.threads.get({ threadId });
-    if (thread.archivedAt) return null;
+  async function rowOf(thread: { id: string; archivedAt: number | null; createdAt: number }, mainWaits: Map<string, string[]>): Promise<RankRow | null> {
+    const threadId = thread.id;
+    if (threadId === deps.chiefId() || thread.archivedAt) return null;
     const task = await deps.readTask(threadId);
     if (task && (hasLanded(task) || stageOf(task) === STAGES.length)) return null;
     // A stopped or deferred task makes nothing it waits on urgent: no one takes it up until the user's word. A paused one
@@ -95,9 +94,12 @@ export function createRanks(bb: BbPluginApi, deps: RanksDeps) {
   /** Every open task the order can read, a few at a time: one that cannot be read holds no rank, and the log says why. */
   async function rows(): Promise<RankRow[]> {
     const mainWaits = await deps.mainWaits();
-    const read = await mapAtOnce(await deps.openThreads(), (threadId) =>
-      rowOf(threadId, mainWaits).catch((cause) => {
-        bb.log.warn(`${threadId} holds no rank: it could not be read: ${String(cause)}`);
+    const open = await deps.openThreads();
+    const listed = await listedThreads(bb, open);
+    for (const threadId of open) if (!listed.has(threadId)) bb.log.warn(`${threadId} holds no rank: bb lists no such thread`);
+    const read = await mapAtOnce([...listed.values()], (thread) =>
+      rowOf(thread, mainWaits).catch((cause) => {
+        bb.log.warn(`${thread.id} holds no rank: it could not be read: ${String(cause)}`);
         return null;
       }),
     );
@@ -152,13 +154,13 @@ export function createRanks(bb: BbPluginApi, deps: RanksDeps) {
   async function choose(threadId: string, level: Priority): Promise<void> {
     if (threadId === deps.chiefId()) throw new Error("The chief holds no priority: it drives the tasks");
     const listed = (await deps.openThreads()).includes(threadId);
-    if (!listed || !(await rowOf(threadId, new Map()))) throw new Error("Only an open task not yet landed, merged or agreed holds a priority");
+    if (!listed || !(await rowOf(await bb.sdk.threads.get({ threadId }), new Map()))) throw new Error("Only an open task not yet landed, merged or agreed holds a priority");
     await setByUser(threadId, level);
   }
 
   const handlers = {
     ranks_all: () => ranks(),
-    slot_waits: () => slotWaits(),
+    slot_waits: async () => (landed ? waits : slotWaits()),
     priority_set: async ({ threadId, level }: RpcInput<"priority_set">) => {
       await choose(threadId, level);
       return null;
@@ -183,18 +185,22 @@ export function createRanks(bb: BbPluginApi, deps: RanksDeps) {
 
   /** Each folder an open task works in: its own worktree and each repo it linked. One that cannot be read is logged. */
   async function places(): Promise<Place[]> {
-    const found: Place[] = [];
-    for (const threadId of await deps.openThreads()) {
-      if (threadId === deps.chiefId()) continue;
+    const listed = await listedThreads(bb, await deps.openThreads());
+    const found = await mapAtOnce([...listed.values()], async ({ id: threadId, environmentHostId: hostId, environmentPath: path }): Promise<Place[]> => {
+      if (threadId === deps.chiefId()) return [];
       const task = await deps.readTask(threadId);
-      if (!task) continue;
-      const { hostId, repos } = await deps.reposOf(threadId, task).catch((cause) => {
+      if (!task) return [];
+      if (!hostId || !path) {
+        bb.log.warn(`${threadId}'s folders are not read for its rank: its thread has no folder`);
+        return [];
+      }
+      const folders = await deps.foldersOf({ hostId, path }, task).catch((cause) => {
         warnAwake(bb.log, `${threadId}'s folders are not read for its rank`, cause);
-        return { hostId: "", repos: [] };
+        return [];
       });
-      for (const repo of repos) found.push({ hostId, folder: repo.path, threadId, swarm: task.part?.lead ?? (task.swarm ? threadId : "") });
-    }
-    return found;
+      return folders.map((folder) => ({ hostId, folder, threadId, swarm: task.part?.lead ?? (task.swarm ? threadId : "") }));
+    });
+    return found.flat();
   }
   const byHost = (all: readonly Place[]) => {
     const grouped = new Map<string, Place[]>();
@@ -271,6 +277,8 @@ export function createRanks(bb: BbPluginApi, deps: RanksDeps) {
   }
 
   let waits: TaskSlotWait[] = [];
+  /** Whether the last read landed: the page is given its waits, and asks for a read of its own before the first one and after one that failed. */
+  let landed = false;
   /** The slots whose queue the chief heard of: a queue reaches it once, until no counted run waits for the slot. */
   const told = new Set<string>();
   const slotName = ({ slot, swarm }: Pick<SlotLine, "slot" | "swarm">) => (swarm ? `${slot} slot of the swarm ${code(swarm)}` : `${slot} slot`);
@@ -335,7 +343,10 @@ export function createRanks(bb: BbPluginApi, deps: RanksDeps) {
    * task, shows nothing.
    */
   async function readWaits(): Promise<TaskSlotWait[]> {
-    const lines = await slots();
+    const lines = await slots().catch((cause: unknown) => {
+      landed = false;
+      throw cause;
+    });
     const found: TaskSlotWait[] = [];
     for (const line of lines) {
       if (line.state !== "waits" || !line.task) continue;
@@ -343,6 +354,7 @@ export function createRanks(bb: BbPluginApi, deps: RanksDeps) {
       if (!holder || holder.task === line.task) continue;
       found.push({ threadId: line.task, since: line.since * MS_PER_SECOND, holder: holder.name });
     }
+    landed = true;
     if (JSON.stringify(found) !== JSON.stringify(waits)) {
       waits = found;
       bb.realtime.publish(SLOTS_CHANGED, {});

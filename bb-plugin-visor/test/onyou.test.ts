@@ -828,6 +828,12 @@ test("a closed task shows its final move: landed on main, merged, or closed", ()
   assert.deepEqual(read(undefined), ["resting", "Closed"]);
 });
 
+test("work left off main asks the user once its thread closed, and not before the read that can say it landed", () => {
+  const closed = { working: false, pending: false, archived: true };
+  assert.equal(moveOf(built(), closed).group, "needs-you");
+  assert.equal(moveOf(built(), { ...closed, settling: true }).group, "resting");
+});
+
 test("Done lists the tasks closed within its reach, newest first: an archived thread with no task record is not drawn", () => {
   const closed = { working: false, pending: false, archived: true };
   const thread = (id: string, parentThreadId: string | null, archivedAt: number | null) => ({ id, parentThreadId, archivedAt, hasPendingInteraction: false, status: "idle" });

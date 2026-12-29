@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { CHIEF_CHANGED, goSchema, importedRecordSchema, itemKey, line, optionSchema, recordKindSchema, triedSchema, whyNotSchema, type Brought, type Decision, type GoFacts, type RpcInput, type StoreNeed, type Task, groundingId, type HostClient, type WorkAccount } from "../../model/index.js";
-import { code, deciderOf, DraftTool, messageOf, push, quoted, refuse, TERMINAL_NOT_FOUND, typedSince, untilAborted, unvoiced, USER_ANSWERED, VOICE_FIRST, WRITING_RULES, type Command, type Kernel, type StandIn } from "../../kernel/index.js";
+import { code, deciderOf, DraftTool, messageOf, quoted, refuse, tellFault, TERMINAL_NOT_FOUND, typedSince, untilAborted, unvoiced, USER_ANSWERED, VOICE_FIRST, WRITING_RULES, type Command, type Kernel, type StandIn } from "../../kernel/index.js";
 import type { ActsDeps } from "../acts/index.js";
 import { PART_ACTS_NONE } from "../../read/split.js";
 import { switchQuestion, switchRefusal, SwitchRefused, type Tasks } from "../tasks/index.js";
@@ -181,20 +181,11 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
   /** Bring a failed write of the record to the chief and the phone, each once, with each line it did not keep. */
   async function unsaved(threadId: string, lost: readonly string[], cause: string): Promise<void> {
     const fault = `The decision record did not save on task ${threadId}: ${cause}\n${lost.map((line) => `- ${line}`).join("\n")}`;
-    bb.log.error(fault);
-    const tellChief = async () => {
+    await tellFault(bb, { title: "Decision record not saved", body: fault, threadId }, async (text) => {
       const chief = deps.chief();
       if (!chief) throw new Error("the chief is not loaded");
-      await chief.fault(fault);
-    };
-    await Promise.all([
-      tellChief().catch((error: unknown) =>
-        bb.log.error(`the chief was not told the decision record failed: ${messageOf(error)}`),
-      ),
-      push(bb, { title: "Decision record not saved", body: fault, threadId }).catch((error: unknown) =>
-        bb.log.error(`the phone was not told the decision record failed: ${messageOf(error)}`),
-      ),
-    ]);
+      await chief.fault(text);
+    });
   }
 
   bb.agents.registerTool({
@@ -803,6 +794,19 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
       const terminal = written.decisions.find((each) => each.id === id)?.terminal ?? null;
       // Followed before the notice, which can fail: the command runs, and its end is recorded all the same.
       if (terminal) outsidePress(() => watchGo(threadId, id, terminal));
+      // Kept before the notice, which waits on bb: the page takes an answer back by its record.
+      await remember(threadId, task, [
+        {
+          item: itemKey("question", id),
+          kind: "question",
+          question: decision.question,
+          options: decision.options.map((each) => each.label),
+          choice: option?.label ?? own ?? "",
+          recommended: option ? choice === 0 : null,
+          note: option ? note : null,
+          reversible: decision.reversible,
+        },
+      ]);
       await notice(
         threadId,
         {
@@ -824,18 +828,6 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
       );
       // The session may have rested between the answer's write and its notice: it works on the answer only from here.
       if (decision.command === null && decision.toChange === null) written = await updateTask(threadId, (latest) => heldFrom(latest, Date.now()));
-      await remember(threadId, task, [
-        {
-          item: itemKey("question", id),
-          kind: "question",
-          question: decision.question,
-          options: decision.options.map((each) => each.label),
-          choice: option?.label ?? own ?? "",
-          recommended: option ? choice === 0 : null,
-          note: option ? note : null,
-          reversible: decision.reversible,
-        },
-      ]);
       return written;
     },
 

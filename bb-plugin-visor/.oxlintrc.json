@@ -9,6 +9,8 @@
     "design-system/one-fold": "error",
     "design-system/one-act": "error",
     "design-system/act-says-failure": "error",
+    "design-system/press-is-marked": "error",
+    "design-system/one-movement": "error",
     "no-restricted-imports": [
       "error",
       {

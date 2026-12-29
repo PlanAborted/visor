@@ -1,5 +1,5 @@
 // The press tests find the faults they are there for, on a page of this test's own: a press that ends nowhere, a dead one, one
-// that names no act, a page read too soon, and a run the time cut to nothing. A fault names its press and leaves its trace.
+// that names no act, one with no mark under the finger, a page read too soon, and a run the time cut to nothing. A fault names its press and leaves its trace.
 // It needs the installed Chrome. Run: node --test ui-gallery/walk.test.mjs
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -16,9 +16,11 @@ const PAGE = `<!doctype html><div data-bb-plugin="visor"><p id="said">Nothing ye
 const said = document.getElementById('said'), buttons = document.getElementById('buttons');
 const send = (name) => fetch('/api/v1/plugins/visor/rpc/' + name, { method: 'POST' });
 const button = (does) => { const b = document.createElement('button'); b.textContent = 'Save'; b.onclick = () => { window.visorPressed?.('Save'); does(b); }; buttons.append(b); };
+if (!location.pathname.endsWith('unmarked')) addEventListener('pointerdown', (event) => event.target.setAttribute('data-pressed', ''));
 const late = () => { said.textContent = 'Reading the tasks\\u2026'; setTimeout(() => send('tasks_all').then(() => { said.textContent = 'The task is drawn'; }), 1500); };
 const DOES = {
   saves: () => button(() => send('save').then(() => { said.textContent = 'Saved'; })),
+  unmarked: () => button(() => send('save').then(() => { said.textContent = 'Saved'; })),
   loses: () => button(() => send('save')),
   dead: () => button(() => {}),
   late,
@@ -45,7 +47,7 @@ writeFileSync(join(root, 'seeded.json'), '{"chief":"thr_chief"}');
 const pressOf = (page, ends) => `${page}: { walk: ({ press }) => press({ name: 'save', on: '/plugins/visor/${page}', press: 'Save' }, ${ends}) }`;
 const drawnOf = (page) => `${page}: { walk: ({ trial, shown }) => trial('drawn', '/plugins/visor/${page}', async (at, fault) => { const text = await shown(at); if (!text.includes('The task is drawn')) fault(text); }) }`;
 writeFileSync(join(gallery, 'walk', 'pages.mjs'), `export const screens = {
-  ${[pressOf('saves', "{ act: 'save', shows: 'Saved' }"), pressOf('loses', "{ act: 'save', shows: 'Saved' }"), pressOf('dead', "{ act: null, shows: 'Nothing yet' }"), pressOf('unsaid', "{ shows: 'Saved' }"), drawnOf('late'), drawnOf('busy')].join(',\n  ')},
+  ${[pressOf('saves', "{ act: 'save', shows: 'Saved' }"), pressOf('unmarked', "{ act: 'save', shows: 'Saved' }"), pressOf('loses', "{ act: 'save', shows: 'Saved' }"), pressOf('dead', "{ act: null, shows: 'Nothing yet' }"), pressOf('unsaid', "{ shows: 'Saved' }"), drawnOf('late'), drawnOf('busy')].join(',\n  ')},
 };`);
 
 /** A run of these screens: its exit code, what it printed, and what each test left for press-walk --list. */
@@ -70,13 +72,14 @@ describe('the press tests', { concurrency: true }, () => {
       ['desk', 'phone'].map((width) => ({ width, name: 'save', on: '/plugins/visor/saves', kind: 'press', pressed: ['Save'], ok: true })));
   });
 
-  test('a press that ends nowhere, a dead one and one that names no act each fail by name, with a trace', async () => {
-    const { status, printed, tried } = await walk('bad', ['loses', 'dead', 'unsaid']);
+  test('a press that ends nowhere, a dead one, one that names no act and one with no mark under the finger each fail by name, with a trace', async () => {
+    const { status, printed, tried } = await walk('bad', ['loses', 'dead', 'unsaid', 'unmarked']);
     assert.equal(status, 1, printed);
     assert.match(printed, /^FAULT loses desk save\n +.*does not show Saved/m);
     assert.match(printed, /^FAULT dead phone save\n +.*a dead press would pass/m);
     assert.match(printed, /^FAULT unsaid desk save\n +.*its walk says no act/m);
-    assert.match(printed, /^6 results, 6 with a fault: /m);
+    assert.match(printed, /^FAULT unmarked phone save\n +.*a mark shows under the finger/m);
+    assert.match(printed, /^8 results, 8 with a fault: /m);
     for (const { trace } of tried('loses')) assert.ok(existsSync(trace), `no trace at ${trace}`);
   });
 
@@ -90,6 +93,6 @@ describe('the press tests', { concurrency: true }, () => {
   test('a screen that no walk has fails the run, and names the ones there are', async () => {
     const { status, printed } = await walk('gone', ['saves', 'savse']);
     assert.equal(status, 1);
-    assert.match(printed, /no screen savse; the screens are states-stand, saves, loses, dead/);
+    assert.match(printed, /no screen savse; the screens are states-stand, saves, unmarked, loses, dead/);
   });
 });

@@ -1,13 +1,20 @@
 // The threads that came to rest a moment ago, as this window saw them do it: the plugin sends most of them on within
 // SETTLE_MS, so the list and the page do not call one stopped before. It counts by the window's own clock from the change
-// it saw, as a phone's clock and the server's can differ by more than that.
-import { useLayoutEffect, useRef, useState } from "react";
-import { isWorking } from "../read/move";
-import { SETTLE_MS } from "../read/turn";
+// it saw, as a phone's clock and the server's can differ by more than that. A thread that closed settles as well, until
+// what closed it is read: bb says that it closed before visor's read says that its work landed.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { isWorking } from "../read/move.js";
+import { SETTLE_MS } from "../read/turn.js";
 import type { Task } from "../model";
 
 type Mark = [works: boolean, ended: number | null];
 const NONE: ReadonlySet<string> = new Set();
+interface Seen {
+  id: string;
+  status: string;
+  isArchived: boolean;
+}
+const idsIn = (ids: string): string[] => ids.split(" ").filter(Boolean);
 
 /** What tells one rest of a session from the next: whether it works, and how many commands of its Goes ended, null before its task is read. */
 const markOf = (thread: { status: string }, task: Pick<Task, "decisions"> | null | undefined): Mark =>
@@ -15,8 +22,29 @@ const markOf = (thread: { status: string }, task: Pick<Task, "decisions"> | null
 /** A task read for the first time is no change of its session. */
 const differ = ([worked, had]: Mark, [works, has]: Mark): boolean => worked !== works || (had !== null && has !== null && had !== has);
 
-/** The ids of the threads that changed so within the last SETTLE_MS. A thread the window sees for the first time settled before. */
-export function useSettling(threads: readonly { id: string; status: string }[], taskOf: (threadId: string) => Pick<Task, "decisions"> | null | undefined): ReadonlySet<string> {
+/**
+ * The threads that closed in front of the user and whose tasks were not read since. `readSince` ends once a read that
+ * began after the closing did. Known in the draw that shows it closed: a page that took it for closed for one draw would
+ * build another sheet, and the press on the one before would forget that it runs.
+ */
+function useClosing(threads: readonly Seen[], readSince: (threadId: string) => Promise<void>): string {
+  const [open, setOpen] = useState(NONE);
+  const opened = threads.filter((thread) => !thread.isArchived && !open.has(thread.id));
+  if (opened.length > 0) setOpen(new Set([...open, ...opened.map((thread) => thread.id)]));
+  const closing = threads.filter((thread) => thread.isArchived && open.has(thread.id)).map((thread) => thread.id).join(" ");
+  const read = useRef(readSince);
+  useEffect(() => {
+    read.current = readSince;
+  });
+  useEffect(() => {
+    for (const id of idsIn(closing)) void read.current(id).then(() => setOpen((was) => new Set([...was].filter((each) => each !== id))));
+  }, [closing]);
+  return closing;
+}
+
+/** The ids of the threads that changed so within the last SETTLE_MS, or are closing. A thread the window sees for the first time settled before. */
+export function useSettling(threads: readonly Seen[], taskOf: (threadId: string) => Pick<Task, "decisions"> | null | undefined, readSince: (threadId: string) => Promise<void>): ReadonlySet<string> {
+  const closing = useClosing(threads, readSince);
   const [settling, setSettling] = useState(NONE);
   const before = useRef(new Map<string, Mark>());
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
@@ -38,5 +66,5 @@ export function useSettling(threads: readonly { id: string; status: string }[], 
     const held = timers.current;
     return () => held.forEach(clearTimeout);
   }, []);
-  return settling;
+  return useMemo(() => (closing === "" ? settling : new Set([...settling, ...idsIn(closing)])), [settling, closing]);
 }

@@ -13,7 +13,7 @@
 // heading, doubled, host, folded, picture, unpressed, marks, bare.
 // The gallery adds its own, on what it could capture:
 // - read failed: a page whose list read failed draws no alert saying so.
-// - still loading: a read of the plugin is still in flight, or draws a Loading spinner, 60 s on: nothing is captured.
+// - still loading: a read of the plugin is still in flight, or draws a Loading spinner or the place it will take, 60 s on: nothing is captured.
 //   A wait lost while the practice bb answered nothing (stall.mjs) is tried again, and the line names that stall.
 // - no capture: a pane the gallery opened is not the one the page or bb shows, or a capture holds no region of the plugin.
 // - new thread: bb's sidebar draws a New thread button (the visor plugin's Rail draws none), its rail draws no
@@ -161,7 +161,7 @@ const pendingReads = (page, held = null) => [...new Set([...inFlight.get(page)].
 const stalls = new WeakMap();
 /**
  * Waits until no read of the plugin is in flight, but the one held on purpose, two frames apart, and then until no
- * Loading spinner of the plugin is left and each of its pictures loaded or failed: one on its way has no height; false when that does not happen within DRAW_MS, tried again while bb stalled.
+ * Loading spinner of the plugin, or place it will take, is left and each of its pictures loaded or failed: one on its way has no height; false when that does not happen within DRAW_MS, tried again while bb stalled.
  */
 async function drawn(page, held = null) {
   const { done, stalled } = await patiently(clock, () => drawnOnce(page, held));
@@ -188,7 +188,7 @@ async function drawnOnce(page, held) {
     const images = [...document.querySelectorAll('[data-bb-plugin="visor"] img')];
     // bb loads a picture only as it comes near the view, and one further down has no height until then.
     for (const image of images) if (image.loading === 'lazy') image.loading = 'eager';
-    return !document.querySelector('[data-bb-plugin="visor"] [aria-label="Loading"]') && images.every((image) => image.complete);
+    return !document.querySelector('[data-bb-plugin="visor"] :is([aria-label="Loading"], [data-waits])') && images.every((image) => image.complete);
   }, null, { timeout: Math.max(1, until - Date.now()) })
     .then(() => true, () => false);
 }

@@ -1061,6 +1061,12 @@ and its `README.md` says how a change reaches the other laptop.
   `--list` prints every press and state in the code beside what the last walks tried, and a press no walk takes stands
   there as left out. `bin/check` runs `--brief` on the screens a change reaches (`./bin/check#walked_by_change`), all of them for a shared file of the UI (`./ui-gallery/practice/reached.mjs#RUNS_ALL`) or one that no walk names, for
   two minutes, and `./bin/ui-gallery-nightly#walk` walks every screen of the checkout it runs in.
+- `./bin/feel [journey ...]`: times what the user feels, on such a practice bb: how soon each press answers from the moment the
+  finger lands, which signs of a wait flash, and what jumps, at 390 and 1440 wide, on a fast bb and on one whose every answer
+  comes 1.5 s later, and one journey in WebKit. A journey is an entry of `./ui-gallery/feel/journeys.mjs#journeysOf`, and a press over
+  `./ui-gallery/feel/report.mjs#LATE_MS` fails the run. `--film` leaves a video of each, and `--beside` sets a run beside an earlier
+  one. It is no part of `bin/check`: a session runs it when it changes how a press answers or a page opens
+  (`.claude/rules/plugin-ui.md`), and a whole run has a budget (`./bin/feel#BUDGET`).
 - `./bin/practice-fence open [<worktree>]`: the practice bb of that walk, which nothing can leave
   (`./ui-gallery/practice/fence.sb`): it reaches its own two ports alone of any network, writes in its own folder alone, and reads nothing else of the user's home but
   the programs it runs, and gh, acli

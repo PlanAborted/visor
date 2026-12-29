@@ -74,12 +74,42 @@ async function set(on, record) {
   const said = await ask('plugins/visor/cli', 'POST', { argv });
   if (said.exitCode !== 0) throw new Error(`bb visor set ${on}: ${JSON.stringify(said).slice(0, 300)}`);
 }
+/** The presses that the plugin answers before their message reaches the session: those its server wraps in `kept`. */
+const TOLD_LATER = new Set([...fs.readFileSync(path.join(import.meta.dirname, '../bb-plugin-visor/server.ts'), 'utf8').matchAll(/^\s*(\w+): kept\(/gm)].map(([, name]) => name));
+if (TOLD_LATER.size === 0) throw new Error('bb-plugin-visor/server.ts wraps no press in kept: the walks cannot tell which message comes late');
+/** When these pages last made a press whose message comes after its answer, or 0. One that failed sends none. */
+async function toldLast(pages) {
+  const acts = pages.flatMap(({ net }) => (net?.acts ?? []).filter(({ name }) => TOLD_LATER.has(name)).map((act) => ({ ...act, over: !net.asked.has(act.request) })));
+  const made = await Promise.all(acts.map(async ({ request, at, over }) => (!over || (await request.response().catch(() => null))?.ok() ? at : 0)));
+  return Math.max(0, ...made);
+}
 const threadOf = (id) => ask(`threads/${id}`);
-/** Whether the last turn a thread was asked for is over: its status can still say so before that turn starts. */
-const restsAgain = async (id) => {
+/** The last turn a thread was asked for, and whether it is over: its status can say that it rests before that turn starts. */
+async function lastTurn(id) {
   const turns = (await ask(`threads/${id}/events?limit=20&order=desc`)).filter(({ type }) => type === 'client/turn/requested' || type === 'turn/completed');
-  return turns.length === 0 || turns[0].type === 'turn/completed';
-};
+  const asked = turns.find(({ type }) => type === 'client/turn/requested');
+  return { at: asked?.createdAt ?? 0, byUser: asked?.data.initiator === 'user', over: turns.length === 0 || turns[0].type === 'turn/completed' };
+}
+/** Whether the plugin sends a session on once it rests, as its sendOn reads the task (domains/sessions/index.ts). */
+async function isSentOn(id) {
+  const { moveOf } = await import(path.join(import.meta.dirname, '../bb-plugin-visor/read/move.ts'));
+  const task = await rpc('task_get', { threadId: id });
+  const next = task && moveOf(task, { working: false, pending: false });
+  return next?.group === 'needs-you' && next.action !== null && !next.fact;
+}
+/**
+ * Waits until a sample's session rests for good after a test: the message of its last press came, that turn is over, and so
+ * is the one the plugin then sends it on with, which came up to 4 s after the first on a busy practice bb (2026-12-28).
+ * A closed task is told nothing.
+ */
+async function restsAgain(id, began, told) {
+  const closed = async () => Boolean((await threadOf(id)).archivedAt);
+  await until(async () => (await lastTurn(id)).at >= told || (await closed()));
+  await until(async () => {
+    const { at, byUser, over } = await lastTurn(id);
+    return over && (at < began || !byUser || (await closed()) || !(await isSentOn(id)));
+  });
+}
 /** Sets the pull requests of a sample as they began: the stand-in keeps what a press did to one in a file of its own. */
 const freshPulls = (task) => { for (const { number } of task?.opened ?? []) fs.rmSync(path.join(ROOT, 'pulls', `${number}.json`), { force: true }); };
 /** Whether something holds within a time. */
@@ -168,7 +198,7 @@ async function open(on, from = null) {
   page.on('request', (request) => {
     net.asked.set(request, Date.now());
     if (!RPC.test(request.url())) return;
-    net.acts.push({ name: RPC.exec(request.url())[1], request });
+    net.acts.push({ name: RPC.exec(request.url())[1], request, at: Date.now() });
     const what = `${request.url()} ${request.postData()}`;
     if (net.read.has(what)) return;
     net.read.add(what);
@@ -191,7 +221,7 @@ async function settled(page) {
   await page.locator(REGION).first().waitFor({ state: 'attached', timeout: DRAW_MS });
   const drawnBy = Date.now() + ASKED_MS;
   const landed = () => page.net.flying.size === 0 ? Date.now() - page.net.last > QUIET_MS : Date.now() > drawnBy && [...page.net.flying].every((request) => page.net.asked.get(request) > drawnBy);
-  const drew = await until(async () => landed() && (await page.locator(`${REGION} [aria-label="Loading"]`).count()) === 0 && (await page.locator(REGION).getByText(FIRST_READ).count()) === 0, DRAW_MS);
+  const drew = await until(async () => landed() && (await page.locator(`${REGION} :is([aria-label="Loading"], [data-waits])`).count()) === 0 && (await page.locator(REGION).getByText(FIRST_READ).count()) === 0, DRAW_MS);
   if (!drew) throw new Error(`the page did not draw in ${DRAW_MS} ms: ${[...page.net.asked].map(([each, at]) => `${asks(each)} for ${Date.now() - at} ms`).join(', ')}`);
 }
 
@@ -200,6 +230,20 @@ export function toolsAt(width) {
   const phone = width === 'phone';
   const hit = (thing) => (phone ? thing.tap() : thing.click());
   const thingOf = (page, { press: of, role = 'button', sidebar }) => (typeof of === 'function' ? of(page) : page.locator(placeOf({ sidebar })).getByRole(role, { name: of })).filter({ visible: true }).first();
+
+  /**
+   * Presses a thing and gives back whether it took the mark under the finger (app/ui/pressed.ts); true for what bb draws
+   * and for a text field, which visor does not mark. The mark is gone again before the page can be asked, so the page keeps that it was there.
+   */
+  async function hitMarked(page, thing) {
+    await thing.evaluate((el, region) => {
+      window.walkMarked = el.closest(region) === null || el.matches('textarea, input:not([type=checkbox], [type=radio])');
+      const marks = ({ target }) => target.hasAttribute('data-pressed') && (target.contains(el) || el.contains(target));
+      new MutationObserver((changes) => { window.walkMarked ||= changes.some(marks); }).observe(el.getRootNode(), { subtree: true, attributeFilter: ['data-pressed'] });
+    }, REGION);
+    await hit(thing);
+    return page.evaluate(() => window.walkMarked);
+  }
 
   /** Taps one place twice, as a hurried finger does, whatever stands there the second time. */
   async function twice(page, thing) {
@@ -232,11 +276,14 @@ export function toolsAt(width) {
     test(name, { ...(lock.length > 0 ? { lock } : {}), annotation: [{ type: 'kind', description: kind }, { type: 'on', description: on }] }, async () => {
       if (timeout) test.setTimeout(timeout);
       if (!isPath(on)) await fresh(on);
+      const began = Date.now();
       try { await work(); } finally {
         // The next test sets the sample anew: what this one asked of the server lands before.
         const asked = now.context.pages().flatMap((page) => [...(page.net?.asked.keys() ?? [])]).filter((request) => request.method() === 'POST');
         await Promise.race([Promise.all(asked.map((request) => request.response().catch(() => null))), new Promise((done) => { setTimeout(done, LANDS_MS); })]);
-        if (!isPath(on) && !sampleOf(on).live) await until(() => restsAgain(sampleOf(on).thread), LANDS_MS);
+        if (!isPath(on) && !sampleOf(on).live) {
+          await restsAgain(sampleOf(on).thread, began, await toldLast(now.context.pages()));
+        }
       }
     });
   };
@@ -261,7 +308,8 @@ export function toolsAt(width) {
     const [callsBefore, actsBefore] = [calls().length, page.net.acts.length];
     const ended = () => missing(page, ends, target.on, callsBefore);
     expect(await ended(), 'something of its end does not hold before the press, or a dead press would pass').not.toEqual([]);
-    await hit(thing);
+    const marked = await hitMarked(page, thing);
+    expect.soft(marked, 'a mark shows under the finger').toBe(true);
     await expect.poll(ended, { message: 'where the press ends', timeout: ENDS_MS, intervals: [LOOK_MS] }).toEqual([]);
     const acts = page.net.acts.slice(actsBefore);
     if (ends.act) expect(acts.map((each) => each.name), 'the calls it made').toContain(ends.act);

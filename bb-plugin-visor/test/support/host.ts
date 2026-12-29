@@ -91,6 +91,13 @@ export async function settled(harness: FakePluginHarness, answer: Awaited<Return
 export const listedOpen = async ({ threadIds = [] }: { threadIds?: readonly string[] }) =>
   threadIds.map((id) => ({ id, archivedAt: null, activity: { activeBackgroundCommandCount: 0, activeBackgroundAgentCount: 0 } }));
 
+/** bb's threads with a list over what their get answers, each thread's environment at the folder given. */
+export const listing = <Threads extends { get: (input: { threadId: string }) => Promise<object> }>(threads: Threads, folderOf: (threadId: string) => string = (threadId) => `/${threadId}`) => ({
+  ...threads,
+  list: async ({ threadIds = [] }: { threadIds?: readonly string[] }) =>
+    Promise.all((await listedOpen({ threadIds })).map(async (listed) => ({ ...listed, environmentHostId: "host_1", environmentPath: folderOf(listed.id), ...(await threads.get({ threadId: listed.id })) }))),
+});
+
 /** bb's threads.timeline of a thread whose ask, its first message, is the text given: visor_begin takes only the keys an ask names. */
 export const askNaming = (text: string) => async () => ({
   rows: [{ kind: "conversation", role: "user", initiator: "user", senderThreadId: null, text, createdAt: 1 }],

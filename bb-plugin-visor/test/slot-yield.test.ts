@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { taskSchema, type SlotRun, type Task } from "../model/index.js";
 import { createRanks } from "../domains/ranks/index.js";
+import { listing } from "./support/host.js";
 
 const URGENT = "thr_urgent";
 const OTHER = "thr_other";
@@ -21,7 +22,7 @@ function setUp({ tier = "light", otherUrgent = false, tasks: given = {} }: { tie
     realtime: { publish: () => undefined },
     log: { info: () => undefined, warn: (line: string) => assert.fail(line) },
     background: { schedule: () => undefined },
-    sdk: { threads: { get: async ({ threadId }: { threadId: string }) => ({ id: threadId, title: threadId, archivedAt: null, createdAt: 1 }) } },
+    sdk: { threads: listing({ get: async ({ threadId }: { threadId: string }) => ({ id: threadId, title: threadId, archivedAt: null, createdAt: 1 }) }, folderOf) },
   } as unknown as BbPluginApi;
   const tasks: Record<string, Task> = {
     [URGENT]: taskSchema.parse({ tier: { level: tier, why: "one repo" } }),
@@ -42,7 +43,7 @@ function setUp({ tier = "light", otherUrgent = false, tasks: given = {} }: { tie
       },
     } as never,
     heavySuite: async () => "heavy-suite",
-    reposOf: async (threadId) => ({ hostId: "host_1", repos: [{ path: folderOf(threadId) }] }) as never,
+    foldersOf: async ({ path }) => [path],
     changed: () => undefined,
     notifyChief: async (_about, notice) => void told.push(notice.title),
   });

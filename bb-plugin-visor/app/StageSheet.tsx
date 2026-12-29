@@ -203,7 +203,7 @@ function CommandSheet({ threadId, task, move, stage }: { threadId: string; task:
   const ran = `The command runs for ${lastedFor(now - go.answeredAt)}`;
   const open = () => press.run(async () => {
     if (!(await navigate.experimental_openTerminal({ terminalId: go.terminal }))) throw new Error("bb did not open the terminal. It is in the task's chat.");
-  });
+  }, { ownResult: true });
   return (
     <StageRecord
       threadId={threadId}

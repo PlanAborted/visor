@@ -6,7 +6,7 @@ import { accessAnswer, answered, cardSaid, cardsWaiting, DECISION_SAID, question
 import { agoAt } from "../read/time";
 import { useMinute, useOpenChat } from "./data";
 import { useLastRead, useLive } from "./live";
-import { Button, Markdown, NoteField, reasonOf, Sheet, SheetBar, SheetChoice, SheetCode, SheetPart, SheetQuestion, SheetQuestions, useAct, Written } from "./ui";
+import { Button, Late, Markdown, NoteField, reasonOf, Sheet, SheetBar, SheetChoice, SheetCode, SheetPart, SheetQuestion, SheetQuestions, useAct, useHeldSign, Written } from "./ui";
 
 type CardRead = { card: BbCard | null | undefined; failed: string | null };
 
@@ -34,8 +34,9 @@ const FOLLOWS = "Claude goes on once you answer.";
 
 export function CardSheet({ threadId }: { threadId: string }) {
   const { card, failed, again } = useCard(threadId);
-  if (card) return <OneCard key={card.id} threadId={threadId} card={card} onAnswered={again} />;
-  if (card === undefined && !failed) return <Sheet calm quiet={["Claude asks in the chat"]} question="Reading what Claude asks" bar={null} />;
+  const reads = useHeldSign(card === undefined && !failed);
+  if (card && !reads) return <OneCard key={card.id} threadId={threadId} card={card} onAnswered={again} />;
+  if (reads) return <Late><Sheet calm quiet={["Claude asks in the chat"]} question="Reading what Claude asks" bar={null} /></Late>;
   // Not read, or a card another plugin holds: the chat has it either way.
   return <ChatSheet threadId={threadId} question="Claude waits for your answer in the chat" why={failed ? `The card is not read: ${failed}` : null} quiet="Claude asks in the chat" />;
 }
@@ -55,7 +56,7 @@ function OneCard({ threadId, card, onAnswered }: { threadId: string; card: BbCar
   const send = (resolution: CardAnswer) => press.run(async () => {
     await sdk.threads.interactions.resolve({ threadId, interactionId: card.id, resolution });
     onAnswered();
-  }, { keep: true });
+  }, { keep: true, ownResult: true });
   const sent = press.pendingOn() || press.doneOn();
   if (said.kind === "chat") return <ChatSheet threadId={threadId} question={said.question} why={null} quiet={`Claude asks in the chat, ${age}`} />;
   if (said.kind === "access") {

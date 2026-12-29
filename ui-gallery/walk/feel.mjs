@@ -1,0 +1,256 @@
+// How the pages feel under the hand: text that stands still while a page loads, a switch and a put-off that show before
+// bb answers and come back when it refuses, one short movement after an answer, a Back that leads where the user came
+// from, and the place they left in a page.
+const OVERVIEW = '/plugins/visor/overview';
+const DECISIONS = '/plugins/visor/decisions';
+const REGION = '[data-bb-plugin="visor"]';
+const PAGE = `${REGION}:not(:is([data-testid="sidebar"], [data-slot="sidebar"], [data-sidebar="sidebar"]) *)`;
+const inPlugin = (...paths) => paths.map((path) => `bb-plugin-visor/${path}`);
+const visible = (locator) => locator.filter({ visible: true }).first();
+const STEP_MS = 10_000;
+/** How long bb takes to answer an act here: what shows sooner did not wait for it. */
+const HELD_MS = 1500;
+/** The most a press may take to show, with room for the four walks that share the laptop: 100 ms is what a hand feels as at once. */
+const AT_ONCE_MS = 400;
+/** The least layout shift that a reader sees as a jump: a line that moves its own height at 390 wide. */
+const JUMP = 0.002;
+/** Past a visit's gap (bb-plugin-visor/model/visit.ts). */
+const HOURS_MS = 3 * 60 * 60 * 1000;
+const REFUSED = 'The practice bb refused it';
+const QUESTION = 'ask: one question';
+
+/** Holds one act of the plugin's for a while, or refuses it after that. */
+const hold = (page, act, { refuse = false } = {}) => page.route((url) => url.pathname.endsWith(`/plugins/visor/rpc/${act}`), async (route) => {
+  await new Promise((done) => { setTimeout(done, HELD_MS); });
+  await (refuse ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, error: { message: REFUSED } }) }) : route.continue()).catch(() => {});
+});
+
+/** Goes to a path as bb's own links do, with what the window read before. */
+const goes = (page, to) => page.evaluate((there) => {
+  history.pushState({ idx: (history.state?.idx ?? 0) + 1, key: crypto.randomUUID(), usr: null }, '', there);
+  dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
+}, to);
+const pathOf = (page) => new URL(page.url()).pathname;
+
+/** Takes the window out of view for 0, or brings it back that many ms later by its own clock. Runs in the page. */
+const turnsView = (away) => {
+  const now = Date.now.bind(Date);
+  if (away > 0) Date.now = () => now() + away;
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (away > 0 ? 'visible' : 'hidden') });
+  document.dispatchEvent(new Event('visibilitychange'));
+};
+
+/** What of visor jumps from now on, also what follows a press. */
+async function jumpsOf(page) {
+  await page.evaluate(([region, jump]) => {
+    window.walkJumps = [];
+    const near = (source) => (source.node?.nodeType === Node.TEXT_NODE ? source.node.parentElement : source.node);
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        const moved = entry.sources.filter((source) => near(source)?.closest?.(region));
+        if (moved.length > 0 && entry.value > jump) window.walkJumps.push(moved.map((source) => `${near(source).innerText.slice(0, 40).replace(/\s+/g, ' ')} ${Math.round(source.previousRect.y)}>${Math.round(source.currentRect.y)}`).join(', '));
+      }
+    }).observe({ type: 'layout-shift' });
+  }, [PAGE, JUMP]);
+  return () => page.evaluate(() => window.walkJumps);
+}
+
+export const screens = {
+  feel: {
+    reaches: inPlugin('app/route.ts', 'app/deferrals.ts', 'app/put-offs.ts', 'app/DecisionsPage.tsx', 'app/ReviewsPage.tsx', 'app/TaskDiff.tsx', 'app/ui/keyboard.ts', 'app/ChiefSwitches.tsx', 'app/TaskMenu.tsx', 'app/TaskPage.tsx', 'app/OverviewPage.tsx', 'app/WaitsOnYou.tsx', 'app/ui/Sheet.tsx', 'app/ui/Host.tsx'),
+    walk({ trial, settled, thread, hit, phone, rpc, fresh, until, after }) {
+      const task = (on) => `/plugins/visor/task/${thread(on)}`;
+      const scrollOf = (page) => visible(page.locator(`${PAGE} :is([data-sheet-body], [data-home-scroll])`));
+
+      for (const [name, at, ...holds] of [['a report with pictures', task('built'), thread('built')], ['a question with a picture', task('question'), thread('question'), 'records'], ['the decisions', DECISIONS, 'automatic', 'records'], ['the reviews', '/plugins/visor/reviews', 'reviews']]) {
+        trial(`${name} opens again and nothing jumps`, at, async (page, fault) => {
+          await goes(page, OVERVIEW);
+          await settled(page);
+          const jumps = await jumpsOf(page);
+          await goes(page, at);
+          await settled(page);
+          for (const jump of await jumps()) fault(`jumps: ${jump}`);
+        }, { holds });
+      }
+
+      for (const refuse of [false, true]) {
+        const ends = refuse ? 'and comes back when bb refuses it' : 'before bb answers';
+        trial(`a put-off shows ${ends}`, `${task('the next step is to start')}/about`, async (page, fault) => {
+          page.setDefaultTimeout(STEP_MS);
+          await hold(page, 'defer_set', { refuse });
+          await hit(visible(page.getByRole('button', { name: 'What you can do with this task' })));
+          await hit(visible(page.getByRole('menuitem', { name: 'For later', exact: true })));
+          const monday = visible(page.getByRole('menuitem', { name: 'Monday', exact: true }));
+          await monday.waitFor();
+          await hit(monday);
+          const back = visible(page.locator(PAGE).getByRole('button', { name: 'Bring it back' }));
+          if (!(await until(() => back.isVisible(), AT_ONCE_MS))) fault('does not show at once');
+          if (!refuse) return;
+          await page.getByText(REFUSED).first().waitFor();
+          if (!(await until(async () => !(await back.isVisible())))) fault('stays put off, though bb refused it');
+        }, { holds: [thread('the next step is to start')], set: async () => { await fresh('the next step is to start'); await rpc('defer_clear', { threadId: thread('the next step is to start') }); return null; } });
+
+        trial(`who decides turns ${ends}`, DECISIONS, async (page, fault) => {
+          page.setDefaultTimeout(STEP_MS);
+          await hold(page, 'chief_automatic', { refuse });
+          const press = (name) => visible(page.locator(`${PAGE} [data-sheet-says]`).getByRole('button', { name }));
+          const [on, off] = [press('Decide everything myself'), press('Let the chief decide')];
+          const was = await on.isVisible();
+          await hit(was ? on : off);
+          if (!(await until(() => (was ? off : on).isVisible(), AT_ONCE_MS))) fault('does not turn at once');
+          const chiefs = await page.locator(PAGE).getByText('The chief decides.').filter({ visible: true }).count();
+          if (was ? chiefs > 0 : chiefs === 0) fault(`the foot turns, and ${chiefs} kinds say that the chief decides`);
+          if (!refuse) return;
+          await page.getByText(REFUSED).first().waitFor();
+          if (!(await until(() => (was ? on : off).isVisible()))) fault('stays turned, though bb refused it');
+        }, { holds: ['automatic'] });
+      }
+
+      for (const still of [false, true]) {
+        trial(`the sheet after an answer ${still ? 'stands still for who asked for less movement' : 'fades in once'}`, OVERVIEW, async (page, fault) => {
+          page.setDefaultTimeout(STEP_MS);
+          if (still) await page.emulateMedia({ reducedMotion: 'reduce' });
+          await goes(page, task(QUESTION));
+          await settled(page);
+          await hit(visible(page.locator(PAGE).getByText('It goes.')));
+          await hit(visible(page.locator(PAGE).getByRole('button', { name: /^Answer/ })));
+          const next = visible(page.locator('button[data-next]'));
+          await next.waitFor({ timeout: 3 * STEP_MS });
+          const holds = await page.evaluate(() => document.activeElement?.hasAttribute('data-holds-focus') || document.activeElement?.matches('[data-next]'));
+          if (!holds) fault(`the keyboard is on ${await page.evaluate(() => document.activeElement?.tagName)}, not on the sheet's foot`);
+          await page.evaluate(() => {
+            window.walkFades = 0;
+            addEventListener('transitionrun', (event) => { if (event.target.matches?.('[data-sheet-body]') && event.propertyName === 'opacity' && getComputedStyle(event.target).transitionDuration !== '0s') window.walkFades += 1; }, true);
+          });
+          await hit(next);
+          await settled(page);
+          const fades = await page.evaluate(() => window.walkFades);
+          if (still ? fades !== 0 : fades > 1) fault(`the sheet fades ${fades} times`);
+          const sheet = await visible(page.locator(`${PAGE} [data-sheet]`)).count();
+          if (!still && sheet > 0 && fades === 0) fault('the sheet comes with no movement');
+        }, { holds: [thread(QUESTION)], set: async () => { await fresh(QUESTION); return null; } });
+      }
+
+      trial('a change that is not read says why', task('built'), async (page, fault) => {
+        page.setDefaultTimeout(STEP_MS);
+        await hold(page, 'repo_changes', { refuse: true });
+        await page.reload();
+        if (!(await until(() => visible(page.locator(PAGE).getByText(REFUSED)).isVisible()))) fault('no reason shows');
+        if ((await page.getByText('bb has no folder that holds these changes').count()) > 0) fault('it says that no folder holds the change');
+      }, { holds: [thread('built')] });
+
+      trial('after hours away what another device decided is gone', task(QUESTION), async (page, fault) => {
+        page.setDefaultTimeout(STEP_MS);
+        const held = [];
+        let away = true;
+        await page.route((url) => url.pathname.includes('/plugins/visor/rpc/'), (route) => (away ? void held.push(route) : route.continue()));
+        await page.evaluate(turnsView, 0);
+        const other = await page.context().newPage();
+        await other.goto(page.url());
+        await hit(visible(other.locator(PAGE).getByText('It goes.')));
+        await hit(visible(other.locator(PAGE).getByRole('button', { name: /^Answer/ })));
+        await visible(other.locator('button[data-next]')).waitFor({ timeout: 3 * STEP_MS });
+        await other.close();
+        await page.evaluate(turnsView, HOURS_MS);
+        away = false;
+        for (const route of held) await route.continue().catch(() => {});
+        if (!(await until(async () => (await page.locator(`${PAGE} [role="radio"]`).count()) === 0))) fault('the question still stands, or its decided sheet');
+        if ((await page.locator('button[data-next]').count()) > 0) fault('the decided sheet opens');
+      }, { holds: [thread(QUESTION)], set: async () => { await fresh(QUESTION); return null; } });
+
+      trial('the way back of a page leaves it behind', OVERVIEW, async (page, fault) => {
+        page.setDefaultTimeout(STEP_MS);
+        const week = `${OVERVIEW}/week`;
+        await goes(page, DECISIONS);
+        await settled(page);
+        await goes(page, OVERVIEW);
+        await settled(page);
+        await hit(visible(page.locator(REGION).getByRole('button', { name: 'The last 7 days' })));
+        await until(() => pathOf(page) === week);
+        await hit(visible(page.locator(PAGE).getByRole('button', { name: 'Overview', exact: true })));
+        if (!(await until(() => pathOf(page) === OVERVIEW))) fault(`the way back leads to ${pathOf(page)}`);
+        await page.goBack();
+        if (!(await until(() => pathOf(page) === DECISIONS))) fault(`Back then leads to ${pathOf(page)}`);
+      });
+      trial('the way back of a page opened by its address takes its place', DECISIONS, async (page, fault) => {
+        page.setDefaultTimeout(STEP_MS);
+        await hit(visible(page.locator(PAGE).getByRole('button', { name: 'Overview', exact: true })));
+        if (!(await until(() => pathOf(page) === OVERVIEW))) fault(`the way back leads to ${pathOf(page)}`);
+        await page.goBack();
+        await settled(page);
+        if (pathOf(page) !== DECISIONS) fault(`Back then leads to ${pathOf(page)}`);
+      }, { set: () => [`${OVERVIEW}/week`, DECISIONS] });
+
+      trial('Back shuts an open menu', `${task('the next step is to start')}/about`, async (page, fault) => {
+        page.setDefaultTimeout(STEP_MS);
+        await hit(visible(page.getByRole('button', { name: 'What you can do with this task' })));
+        await page.getByRole('menu').waitFor();
+        await page.goBack();
+        if (!(await until(async () => (await page.getByRole('menu').count()) === 0))) fault('the menu stands over the page Back leads to');
+      }, { set: () => [`${task('the next step is to start')}/about`, OVERVIEW] });
+
+      trial('a page opens where the user left it, and at its top after hours away', task('built'), async (page, fault) => {
+        const body = scrollOf(page);
+        await body.evaluate((box) => { box.scrollTop = 400; });
+        const left = await body.evaluate((box) => box.scrollTop);
+        if (left === 0) return fault('the sheet is too short to scroll');
+        const again = async () => {
+          await goes(page, DECISIONS);
+          await settled(page);
+          await goes(page, task('built'));
+          await settled(page);
+          return scrollOf(page).evaluate((box) => box.scrollTop);
+        };
+        const came = await again();
+        if (Math.abs(came - left) > 1) fault(`left at ${left}, opens at ${came}`);
+        // A phone that slept: out of view, then in view hours later by its own clock.
+        await page.evaluate(turnsView, 0);
+        await page.evaluate(turnsView, HOURS_MS);
+        const later = await again();
+        if (later !== 0) fault(`after hours it opens at ${later}`);
+      }, { holds: [thread('built')] });
+      if (phone) {
+        for (const [name, at, label] of [['a task', task('built'), 'Chat'], ['the Overview', OVERVIEW, 'The last 7 days']]) {
+          trial(`the title bar of ${name} stands still while the page loads`, at, async (page, fault) => {
+            await page.addInitScript((of) => {
+              window.walkStood = [];
+              const look = () => {
+                const press = [...document.querySelectorAll(`button[aria-label="${of}"]`)].find((each) => each.getBoundingClientRect().width > 0);
+                const x = press && Math.round(press.getBoundingClientRect().x);
+                if (press && window.walkStood.at(-1) !== x) window.walkStood.push(x);
+                requestAnimationFrame(look);
+              };
+              requestAnimationFrame(look);
+            }, label);
+            await page.reload();
+            await settled(page);
+            const stood = await page.evaluate(() => window.walkStood);
+            if (stood.length !== 1) fault(`the press ${label} stands at ${stood.join(', then ')}`);
+          });
+        }
+        trial('what was picked stays under the finger once it is answered', task(QUESTION), async (page, fault) => {
+          page.setDefaultTimeout(STEP_MS);
+          const pick = visible(page.locator(PAGE).getByRole('radio'));
+          await hit(pick);
+          const before = (await pick.boundingBox()).y;
+          await hit(visible(page.locator(PAGE).getByRole('button', { name: /^Answer/ })));
+          await visible(page.locator('button[data-next]')).waitFor({ timeout: 3 * STEP_MS });
+          const now = (await pick.boundingBox()).y;
+          if (Math.abs(now - before) > 1) fault(`it moves from ${before} to ${now}`);
+        }, { holds: [thread(QUESTION)], set: async () => { await fresh(QUESTION); return null; } });
+        trial('the list of the Overview stands where the user left it', OVERVIEW, async (page, fault) => {
+          const list = visible(page.locator('[data-home-scroll], [data-sheet-body]'));
+          await list.evaluate((box) => { box.scrollTop = 300; });
+          const left = await list.evaluate((box) => box.scrollTop);
+          await goes(page, task('built'));
+          await settled(page);
+          await page.goBack();
+          await settled(page);
+          const came = await visible(page.locator('[data-home-scroll], [data-sheet-body]')).evaluate((box) => box.scrollTop);
+          if (left === 0 || Math.abs(came - left) > 1) fault(`left at ${left}, opens at ${came}`);
+        });
+      }
+      after(async () => { await rpc('defer_clear', { threadId: thread('the next step is to start') }); });
+    },
+  },
+};

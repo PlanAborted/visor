@@ -8,7 +8,7 @@ import { taskSchema } from "../model/index.js";
 import entry from "../host.js";
 import plugin from "../server.js";
 import { commit, fixture, git } from "./support/repo.js";
-import { listedOpen, workHost } from "./support/host.js";
+import { listing, workHost } from "./support/host.js";
 
 const CHIEF = "thr_chief";
 const FIX = "thr_fix";
@@ -58,11 +58,10 @@ test("a red main shows its failing lines, names the task whose commit passes, ra
       return answer;
     },
     sdk: {
-      threads: {
+      threads: listing({
         interactions: { list: async () => [] },
-        list: listedOpen,
         get: async ({ threadId }: { threadId: string }) => ({ id: threadId, title: threadId, projectId: "proj_shop", environmentId: `env_${threadId}`, parentThreadId: threadId === CHIEF ? null : CHIEF, status: "idle", archivedAt: null, createdAt: [OTHER, FIX, OLD, READ].indexOf(threadId) }),
-      },
+      }),
       environments: { get: async ({ environmentId }: { environmentId: string }) => ({ id: environmentId, hostId: "host_1", path: worktrees[environmentId.slice(4) as keyof typeof worktrees] }) },
       projects: { list: async () => [{ id: "proj_shop", name: "shop", sources: [{ type: "local_path", hostId: "host_1", path: checkout }] }] },
     } as never,
@@ -115,11 +114,10 @@ test("a main check whose job ended with no exit keeps the last health, and the n
       return handlers[method]!(input);
     },
     sdk: {
-      threads: {
+      threads: listing({
         interactions: { list: async () => [] },
-        list: listedOpen,
         get: async ({ threadId }: { threadId: string }) => ({ id: threadId, title: threadId, projectId: "proj_shop", environmentId: "env_fix", parentThreadId: threadId === CHIEF ? null : CHIEF, status: "idle", archivedAt: null, createdAt: 0 }),
-      },
+      }),
       environments: { get: async ({ environmentId }: { environmentId: string }) => ({ id: environmentId, hostId: "host_1", path: worktree }) },
       projects: { list: async () => [{ id: "proj_shop", name: "shop", sources: [{ type: "local_path", hostId: "host_1", path: checkout }] }] },
     } as never,
@@ -155,11 +153,10 @@ async function behindOrigin(t: Parameters<typeof shop>[0]) {
     settings: { projects: JSON.stringify({ [checkout]: { landing: "main", check: "true", mainCheck: MAIN_CHECK } }) },
     experimental_callHostRpc: async ({ method, input }: { method: string; input: unknown }) => (method === "slotQueue" ? { runs: [] } : handlers[method]!(input)),
     sdk: {
-      threads: {
+      threads: listing({
         interactions: { list: async () => [] },
-        list: listedOpen,
         get: async ({ threadId }: { threadId: string }) => ({ id: threadId, title: threadId, projectId: "proj_shop", environmentId: "env_fix", parentThreadId: threadId === CHIEF ? null : CHIEF, status: "idle", archivedAt: null, createdAt: 0 }),
-      },
+      }),
       environments: { get: async ({ environmentId }: { environmentId: string }) => ({ id: environmentId, hostId: "host_1", path: worktree }) },
       projects: { list: async () => [{ id: "proj_shop", name: "shop", sources: [{ type: "local_path", hostId: "host_1", path: checkout }] }] },
     } as never,

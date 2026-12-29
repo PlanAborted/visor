@@ -32,7 +32,7 @@
 import type { Acts } from "../acts/index.js";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { CHIEF_CHANGED, type Handed, type HostClient, type MainHealth, type PermissionMode, type RpcInput, type ShowResult, type Task } from "../../model/index.js";
-import { messageOf, RETRY_MS, type Command, type Kernel, type Notice } from "../../kernel/index.js";
+import { messageOf, RETRY_MS, tellFault, type Command, type Kernel, type Notice } from "../../kernel/index.js";
 import { userWords } from "../../kernel/said.js";
 import type { NewRecord, Records } from "../decisions/index.js";
 import type { SessionKind, SessionRun, Sessions, TaskStart, WhereTaskRuns } from "../sessions/index.js";
@@ -40,7 +40,7 @@ import type { Ranks } from "../ranks/index.js";
 import type { Reviews } from "../reviews/index.js";
 import type { Settings } from "../settings/index.js";
 import { CHIEF_TOOLS, chiefContext, numbered } from "./instructions.js";
-import { createState, retireRules } from "./state.js";
+import { automaticOf, createState, retireRules } from "./state.js";
 import { registerTools } from "./tools/index.js";
 import { createCap } from "./cap.js";
 import { createWake } from "./wake.js";
@@ -59,7 +59,7 @@ export const CLAIMS = "claims";
 
 export { CHIEF_INSTRUCTIONS, CHIEF_TOOLS } from "./instructions.js";
 export { isCapHold } from "./cap.js";
-export { automaticOf } from "./state.js";
+export { automaticOf };
 export { FAULT_ASK, FAULT_TITLE, LEFT_BY_CHIEF } from "./wake.js";
 
 /** What marks the setup's own folder: the workflow this plugin runs. A folder that cannot be read is not the setup. */
@@ -159,6 +159,8 @@ export interface ChiefDeps {
   always(): string;
   /** Keep a text the plugin sends into a thread with the user's marks: the check never takes it for theirs. */
   keepWords: Kernel["keepWords"];
+  /** Once each of the user's presses under way on a thread is kept, and its session told. */
+  pressesKept(threadId: string): Promise<void>;
   notice: Kernel["notice"];
   /** Whether a session rests on background work of its own (the sessions domain). */
   waitsOnBackground(threadId: string): Promise<boolean>;
@@ -231,21 +233,47 @@ export async function createChief(deps: ChiefDeps) {
     const id = store.id();
     return id ? userWords(bb, id) : [];
   }
-  /** The user's press on the Automatic switch. */
-  async function setAutomatic(on: boolean): Promise<void> {
+  /** Write the Automatic switch, and give what follows from it, which reads every open task: seconds on a busy bb. */
+  async function switchAutomatic(on: boolean): Promise<() => Promise<void>> {
     await store.setAutomatic(on);
     bb.realtime.publish(CHIEF_CHANGED, {});
-    // What already waits becomes the chief's to take at once, not at the session's next rest.
-    // A wake that fails (a projects setting that cannot be read) fails the press, and the cap still holds.
-    if (on) {
+    if (!on) {
+      // With Automatic Off, a hold the chief took is the user's to resume: it shows in their On you. The cap can still
+      // write one it began under On, so the holds are handed over once it stopped, unless a later press gave them back to the chief.
+      return async () => {
+        await cap.enforce();
+        if (!(await automaticOf(bb))) await store.handHoldsToUser();
+      };
+    }
+    // What already waits becomes the chief's to take at once, not at the session's next rest, unless a later press took
+    // it back. A wake that fails (a projects setting that cannot be read) is said, and the cap still holds.
+    return async () => {
       try {
         await wake.wakeAll();
       } finally {
         await cap.enforce();
       }
-    }
-    // With Automatic Off, a hold the chief took is the user's to resume: it shows in their On you.
-    else await store.handHoldsToUser();
+    };
+  }
+  /** Turn the Automatic switch, and wait for all that follows. */
+  async function setAutomatic(on: boolean): Promise<void> {
+    await (await switchAutomatic(on))();
+  }
+  /** The user's press on the switch: the page is answered once it is written, and a failure of what follows is told. */
+  async function pressAutomatic(on: boolean): Promise<void> {
+    const follow = await switchAutomatic(on);
+    void follow().catch(async (cause: unknown) => {
+      // A later press replaced this one, and says itself what it failed to do. A switch that cannot be read hides no failure.
+      const now = await automaticOf(bb).catch(() => on);
+      if (now !== on) return bb.log.warn(`the switch turned ${on ? "On" : "Off"} did not finish before the user turned it back: ${messageOf(cause)}`);
+      await tellFault(
+        bb,
+        on
+          ? { title: "The chief may not have what waits", body: `Automatic is On, but the plugin did not finish giving the chief what already waits on your tasks: ${messageOf(cause)}. Turn Automatic Off and On to try again.` }
+          : { title: "Some holds are still the chief's", body: `Automatic is Off, but not every task the chief held was handed to you: ${messageOf(cause)}. Turn Automatic On and Off to try again.` },
+        wake.fault,
+      );
+    });
   }
 
   /**
@@ -289,7 +317,7 @@ export async function createChief(deps: ChiefDeps) {
       return { ok: true };
     },
     chief_automatic: async ({ on }: RpcInput<"chief_automatic">) => {
-      await setAutomatic(on);
+      await pressAutomatic(on);
       return { ok: true };
     },
     /** The user's Hold in a task's menu: the chief's own pause, held for the user's word alone. */

@@ -22,7 +22,7 @@ import { Checks, Choices, Media, Printed, Reviewed, TryIt } from "../BuiltSectio
 import { DecidedForYou } from "../DecidedLines";
 import { notesOf, useChangeState } from "../change";
 import { useMinute, useRead } from "../data";
-import { ago, Reading } from "../frame";
+import { ago, ReadFailed } from "../frame";
 import { ShowBack } from "../ShowAction";
 import { Diagrams } from "../Structure";
 import { partsFold, useSwarmParts } from "../swarm";
@@ -73,7 +73,9 @@ function usePictures(threadId: string, media: BuiltArtifact["body"]["media"]) {
   const rpc = useRpc<typeof rpcContract>();
   const pictured = media.length > 0;
   const read = useRead(() => (pictured ? rpc.call("storage_root", { threadId }) : Promise.resolve({ root: "" })), [rpc, threadId, pictured]);
-  return (pictures: BuiltArtifact["body"]["media"]) => <Reading read={read} what="The pictures">{({ root }) => <Media bare threadId={threadId} media={pictures} root={root} />}</Reading>;
+  return (pictures: BuiltArtifact["body"]["media"]) => (
+    read.at === "failed" ? <ReadFailed what="The pictures" why={read.why} onRetry={read.retry} /> : <Media bare threadId={threadId} media={pictures} root={read.at === "ready" ? read.data.root : null} />
+  );
 }
 
 export function SeenRows({ threadId, artifact, rows }: { threadId: string; artifact: BuiltArtifact; rows: readonly ReportRow[] }) {

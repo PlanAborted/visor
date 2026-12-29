@@ -6,14 +6,16 @@
 //
 // All words stand on one edge, and every sign on another before it (columns.ts). The spaces and the styles of text are few,
 // each with one meaning (tokens.ts: rhythm, sheetType), so a page sets none of its own.
-import { createContext, useCallback, useContext, useMemo, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
+import { DIM_LATE, motion } from "@/components/ui/motion";
 import { cn } from "@/lib/utils";
 import { AsOf, AsOfLine } from "./AsOf";
-import { Button, InBar, Labels } from "./Button";
+import { Button, HoldOff, InBar, Labels } from "./Button";
 import { COLUMNS, HANG, PROOF, SIDES, SIGN } from "./columns";
 import { OnSheet } from "./Field";
 import { Behind, FoldDepth, HoldPlace, type FoldPart } from "./Fold";
+import { useLateSign } from "./late";
 import { Mark, type MarkName } from "./Mark";
 import { control, corner, edge, frame, line, rhythm, sheetInk, sheetType, tone } from "./tokens";
 import { Touch, touch } from "./touch";
@@ -83,6 +85,22 @@ function QuietLine({ parts }: { parts: readonly (ReactNode | Loud)[] }) {
   );
 }
 
+/** How long after the user answered, or went on from what they decided, the sheet that comes is the one that follows, in ms: an answer takes a read to show. */
+const FOLLOWS_MS = 3000;
+let wentOnAt = -Infinity;
+/** The user goes on from an ask: the sheet that comes in its place shows that it is another one. */
+export const goesOn = (): void => {
+  wentOnAt = performance.now();
+};
+
+/** The most the space under a sheet's head gives to a taller one, in px: one line of a phone's question, which an answer after it can add. */
+const GIVES_PX = 28;
+
+const hasNoFocus = () => document.activeElement === null || document.activeElement === document.body;
+
+/** The words that take the keyboard's place on a sheet once what held it is gone: the Tab key goes on from there, and Enter presses nothing. */
+const HOLDS_FOCUS = "data-holds-focus";
+
 export interface SheetSlots {
   /** How a calm sheet stands, before its quiet line. */
   sign?: MarkName | null;
@@ -113,14 +131,38 @@ export function Sheet({ sign = null, quiet, question: asked, why = null, choice 
   const around = useContext(SheetAround);
   const behindIt = [...behind, ...(around?.behind ?? [])];
   const plain = calm || did !== null;
-  const parts = [...(around?.lead ? [around.lead] : []), ...(did ? [did.line] : quiet)];
+  const parts = [...(around?.lead ? [around.lead] : []), ...(did ? [did.line, ...quiet.filter(isLoud).map(({ loud }) => ({ loud }))] : quiet)];
   const stands = did ? "past" : sign;
+  const [follows] = useState(() => performance.now() - wentOnAt < FOLLOWS_MS);
+  const sheet = useRef<HTMLElement>(null);
+  const waiting = useRef<HTMLDivElement>(null);
+  const decided = did !== null;
+  const wasDecided = useRef(decided);
+  useEffect(() => {
+    const turned = decided && !wasDecided.current;
+    wasDecided.current = decided;
+    if (turned && (hasNoFocus() || waiting.current?.contains(document.activeElement))) sheet.current?.querySelector<HTMLElement>(`[${HOLDS_FOCUS}]`)?.focus({ preventScroll: true });
+  }, [decided]);
+  useEffect(() => {
+    if (follows && hasNoFocus()) sheet.current?.focus({ preventScroll: true });
+  }, [follows]);
+  const header = useRef<HTMLElement>(null);
+  const stood = useRef<number | null>(null);
+  // An answer changes how tall the words over it are: the space under them gives or takes the difference, so what was pressed stays where it is.
+  useLayoutEffect(() => {
+    if (!header.current) return;
+    if (!decided) stood.current = header.current.offsetHeight;
+    const grew = decided && stood.current !== null ? header.current.offsetHeight - stood.current : 0;
+    header.current.style.marginBottom = grew === 0 ? "" : `${-Math.min(grew, GIVES_PX)}px`;
+  });
   const under = did?.words ? <>{did.words.label}: <b className={cn("font-semibold whitespace-pre-wrap", sheetInk[1])}>{did.words.text}</b></> : plainNode(why);
   return (
     <section
+      ref={sheet}
+      tabIndex={-1}
       data-sheet={did ? "did" : calm ? "calm" : "asks"}
       aria-label={question}
-      className={cn("@container flex h-full min-h-0 min-w-0 flex-col overflow-hidden border max-md:border-0", corner.sheet, frame.sheet, frame.letters, plain ? edge.plain : edge.asks)}
+      className={cn("@container flex h-full min-h-0 min-w-0 flex-col overflow-hidden border outline-none max-md:border-0", corner.sheet, frame.sheet, frame.letters, plain ? edge.plain : edge.asks)}
     >
       <SheetAround.Provider value={null}>
       <OnSheet.Provider value={true}>
@@ -128,8 +170,8 @@ export function Sheet({ sign = null, quiet, question: asked, why = null, choice 
       <FoldDepth.Provider value={0}>
       {/* The page's sheet says it, and no sheet inside it does again. */}
       <AsOf.Provider value={null}>
-      <ScrollBody>
-        <header>
+      <ScrollBody fades={follows}>
+        <header ref={header}>
           {around?.over}
           <div className={cn("mb-2 flex justify-between", sheetType.aside, sheetInk[2])}>
             {stands ? <span className="-ml-7 w-7 shrink-0"><Mark name={stands} /></span> : null}
@@ -151,7 +193,7 @@ export function Sheet({ sign = null, quiet, question: asked, why = null, choice 
       </AsOf.Provider>
       <AsOfLine on="sheet" />
       {/* Kept behind the decided sheet's own bar: a press taken back finds the words that were typed. */}
-      <div className={did ? "hidden" : "contents"}>{bar}</div>
+      <div ref={waiting} className={did ? "hidden" : "contents"}>{bar}</div>
       {did?.bar}
       </FoldDepth.Provider>
       </OnSheet.Provider>
@@ -206,7 +248,7 @@ const CLAIM = { seen: "ok", known: "past", unchecked: "gap", unmet: "bad", said:
  * browser would pull the page down under the finger: `end`, a mark of one pixel, keeps the box as long as it was, and
  * goes up with the user's own scroll until the content ends under it again.
  */
-export function ScrollBody({ sides = SIDES, children }: { sides?: string; children: ReactNode }) {
+export function ScrollBody({ sides = SIDES, fades = false, children }: { sides?: string; fades?: boolean; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLSpanElement>(null);
   const inView = () => (box.current ? Math.min(box.current.scrollTop + box.current.clientHeight, box.current.scrollHeight) - 1 : 0);
@@ -226,7 +268,7 @@ export function ScrollBody({ sides = SIDES, children }: { sides?: string; childr
   // The space over the first child is its margin: a padding of the box would hold a fold's pinned title that far from the top.
   return (
     <HoldPlace.Provider value={place}>
-      <div ref={box} onScroll={follow} data-sheet-body className={cn("[&_a:not([data-host-component]_*)]:text-inherit relative flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto pb-8 [scrollbar-width:thin] [&>:first-child]:mt-7 max-md:[&>:first-child]:mt-4 max-md:pb-[max(32px,env(safe-area-inset-bottom))] [&>*]:shrink-0", sides)}>
+      <div ref={box} onScroll={follow} data-sheet-body className={cn("[&_a:not([data-host-component]_*)]:text-inherit relative flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto pb-8 [scrollbar-width:thin] [&>:first-child]:mt-7 max-md:[&>:first-child]:mt-4 max-md:pb-[max(32px,env(safe-area-inset-bottom))] [&>*]:shrink-0", fades && motion.fade, sides)}>
         {children}
         <span ref={end} aria-hidden="true" className="pointer-events-none absolute top-0 left-0 size-px" />
       </div>
@@ -236,7 +278,7 @@ export function ScrollBody({ sides = SIDES, children }: { sides?: string; childr
 
 /** A name or a small act in a line of a sheet: it keeps the line's ink and height, and has a finger's room around it. */
 export function SheetLink({ children, ...props }: { children: ReactNode; onClick: () => void; disabled?: boolean; "aria-expanded"?: boolean; "aria-controls"?: string }) {
-  return <button type="button" className={cn("inline text-left text-inherit max-md:-my-3 max-md:py-3 disabled:opacity-60", frame.link, control.focus)} {...props}>{children}</button>;
+  return <button type="button" className={cn("inline text-left text-inherit max-md:-my-3 max-md:py-3 disabled:opacity-60", DIM_LATE, frame.link, control.focus)} {...props}>{children}</button>;
 }
 
 export function SheetAnchor({ href, children }: { href: string; children: ReactNode }) {
@@ -364,6 +406,8 @@ export function SheetChoice({ label, options, recommended = null, reason = null,
   onChoose: (index: number) => void;
 }) {
   const many = typeof choice === "object" && choice !== null;
+  // Once decided, the filled circle alone says what was picked: the answer can stand right over its row, where a ground would touch it.
+  const decided = useContext(DecidedSheet) !== null;
   const isChosen = (index: number) => (many ? choice.includes(index) : index === choice);
   return (
     <div role={many ? "group" : "radiogroup"} aria-label={label} onKeyDown={many ? undefined : walkRadios} className={cn("flex flex-col", rhythm.detail)}>
@@ -388,7 +432,7 @@ export function SheetChoice({ label, options, recommended = null, reason = null,
               "-mr-3 -ml-10 w-[calc(100%+52px)] px-3 py-2 text-left max-md:-mr-2 max-md:-ml-9 max-md:min-h-11 max-md:w-[calc(100%+44px)] max-md:px-2", sheetType.body,
               corner.row,
               control.focus,
-              chosen && frame.chosen,
+              chosen && !decided && frame.chosen,
               locked ? "cursor-default" : cn("cursor-pointer", !chosen && frame.hover),
             )}
           >
@@ -511,9 +555,12 @@ export function PressOver({ label, follows, armed = null, working = false, loud 
   loud?: boolean;
 }) {
   const words = [label, "Confirm", "Working…"];
+  const works = useLateSign(working) === "waiting";
+  const holdOff = useContext(HoldOff);
+  useEffect(() => holdOff(works), [holdOff, works]);
   return (
     <span className="flex min-w-0 flex-col items-start text-left">
-      <span className="max-md:leading-[21px]"><Labels start top items={words} shown={working ? words.length - 1 : armed?.shown ? 1 : 0} /></span>
+      <span className="max-md:leading-[21px]"><Labels start top items={words} shown={works ? words.length - 1 : armed?.shown ? 1 : 0} /></span>
       <span className={cn("mt-0.5 font-normal max-md:mt-0.5", sheetType.aside, !loud && sheetInk[2])}>{armed ? <Labels start top items={[follows, armed.text]} shown={armed.shown ? 1 : 0} /> : follows}</span>
     </span>
   );
@@ -589,9 +636,9 @@ export function DidBar({ mark, said, heard = null, error = null, back = null, ne
   return (
     <InBar.Provider value={true}>
       <footer data-sheet-bar="did" className={cn("flex min-h-[76px] flex-wrap items-center gap-x-5 gap-y-2 max-md:min-h-0 max-md:gap-x-3 md:@xl:flex-nowrap", line.top, BAR_PAD)}>
-        <div role="status" className="min-w-0 grow basis-full md:@xl:basis-0">
+        <div role="status" tabIndex={-1} {...{ [HOLDS_FOCUS]: "" }} className="outline-none min-w-0 grow basis-full md:@xl:basis-0">
           <p className={cn("grid grid-cols-[28px_minmax(0,1fr)] text-pretty", sheetType.part, sheetInk[1])}>
-            <span className={SIGN}><Mark name={mark} className="transition-transform duration-[180ms] starting:scale-75 motion-reduce:transition-none" /></span>
+            <span className={SIGN}><Mark name={mark} className={motion.land} /></span>
             {said}
           </p>
           <p className={cn("mt-1 min-h-[1lh] pl-7", sheetType.aside, error ? tone.bad : sheetInk[2])} role={error ? "alert" : undefined}>{error ?? heard}</p>
@@ -608,7 +655,7 @@ export function DidBar({ mark, said, heard = null, error = null, back = null, ne
 /** The way on from a decided sheet, by the name of what waits next; `name` null once nothing does. */
 export function NextPress({ name, onClick }: { name: string | null; onClick: () => void }) {
   return (
-    <Button data-next onClick={onClick} className={cn("max-md:justify-start md:max-w-[320px]", name === null && "max-md:justify-center")}>
+    <Button data-next onClick={() => (goesOn(), onClick())} className={cn("max-md:justify-start md:max-w-[320px]", name === null && "max-md:justify-center")}>
       {name === null ? "That was the last one" : (
         <>
           <span className={cn("font-normal", sheetInk[2])}>Next</span>
@@ -637,7 +684,8 @@ export function SheetFoot({ sign = null, children, href = null, onClick }: { sig
 export function SheetSays({ says, error = null, children }: { says: string; error?: string | null; children?: ReactNode }) {
   return (
     <footer data-sheet-says className={cn("flex min-h-14 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 py-3 pr-5 pl-[60px] max-md:justify-between max-md:px-4 max-md:pb-[max(12px,env(safe-area-inset-bottom))]", line.top, sheetType.aside, sheetInk[1])}>
-      {says ? <span>{says}</span> : null}
+      {/* The press stands at the end, so other words before it move it nowhere. */}
+      <span className="min-w-0 grow">{says}</span>
       {children}
       {error ? <span role="alert" className={cn("basis-full", sheetType.aside, tone.bad)}>{error}</span> : null}
     </footer>

@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { PRESSES } from "../app/ui/tap.js";
 
 const ROOT = process.cwd();
 const RAW = `export const A = () => <button className="text-sm text-red-500 bg-[#fff] border-muted-foreground" style={{ color: "red" }}>x</button>;
@@ -202,4 +203,36 @@ test("an act whose failure is drawn nowhere is refused, and one handed on whole 
   assertFound(lint({ "app/Pane.tsx": silent, "app/ui/Bar.tsx": silent }), "app/Pane.tsx", ["An act whose failure says nothing: draw press.error"]);
   assertFound(lint({ "app/Pane.tsx": 'import { useAct } from "./ui";\nexport const useMerge = () => { const { run } = useAct(); return run; };\n' }), "app/Pane.tsx", ["take its error as well"]);
   assert.deepEqual(lint({ "app/Pane.tsx": silent.replace("pending={press.pending}", "press={press}") }), []);
+});
+
+test("a click on what the mark under the finger cannot find is refused, in the design system too, and every kind of press passes", () => {
+  const held = `export const L = ({ go }) => <label onClick={go}>x</label>;
+export const A = ({ go }) => <div onClick={go}>x</div>;
+export const B = ({ go }) => <a onClick={go}>x</a>;
+export const C = ({ go }) => <span role="note" onClick={go}>x</span>;
+`;
+  const found = lint({ "app/ui/Row.tsx": held });
+  assertFound(found, "app/ui/Row.tsx", ["A press on <label>", "A press on <div>", "A press on <a>", "A press on <span>"]);
+  assert.equal(found.length, 4, found.join("\n"));
+  const kinds = PRESSES.split(", ").map((kind) => /^\[role=(\w+)\]$/.exec(kind)?.[1] ?? kind.replace("[href]", ""));
+  assert.ok(kinds.includes("tab") && kinds.includes("a"), kinds.join());
+  const drawn = kinds.map((kind, index) => {
+    const role = PRESSES.includes(`[role=${kind}]`) && kind !== "button";
+    return `export const P${index} = ({ go }) => <${role ? `div role="${kind}"` : kind}${kind === "a" ? ' href="/x"' : ""} onClick={go} />;`;
+  });
+  assert.deepEqual(lint({ "app/ui/Row.tsx": `${drawn.join("\n")}\nexport const R = ({ go }) => <div role="button" onClick={go} />;\n` }), []);
+});
+
+test("the ground behind a popup, the diff and what only stops a click are no presses", () => {
+  const grounds = `export const A = ({ go }) => <div data-scrim onClick={go}><div onClick={(event) => event.stopPropagation()} /></div>;
+export const B = ({ go }) => <div data-lined-diff onClick={go} />;
+`;
+  assert.deepEqual(lint({ "app/ui/Row.tsx": grounds }), []);
+});
+
+test("a movement outside the shared home is refused, and a turning mark is none", () => {
+  const words = ["transition-transform", "duration-[180ms]", "motion-reduce:transition-none", "starting:opacity-0", "md:animate-pulse", "data-[state=open]:duration-300", "ease-out"];
+  const found = lint({ "app/ui/Row.tsx": `export const A = () => <div className="flex animate-spin ${words.join(" ")}" />;\n` });
+  assertFound(found, "app/ui/Row.tsx", words.map((word) => `A movement of its own "${word}"`));
+  assert.equal(found.length, words.length, found.join("\n"));
 });

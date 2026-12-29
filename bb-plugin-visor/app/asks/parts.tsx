@@ -14,7 +14,7 @@ import { ago } from "../frame";
 import { titleKeysOf } from "../../read/tickets";
 import { SourceProof } from "../Grounding";
 import { RowSelector } from "../panel";
-import { ClaimRow, Claims, NoteField, SheetLink, SheetPart, space, Written, type FoldPart, type Loud } from "../ui";
+import { ClaimRow, Claims, Late, NoteField, SheetLink, SheetPart, space, useHeldSign, Written, type FoldPart, type Loud } from "../ui";
 
 /**
  * The quiet line a sheet opens with: the kind of ask, since when, then what the kind adds. `since` is when a question was
@@ -89,13 +89,14 @@ function NamedDecision({ id }: { id: string }) {
   const now = useMinute();
   const openOf = useOpenDecided();
   const { records, failed } = useRecords();
-  if (records === null && failed === null) return null;
   const record = records?.find((each) => each.id === id);
+  const reading = useHeldSign(records === null && failed === null);
   return (
     <SheetPart label="Decided before">
-      <Claims>
+      {/* The room of the shortest one, so what stands under it hardly moves as it lands. */}
+      {reading ? <Late><Claims><ClaimRow mark={<></>} claim="Reading it…" proof={<>&nbsp;</>} /></Claims></Late> : <Claims>
         {record ? <DecidedRow record={record} open={openOf(record)} now={now} /> : <ClaimRow state="unchecked" claim={failed ? `The earlier decision could not be read: ${failed}` : "Claude named an earlier decision that the record does not hold."} />}
-      </Claims>
+      </Claims>}
     </SheetPart>
   );
 }
@@ -145,7 +146,11 @@ export const asClaudeAsked = (question: string): FoldPart => ({ title: "The ques
 /** The task's title without its keys; null while bb has not given it. */
 export function useTitle(threadId: string, task: Task): string | null {
   const { threads } = useSidebarThreads({ experimental_lifecycles: ["active", "archived"] });
-  const title = threads.find((each) => each.id === threadId)?.displayTitle;
+  const named = threads.find((each) => each.id === threadId)?.displayTitle ?? null;
+  const [last, setLast] = useState(named);
+  if (named !== null && named !== last) setLast(named);
+  // bb's list lacks a thread for a moment as it closes: what is on view keeps its name.
+  const title = named ?? last;
   return title ? titleKeysOf(title, task.keys).rest : null;
 }
 

@@ -716,7 +716,8 @@ function movePlaced(task: Task | null | undefined, thread: ThreadState): Move {
 }
 
 function moveAtRest(task: Task | null | undefined, thread: ThreadState): Move {
-  if (thread.archived) return task && closedUnlanded(task) ? { ...move("needs-you", CLOSED_UNLANDED), nobody: Nobody.closedThread } : move("resting", finalMoveOf(task));
+  // The record of a thread that closed a moment ago can be the one from before its work landed.
+  if (thread.archived) return task && closedUnlanded(task) && !thread.settling ? { ...move("needs-you", CLOSED_UNLANDED), nobody: Nobody.closedThread } : move("resting", finalMoveOf(task));
   // A deferred task asks nothing of anyone until the user's word brings it back, a card in its thread included:
   // it waits on that word alone, once its session ends its turn.
   const hold = task?.hold;

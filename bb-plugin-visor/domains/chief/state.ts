@@ -26,7 +26,7 @@ import { messageOf } from "../../kernel/cli.js";
 import { Speaker, type TalkLine } from "../../kernel/said.js";
 import { push } from "../../kernel/push.js";
 import { sentOnKey } from "../sessions/index.js";
-import { askedAgain, overrules, reopen, setsOff } from "../../read/takeback.js";
+import { askedAgain, overrules, pressedOn, reopen, setsOff } from "../../read/takeback.js";
 import { writeAgain } from "../../read/withdraw.js";
 import type { ChiefDeps } from "./index.js";
 import { createAsks } from "./asks.js";
@@ -205,6 +205,8 @@ export async function createState(deps: ChiefDeps) {
   async function handHoldsToUser(): Promise<void> {
     for (const id of await deps.openThreads()) {
       if ((await deps.readTask(id))?.hold?.resumes !== "chief") continue;
+      // The page is answered already, so a press can give the holds back to the chief while this goes on.
+      if (await automaticOf(bb)) return;
       await deps.updateTask(id, (latest) => (latest.hold?.resumes === "chief" ? { ...latest, hold: { ...latest.hold, resumes: "user" } } : latest));
     }
   }
@@ -320,10 +322,23 @@ export async function createState(deps: ChiefDeps) {
     await wait(record, TAKEN_BACK, [`I take back the chief's decision: ${record.question}`, `It chose "${record.choice}". That no longer stands.`], "queue-if-active");
   }
 
+  /**
+   * The press that stands on the item a record names. While a new answer is kept, the page still names the record of an
+   * older one: what the user takes back is the answer the task holds, so the presses under way are waited for first.
+   */
+  async function standingPress(named: DecisionRecord): Promise<DecisionRecord> {
+    const { threadId, item } = named;
+    // One already taken back names no press that stands: a late second tap never takes the next answer back.
+    if (!threadId || !item || named.overruled) return named;
+    await deps.pressesKept(threadId);
+    return pressedOn((await records.all()).filter((each) => !each.overruled), threadId, item, named.at) ?? named;
+  }
+
   /** The user takes back a press of their own, until what it set off is done. The session hears of it in its running turn, as it heard of the press. */
   async function takeBack(recordId: string): Promise<void> {
-    const record = await recordOf(recordId);
-    if (record?.by !== "user") throw new Error("That is not a decision of yours");
+    const named = await recordOf(recordId);
+    if (named?.by !== "user") throw new Error("That is not a decision of yours");
+    const record = await standingPress(named);
     const over = record.threadId ? setsOff(await deps.readTask(record.threadId), record) : null;
     if (over) throw new Error(over);
     await wait(record, TAKEN_BACK, [`I take back what I decided: ${record.question}`, `I chose "${record.choice}". That no longer stands.`], "steer-if-active");

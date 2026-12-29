@@ -213,4 +213,50 @@ const actSaysFailure = {
   },
 };
 
-export default { meta: { name: "design-system" }, rules: { "no-raw": noRaw, "no-side-accent": noSideAccent, "one-fold": oneFold, "one-act": oneAct, "act-says-failure": actSaysFailure } };
+/** The elements and roles that the mark under the finger finds: PRESSES of app/ui/tap.ts, which test/design-system.test.ts holds this to. */
+const PRESS_ELEMENTS = new Set(["button", "summary", "input", "select", "textarea"]);
+const PRESS_ROLES = new Set(["button", "checkbox", "radio", "menuitem", "switch", "tab"]);
+/** What the mark finds by itself: the ground behind a dialog or a menu, and the pressed line of bb's diff. */
+const NO_PRESS = ["data-scrim", "data-lined-diff"];
+/** A handler that only keeps a click from the ground behind it. */
+const onlyStops = (handler) => handler?.type === "ArrowFunctionExpression" && handler.body.type === "CallExpression" && handler.body.callee.property?.name === "stopPropagation";
+
+const pressIsMarked = {
+  meta: { type: "problem", docs: { description: "What the user presses is a press that the mark under the finger finds." } },
+  create(context) {
+    if (!inApp(context.filename)) return {};
+    return {
+      JSXOpeningElement(node) {
+        const name = node.name.name;
+        if (node.name.type !== "JSXIdentifier" || !/^[a-z]/.test(name) || PRESS_ELEMENTS.has(name)) return;
+        const given = (key) => node.attributes.find((each) => each.type === "JSXAttribute" && each.name.name === key);
+        const click = given("onClick");
+        if (!click || onlyStops(click.value?.expression) || NO_PRESS.some(given)) return;
+        if ((name === "a" && given("href")) || PRESS_ROLES.has(given("role")?.value?.value)) return;
+        context.report({ node, message: `A press on <${name}>: nothing shows under the finger, as app/ui/pressed.ts finds no press there. Draw it with a press of app/ui, or name the ground behind a popup with data-scrim.` });
+      },
+    };
+  },
+};
+
+// A turning mark is no movement of a thing, and STILL_CSS stills it too.
+const MOVEMENT = /(?:^|:)!?(?:transition-|duration-|animate-(?!spin$)|delay-|ease-|starting:\S)/;
+const checkMovement = (context, node, text) => {
+  for (const word of text.split(/\s+/)) if (MOVEMENT.test(word)) context.report({ node, message: `A movement of its own "${word}": take it from motion (components/ui/motion.ts), the one home of what moves.` });
+};
+const oneMovement = {
+  meta: { type: "problem", docs: { description: "What opens, shuts or lands moves in the one shared way." } },
+  create(context) {
+    if (!inApp(context.filename)) return {};
+    return {
+      Literal(node) {
+        if (typeof node.value === "string") checkMovement(context, node, node.value);
+      },
+      TemplateElement(node) {
+        checkMovement(context, node, node.value.cooked ?? node.value.raw);
+      },
+    };
+  },
+};
+
+export default { meta: { name: "design-system" }, rules: { "no-raw": noRaw, "no-side-accent": noSideAccent, "one-fold": oneFold, "one-act": oneAct, "act-says-failure": actSaysFailure, "press-is-marked": pressIsMarked, "one-movement": oneMovement } };

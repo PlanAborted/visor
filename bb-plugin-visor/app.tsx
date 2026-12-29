@@ -24,7 +24,9 @@ import { TaskMenuOverlay } from "./app/TaskMenu";
 import { TaskPage, TaskPageTitle, useTaskPageTitle } from "./app/TaskPage";
 import { PAGE_TABS } from "./app/PageTabs";
 import { TAB_STRIP } from "./app/strip";
+import { markPresses, PRESSED_CSS } from "./app/ui/pressed";
 import { guardTap } from "./app/ui/tap";
+import { STILL_CSS } from "@/components/ui/motion";
 
 // The right panel shows the task's own panes. The buttons of bb's Info and Diff
 // tabs leave bb's tab strip, on the desk and on the phone alike. On the desk
@@ -175,16 +177,19 @@ export default definePluginApp((app) => {
   app.slots.experimental_appOverlay({ id: "show-context", component: ShowContext });
   app.composer.customize({ id: "show", scopes: ["thread"], actions: [{ id: "show", component: ShowAction }] });
   app.composer.experimental_registerCommand(showCommand);
-  app.contentScripts.register({
-    id: "quiet-panel",
-    mount() {
-      const style = document.createElement("style");
-      style.dataset.workPlugin = "quiet-panel";
-      style.textContent = QUIET_PANEL_CSS;
-      document.head.appendChild(style);
-      return () => style.remove();
-    },
-  });
+  for (const [id, css] of Object.entries({ "quiet-panel": QUIET_PANEL_CSS, "still": STILL_CSS, "pressed": PRESSED_CSS })) {
+    app.contentScripts.register({
+      id,
+      mount() {
+        const style = document.createElement("style");
+        style.dataset.workPlugin = id;
+        style.textContent = css;
+        document.head.appendChild(style);
+        return () => style.remove();
+      },
+    });
+  }
+  app.contentScripts.register({ id: "mark-presses", mount: () => markPresses() });
   app.contentScripts.register({
     id: "guard-tap",
     mount() {

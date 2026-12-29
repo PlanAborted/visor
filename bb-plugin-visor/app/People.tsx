@@ -42,7 +42,8 @@ export function PersonFields({ person, save }: { person: SlackColleague; save: S
           throw cause;
         }
       }
-    });
+      // The list holds the answer already. A press held any longer would drop what is asked once this loop ended.
+    }, { ownResult: true });
   };
   const keepRole = () => {
     const held = next.current;

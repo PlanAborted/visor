@@ -7,6 +7,7 @@ import { recordSchema, taskSchema, type DecisionRecord, type Task } from "../mod
 import { reopen } from "../read/takeback.js";
 import plugin from "../server.js";
 import { workHost } from "./support/host.js";
+import { until } from "./support/until.js";
 
 const TASK = "thr_task";
 const QUESTION = "Should the export run every night or every hour?";
@@ -20,7 +21,8 @@ const record = (fields: Partial<DecisionRecord> & Pick<DecisionRecord, "id" | "q
   ...fields,
 });
 
-async function host(t: TestContext, stored: Record<string, unknown>) {
+/** `delivers` holds a message on its way to a session until it settles. */
+async function host(t: TestContext, stored: Record<string, unknown>, delivers: (text: string) => Promise<void> = async () => undefined) {
   const sent: string[] = [];
   const sentTo: { threadId: string; text: string }[] = [];
   const pushed: { title: string; body: string; threadId?: string }[] = [];
@@ -33,6 +35,7 @@ async function host(t: TestContext, stored: Record<string, unknown>) {
         list: async () => [],
         send: async ({ threadId, input }: { threadId: string; input: { text: string }[] }) => {
           const text = input.map((part) => part.text).join("");
+          await delivers(text);
           sent.push(text);
           sentTo.push({ threadId, text });
         },
@@ -163,6 +166,93 @@ for (const [what, given, state] of [
     assert.deepEqual([interview?.agreed, interview?.branches[0]?.state], [null, state]);
   });
 }
+
+const asksNightly = { id: "q1", question: QUESTION, options: [{ label: "Every night", effect: "One run." }, { label: "Every hour", effect: "24 runs." }], reversible: true, status: "waiting", askedAt: 900 };
+for (const [what, stored, older, answer, waitsAgain] of [
+  [
+    "a question's",
+    { [`task:${TASK}`]: taskSchema.parse({ decisions: [asksNightly] }) },
+    { kind: "question", item: "question:q1" },
+    ["decision_answer", { threadId: TASK, id: "q1", choice: 0, note: null }],
+    ({ decisions }: Task) => decisions[0]?.status === "waiting",
+  ],
+  [
+    "an interview's",
+    { [`task:${TASK}`]: taskSchema.parse({}), [`interview:${TASK}`]: { ...agreedInterview, agreed: null, branches: [{ ...settled, state: "open", answer: null, answeredBy: null, settledAt: null }] } },
+    { kind: "intent", item: "branch:b1" },
+    ["intent_answer", { threadId: TASK, id: "b1", words: null }],
+    ({ interview }: Task) => interview?.branches[0]?.state === "open",
+  ],
+] as const) {
+  test(`${what} answer is taken back while its message is on its way: it waits again, though the page still names an older answer`, async (t) => {
+    let arrive = () => {};
+    const onItsWay = new Promise<void>((resolve) => (arrive = resolve));
+    let leaves = () => {};
+    const left = new Promise<void>((resolve) => (leaves = resolve));
+    const { harness, recordsNow, taskNow, sentTo } = await host(
+      t,
+      { ...stored, records: [record({ id: "r1", question: QUESTION, choice: "Every hour", ...older })] },
+      (text) => (text.includes("Every night") && !text.includes("take back") ? (leaves(), onItsWay) : Promise.resolve()),
+    );
+    const answered = harness.callRpc(answer[0], answer[1]);
+    await left;
+    const taken = harness.callRpc("decision_take_back", { recordId: "r1" });
+    // The take-back is refused or done by now, were it not to wait for the answer.
+    await Promise.race([taken.catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 50))]);
+    arrive();
+    await answered;
+    assert.deepEqual(await taken, { ok: true });
+    assert.ok(waitsAgain(await taskNow()));
+    assert.deepEqual((await recordsNow()).map(({ choice, overruled }) => [choice, overruled]), [["Every night", true], ["Every hour", false]]);
+    const toSession = sentTo.filter(({ threadId, text }) => threadId === TASK && text.includes("Every night"));
+    assert.equal(toSession.length, 2);
+    assert.match(toSession[1]!.text, /I take back what I decided/, "the session hears the answer first, then that it no longer stands");
+  });
+}
+
+test("an answer's record is kept while its message is on its way, so the page can take it back, and a late second take-back leaves the next answer", async (t) => {
+  let arrive = () => {};
+  const onItsWay = new Promise<void>((resolve) => (arrive = resolve));
+  let leaves = () => {};
+  const left = new Promise<void>((resolve) => (leaves = resolve));
+  const { harness, recordsNow, taskNow } = await host(t, { [`task:${TASK}`]: taskSchema.parse({ decisions: [asksNightly] }) }, (text) => (text.includes("The answer: Every night") ? (leaves(), onItsWay) : Promise.resolve()));
+  const answer = (choice: number) => harness.callRpc("decision_answer", { threadId: TASK, id: "q1", choice, note: null });
+  const answered = answer(0);
+  await left;
+  assert.equal(((await answered) as Task).decisions[0]?.choice, 0, "the page is answered before the message arrives");
+  const [first] = await recordsNow();
+  assert.equal(first?.choice, "Every night");
+  arrive();
+  assert.deepEqual(await harness.callRpc("decision_take_back", { recordId: first!.id }), { ok: true });
+  await answer(1);
+  await harness.callRpc("decision_take_back", { recordId: first!.id });
+  assert.equal((await taskNow()).decisions[0]?.choice, 1);
+  assert.deepEqual((await recordsNow()).map(({ choice, overruled }) => [choice, overruled]).sort(), [["Every hour", false], ["Every night", true]]);
+});
+
+test("an answer whose message fails stands, and the user is told that its session did not hear it", async (t) => {
+  const { harness, taskNow, pushed } = await host(t, { [`task:${TASK}`]: taskSchema.parse({ decisions: [asksNightly] }) }, async (text) => {
+    if (text.includes("The answer: Every night")) throw new Error("fetch failed");
+  });
+  await harness.callRpc("decision_answer", { threadId: TASK, id: "q1", choice: 0, note: null });
+  await until(() => pushed, (all) => all.length > 0, "the push that names the missed answer");
+  assert.match(pushed[0]!.body, /is kept, but its session was not told of it: fetch failed/);
+  assert.equal((await taskNow()).decisions[0]?.status, "answered");
+});
+
+test("an answer whose last write fails after its message arrived says that the session was told", async (t) => {
+  let arrived = false;
+  const { bb, harness, pushed } = await host(t, { [`task:${TASK}`]: taskSchema.parse({ decisions: [asksNightly] }) }, async (text) => void (arrived ||= text.includes("The answer: Every night")));
+  const { kv } = bb.storage;
+  const set = kv.set.bind(kv);
+  kv.set = async (key: string, value: unknown) => {
+    if (arrived && key === `task:${TASK}`) throw new Error("the disk is full");
+    return set(key, value);
+  };
+  await harness.callRpc("decision_answer", { threadId: TASK, id: "q1", choice: 0, note: null });
+  await until(() => pushed, (all) => all.length > 0, "the push that names the unfinished answer");
+  assert.match(pushed[0]!.body, /is kept and its session was told, but the plugin did not finish what follows: .*the disk is full/);
+});
 
 test("a press is taken back only while what it set off runs, and never one confirmed as not undone, nor a command", async (t) => {
   const answered = { id: "q1", question: QUESTION, options: [{ label: "Every night", effect: "One run." }, { label: "Every hour", effect: "24 runs." }], reversible: false, status: "answered", answeredBy: "user", choice: 0, askedAt: 900, answeredAt: 1_000 };

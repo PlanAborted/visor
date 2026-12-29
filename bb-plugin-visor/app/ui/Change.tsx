@@ -2,6 +2,7 @@
 // the list keeps its place while a file is open. The list stands on a sheet's edges (columns.ts), so its folds work as there.
 import { useEffect, useRef, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
+import { DIM_LATE } from "@/components/ui/motion";
 import { cn } from "@/lib/utils";
 import { InBar } from "./Button";
 import { SIDES_NARROW } from "./columns";
@@ -123,7 +124,7 @@ export function ChangeSteps({ before, after, at, of, onStep }: { before: string 
   const alike = before !== null && after !== null && nameOf(before) === nameOf(after);
   const said = (path: string) => (alike && folderOf(path) ? `${nameOf(folderOf(path))}/${nameOf(path)}` : nameOf(path));
   const press = (by: -1 | 1, path: string | null) => (
-    <button type="button" disabled={!path} onClick={() => onStep(by)} className={cn("flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-1.5 disabled:cursor-default disabled:opacity-60", by > 0 && "justify-end text-right", control.focus, sheetInk[1])}>
+    <button type="button" disabled={!path} onClick={() => onStep(by)} className={cn("flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-1.5 disabled:cursor-default disabled:opacity-60", DIM_LATE, by > 0 && "justify-end text-right", control.focus, sheetInk[1])}>
       {by < 0 ? <Icon name="ArrowLeft" aria-hidden="true" className="size-4 shrink-0" /> : null}
       <span className="truncate">{path ? said(path) : by < 0 ? "First file" : "Last file"}</span>
       {by > 0 ? <Icon name="ArrowRight" aria-hidden="true" className="size-4 shrink-0" /> : null}

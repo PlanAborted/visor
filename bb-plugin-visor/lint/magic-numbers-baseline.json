@@ -102,7 +102,6 @@
     "200": 2
   },
   "domains/tasks/store.ts": {
-    "200": 2,
     "300": 1
   },
   "domains/tickets/index.ts": {

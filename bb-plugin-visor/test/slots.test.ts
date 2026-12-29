@@ -11,7 +11,7 @@ import { SLOT_READ_MS } from "../domains/ranks/index.js";
 import entry from "../host.js";
 import plugin from "../server.js";
 import { commit, fixture, git } from "./support/repo.js";
-import { listedOpen, workHost } from "./support/host.js";
+import { listing, workHost } from "./support/host.js";
 import { until } from "./support/until.js";
 
 const CHIEF = "thr_chief";
@@ -42,6 +42,12 @@ function hold(lock: string, text: string, since: number) {
 
 /** A file's text, or null before it is written. */
 const readIfAny = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : null);
+
+/** What the page is told of the waits once the slots were read again: the chief's tool reads them anew, and the page is given what the last read found. */
+async function readAgain(harness: ReturnType<typeof workHost>["harness"]) {
+  await harness.callAgentTool("visor_chief_tasks", {}, { threadId: CHIEF });
+  return (await harness.callRpc("slot_waits", null)) as { threadId: string; since: number; holder: string }[];
+}
 
 const shop = fixture("slots-", (dir) => {
   git(dir, "init", "-q", "-b", "main", "shop");
@@ -77,12 +83,11 @@ test("the plugin writes each task's worktree and rank for heavy-suite, and visor
   const { bb, harness } = workHost(t, {
     experimental_callHostRpc: ({ method, input }: { method: string; input: unknown }) => handlers[method]!(input),
     sdk: {
-      threads: {
+      threads: listing({
         interactions: { list: async () => [] },
-        list: listedOpen,
         // The waiter is older: with nothing else to go by, it ranks first.
         get: async ({ threadId }: { threadId: string }) => ({ id: threadId, title: threadId, projectId: "proj_shop", environmentId: `env_${threadId}`, parentThreadId: threadId === CHIEF ? null : CHIEF, status: "idle", archivedAt: null, createdAt: threadId === WAITER ? 1 : 2 }),
-      },
+      }, (threadId) => worktrees[threadId as keyof typeof worktrees]),
       environments: { get: async ({ environmentId }: { environmentId: string }) => ({ id: environmentId, hostId: "host_1", path: worktrees[environmentId.slice(4) as keyof typeof worktrees] }) },
       projects: { list: async () => [{ id: "proj_shop", name: "shop", sources: [{ type: "local_path", hostId: "host_1", path: checkout }] }] },
     } as never,
@@ -116,9 +121,9 @@ test("the plugin writes each task's worktree and rank for heavy-suite, and visor
   const own = join(cache, `heavy-suite@${WAITER}.lock`);
   rmSync(`${lock}.q.0.${ticketAt}.${String(waiting.pid).padStart(10, "0")}`);
   writeFileSync(`${own}.q.0.${ticketAt}.${String(waiting.pid).padStart(10, "0")}`, `${worktrees[WAITER]}\tplaywright test\t${WAITER}\n`);
-  assert.deepEqual(await harness.callRpc("slot_waits", null), []);
+  assert.deepEqual(await readAgain(harness), []);
   writeFileSync(own, `${holding.pid}\t${worktrees[HOLDER]}\tvitest run\t${HOLDER}\n`);
-  assert.deepEqual(((await harness.callRpc("slot_waits", null)) as { threadId: string }[]).map((each) => each.threadId), [WAITER]);
+  assert.deepEqual((await readAgain(harness)).map((each) => each.threadId), [WAITER]);
   const again = JSON.parse((await harness.callAgentTool("visor_chief_tasks", {}, { threadId: CHIEF })) as string) as typeof listed;
   assert.deepEqual(again.slots.map((run) => [run.state, run.swarm]), [["holds", null], ["holds", WAITER], ["waits", WAITER]]);
 });
@@ -154,12 +159,11 @@ test("a task that waits for a slot reads its holder and since, and a queue wakes
   const { bb, harness } = workHost(t, {
     experimental_callHostRpc: ({ method, input }: { method: string; input: unknown }) => handlers[method]!(input),
     sdk: {
-      threads: {
+      threads: listing({
         interactions: { list: async () => [] },
-        list: listedOpen,
         get: async ({ threadId }: { threadId: string }) => ({ id: threadId, title: threadId === HOLDER ? "Show Built pictures" : threadId, projectId: "proj_shop", environmentId: `env_${threadId}`, parentThreadId: threadId === CHIEF ? null : CHIEF, status: "idle", archivedAt: null, createdAt: 1 }),
         send: async ({ threadId, input }: { threadId: string; input: { text: string }[] }) => void sent.push({ threadId, text: input[0]!.text }),
-      },
+      }, (threadId) => worktrees[threadId as keyof typeof worktrees]),
       environments: { get: async ({ environmentId }: { environmentId: string }) => ({ id: environmentId, hostId: "host_1", path: worktrees[environmentId.slice(4) as keyof typeof worktrees] }) },
       projects: { list: async () => [{ id: "proj_shop", name: "shop", sources: [{ type: "local_path", hostId: "host_1", path: checkout }] }] },
     } as never,
@@ -171,18 +175,18 @@ test("a task that waits for a slot reads its holder and since, and a queue wakes
   // The chief hears of other things at load: the slot queue's notice is the one that names the slot.
   const toChief = () => sent.filter((each) => each.threadId === CHIEF && / slot, the longest /.test(each.text));
 
-  assert.deepEqual(await harness.callRpc("slot_waits", null), [{ threadId: WAITER, since: (now - 60) * 1000, holder: "Show Built pictures" }]);
+  assert.deepEqual(await readAgain(harness), [{ threadId: WAITER, since: (now - 60) * 1000, holder: "Show Built pictures" }]);
   assert.equal(toChief().length, 0);
 
   // A second waiter, a run no task holds: two short waits take turns, so the chief hears nothing.
   writeFileSync(ticket(other, now - 30), `${dir}/elsewhere\tpnpm check\n`);
-  await harness.callRpc("slot_waits", null);
+  await readAgain(harness);
   assert.equal(toChief().length, 0);
 
   // One waits past five minutes: the queue wakes the chief, with the holder and each waiter's minutes.
   rmSync(ticket(waiting, now - 60));
   writeFileSync(ticket(waiting, now - 6 * 60), `${worktrees[WAITER]}\tbin/ui-gallery --fast\n`);
-  await harness.callRpc("slot_waits", null);
+  await readAgain(harness);
   assert.equal(toChief().length, 1);
   assert.match(toChief()[0]!.text, /2 runs wait for the heavy slot, the longest 6 min/);
   assert.match(toChief()[0]!.text, /`thr_holder` holds it for 0 min, running `bin\/ui-gallery --sharp built`/);
@@ -192,15 +196,15 @@ test("a task that waits for a slot reads its holder and since, and a queue wakes
   // The same queue wakes it no more, neither read again nor with a new waiter past five minutes.
   rmSync(ticket(other, now - 30));
   writeFileSync(ticket(late, now - 7 * 60), `${dir}/elsewhere\tpnpm check\n`);
-  await harness.callRpc("slot_waits", null);
+  await readAgain(harness);
   assert.equal(toChief().length, 1);
 
   // Once the queue is empty, the next long one wakes it again.
   rmSync(ticket(waiting, now - 6 * 60));
   rmSync(ticket(late, now - 7 * 60));
-  await harness.callRpc("slot_waits", null);
+  await readAgain(harness);
   writeFileSync(ticket(other, now - 8 * 60), `${dir}/elsewhere\tpnpm check\n`);
-  await harness.callRpc("slot_waits", null);
+  await readAgain(harness);
   assert.equal(toChief().length, 2);
 });
 
@@ -230,7 +234,7 @@ test("one waiter past five minutes wakes the chief, and one under it does not", 
   const { bb, harness } = workHost(t, {
     experimental_callHostRpc: ({ method, input }: { method: string; input: unknown }) => handlers[method]!(input),
     sdk: {
-      threads: { interactions: { list: async () => [] }, list: listedOpen, get: async ({ threadId }: { threadId: string }) => ({ id: threadId, title: threadId, projectId: "proj_shop", environmentId: `env_${threadId}`, parentThreadId: null, status: "idle", archivedAt: null, createdAt: 1 }), send: async ({ threadId, input }: { threadId: string; input: { text: string }[] }) => void sent.push(`${threadId}: ${input[0]!.text}`) },
+      threads: listing({ interactions: { list: async () => [] }, get: async ({ threadId }: { threadId: string }) => ({ id: threadId, title: threadId, projectId: "proj_shop", environmentId: `env_${threadId}`, parentThreadId: null, status: "idle", archivedAt: null, createdAt: 1 }), send: async ({ threadId, input }: { threadId: string; input: { text: string }[] }) => void sent.push(`${threadId}: ${input[0]!.text}`) }, () => join(dir, "holder")),
       environments: { get: async ({ environmentId }: { environmentId: string }) => ({ id: environmentId, hostId: "host_1", path: join(dir, "holder") }) },
       projects: { list: async () => [{ id: "proj_shop", name: "shop", sources: [{ type: "local_path", hostId: "host_1", path: join(dir, "shop") }] }] },
     } as never,
@@ -241,11 +245,11 @@ test("one waiter past five minutes wakes the chief, and one under it does not", 
   await bb.storage.kv.set(`task:${HOLDER}`, taskSchema.parse({}));
   await plugin(bb);
   const toChief = () => sent.filter((each) => each.startsWith(CHIEF) && / slot, the longest /.test(each));
-  await harness.callRpc("slot_waits", null);
+  await readAgain(harness);
   assert.deepEqual(toChief(), []);
   rmSync(ticket(now - 4 * 60));
   writeFileSync(ticket(now - 6 * 60), `${dir}/b\tpnpm check\n`);
-  await harness.callRpc("slot_waits", null);
+  await readAgain(harness);
   assert.equal(toChief().length, 1);
   assert.match(toChief()[0]!, /1 run waits for the heavy slot, the longest 6 min/);
 });
@@ -283,12 +287,11 @@ test("a holder's own waiters wake nobody, and a waiter from another task still w
   const { bb, harness } = workHost(t, {
     experimental_callHostRpc: ({ method, input }: { method: string; input: unknown }) => handlers[method]!(input),
     sdk: {
-      threads: {
+      threads: listing({
         interactions: { list: async () => [] },
-        list: listedOpen,
         get: async ({ threadId }: { threadId: string }) => ({ id: threadId, title: threadId, projectId: "proj_shop", environmentId: `env_${threadId}`, parentThreadId: threadId === CHIEF ? null : CHIEF, status: "idle", archivedAt: null, createdAt: 1 }),
         send: async ({ threadId, input }: { threadId: string; input: { text: string }[] }) => void sent.push({ threadId, text: input[0]!.text }),
-      },
+      }, (threadId) => worktrees[threadId as keyof typeof worktrees]),
       environments: { get: async ({ environmentId }: { environmentId: string }) => ({ id: environmentId, hostId: "host_1", path: worktrees[environmentId.slice(4) as keyof typeof worktrees] }) },
       projects: { list: async () => [{ id: "proj_shop", name: "shop", sources: [{ type: "local_path", hostId: "host_1", path: checkout }] }] },
     } as never,
@@ -299,12 +302,12 @@ test("a holder's own waiters wake nobody, and a waiter from another task still w
   await plugin(bb);
   const toChief = () => sent.filter((each) => each.threadId === CHIEF && / slot, the longest /.test(each.text));
 
-  await harness.callRpc("slot_waits", null);
+  await readAgain(harness);
   assert.deepEqual(toChief(), []);
 
   // A run of another task waits past five minutes: the chief hears of it alone, behind the holder.
   writeFileSync(ticket(other, now - 7 * 60), `${worktrees[WAITER]}\tpnpm check\n`);
-  await harness.callRpc("slot_waits", null);
+  await readAgain(harness);
   assert.equal(toChief().length, 1);
   assert.match(toChief()[0]!.text, /1 run waits for the heavy slot, the longest 7 min/);
   assert.match(toChief()[0]!.text, /`thr_holder` holds it for 0 min, running `vitest run`/);
@@ -345,12 +348,11 @@ test("with no holder, one task's own runs wake nobody, and a run of another task
   const { bb, harness } = workHost(t, {
     experimental_callHostRpc: ({ method, input }: { method: string; input: unknown }) => handlers[method]!(input),
     sdk: {
-      threads: {
+      threads: listing({
         interactions: { list: async () => [] },
-        list: listedOpen,
         get: async ({ threadId }: { threadId: string }) => ({ id: threadId, title: threadId, projectId: "proj_shop", environmentId: `env_${threadId}`, parentThreadId: threadId === CHIEF ? null : CHIEF, status: "idle", archivedAt: null, createdAt: 1 }),
         send: async ({ threadId, input }: { threadId: string; input: { text: string }[] }) => void sent.push({ threadId, text: input[0]!.text }),
-      },
+      }, (threadId) => worktrees[threadId as keyof typeof worktrees]),
       environments: { get: async ({ environmentId }: { environmentId: string }) => ({ id: environmentId, hostId: "host_1", path: worktrees[environmentId.slice(4) as keyof typeof worktrees] }) },
       projects: { list: async () => [{ id: "proj_shop", name: "shop", sources: [{ type: "local_path", hostId: "host_1", path: checkout }] }] },
     } as never,
@@ -361,12 +363,12 @@ test("with no holder, one task's own runs wake nobody, and a run of another task
   await plugin(bb);
   const toChief = () => sent.filter((each) => each.threadId === CHIEF && / slot, the longest /.test(each.text));
 
-  await harness.callRpc("slot_waits", null);
+  await readAgain(harness);
   assert.deepEqual(toChief(), []);
 
   // A run of another task waits past five minutes: the chief hears of it alone, behind the task that takes the slot next.
   writeFileSync(ticket(other, now - 6 * 60), `${worktrees[WAITER]}\tpnpm check\n`);
-  await harness.callRpc("slot_waits", null);
+  await readAgain(harness);
   assert.equal(toChief().length, 1);
   assert.match(toChief()[0]!.text, /No run holds it at this read\./);
   assert.match(toChief()[0]!.text, /1 run waits for the heavy slot, the longest 6 min/);
@@ -407,15 +409,14 @@ test("a fast gallery's wait in the gallery slot is read, a holder is named by th
   const { bb, harness } = workHost(t, {
     experimental_callHostRpc: ({ method, input }: { method: string; input: unknown }) => handlers[method]!(input),
     sdk: {
-      threads: {
+      threads: listing({
         interactions: { list: async () => [] },
-        list: listedOpen,
         get: async ({ threadId }: { threadId: string }) => {
           if (threadId === PRACTICE) throw new Error(`no thread ${threadId}`);
           return { id: threadId, title: TITLES[threadId] ?? threadId, projectId: "proj_shop", environmentId: `env_${threadId}`, parentThreadId: threadId === CHIEF ? null : CHIEF, status: "idle", archivedAt: null, createdAt: 1 };
         },
         send: async () => undefined,
-      },
+      }, (threadId) => worktrees[threadId as keyof typeof worktrees]),
       environments: { get: async ({ environmentId }: { environmentId: string }) => ({ id: environmentId, hostId: "host_1", path: worktrees[environmentId.slice(4) as keyof typeof worktrees] }) },
       projects: { list: async () => [{ id: "proj_shop", name: "shop", sources: [{ type: "local_path", hostId: "host_1", path: checkout }] }] },
     } as never,
@@ -428,10 +429,10 @@ test("a fast gallery's wait in the gallery slot is read, a holder is named by th
   const publish = bb.realtime.publish.bind(bb.realtime);
   bb.realtime.publish = ((channel: string, payload: unknown) => (published.push(channel), publish(channel, payload as never))) as typeof bb.realtime.publish;
 
-  assert.deepEqual(await harness.callRpc("slot_waits", null), [{ threadId: WAITER, since: (now - 3 * 60) * 1000, holder: "a gallery draw outside any task" }]);
+  assert.deepEqual(await readAgain(harness), [{ threadId: WAITER, since: (now - 3 * 60) * 1000, holder: "a gallery draw outside any task" }]);
   assert.deepEqual(published.filter((channel) => channel === SLOTS_CHANGED), [SLOTS_CHANGED]);
   // The same waits, read again, signal nothing.
-  await harness.callRpc("slot_waits", null);
+  await readAgain(harness);
   assert.equal(published.filter((channel) => channel === SLOTS_CHANGED).length, 1);
   // visor_chief_tasks names the gallery slot, with each run's minutes.
   const listed = JSON.parse((await harness.callAgentTool("visor_chief_tasks", {}, { threadId: CHIEF })) as string) as { slots: { slot: string; state: string; task: string | null; minutes: number }[] };
@@ -447,7 +448,7 @@ test("a fast gallery's wait in the gallery slot is read, a holder is named by th
   // A run a task's session started, from a folder no task holds (a copy in /tmp), is named by that task.
   const holderOf = async (folder: string, thread: string) => {
     hold(gallery, `${holding!.pid}\t${folder}\tnode fast.mjs\t${thread}\n`, now);
-    return ((await harness.callRpc("slot_waits", null)) as { holder: string }[])[0]?.holder;
+    return (await readAgain(harness))[0]?.holder;
   };
   assert.equal(await holderOf(`${dir}/tmp-copy`, HOLDER), "Show Built pictures");
   const relisted = JSON.parse((await harness.callAgentTool("visor_chief_tasks", {}, { threadId: CHIEF })) as string) as { slots: { slot: string; state: string; task: string | null }[] };
@@ -485,12 +486,11 @@ test("the slots are read on their own every 20 seconds, and a queue wakes the ch
   const { bb } = workHost(t, {
     experimental_callHostRpc: ({ method, input }: { method: string; input: unknown }) => handlers[method]!(input),
     sdk: {
-      threads: {
+      threads: listing({
         interactions: { list: async () => [] },
-        list: listedOpen,
         get: async ({ threadId }: { threadId: string }) => ({ id: threadId, title: threadId, projectId: "proj_shop", environmentId: `env_${threadId}`, parentThreadId: threadId === CHIEF ? null : CHIEF, status: "idle", archivedAt: null, createdAt: 1 }),
         send: async ({ threadId, input }: { threadId: string; input: { text: string }[] }) => void sent.push(`${threadId}: ${input[0]!.text}`),
-      },
+      }, () => join(dir, "waiter")),
       environments: { get: async ({ environmentId }: { environmentId: string }) => ({ id: environmentId, hostId: "host_1", path: join(dir, "waiter") }) },
       projects: { list: async () => [{ id: "proj_shop", name: "shop", sources: [{ type: "local_path", hostId: "host_1", path: checkout }] }] },
     } as never,

@@ -15,6 +15,7 @@ import { fileOfPage, openingOf, pageAsks, PagePart, pagePath, partOfPage, readsR
 import { titleKeysOf } from "../read/tickets";
 import { showsFromTop, type ListTab as ListTabId } from "../read/workflow";
 import { LIFECYCLES, useBlocks, useFirstBecause } from "./chief";
+import { useKeptPlace, useReturn, useWayBack } from "./route";
 import { useMarkSeen } from "./seen";
 import { useAllTasks, useMinute, useParts, useSay, useStands, useTask, useTaskClosed, useThreadState } from "./data";
 import { FirstRead, WithAsOf } from "./frame";
@@ -24,12 +25,14 @@ import { useThreadTerminals } from "./PageTabs";
 import { RowSelector, StageOpener, TELL } from "./panel";
 import { ChangePage } from "./ChangePage";
 import { StageSheet } from "./StageSheet";
-import { AsOfLine, Blocks, Failed, FirstBecause, frame, mark, PageName, PageWord, space, TaskFrame, TellBox, TellPress, Text } from "./ui";
+import { AsOfLine, Blocks, Failed, FirstBecause, frame, mark, PageName, PageWord, space, TaskFrame, TellBox, TellPress, Text, useHeldSign } from "./ui";
 
 /** A second press's flash of the selected item's mark: it dims and comes back twice. */
 const FLASH: Keyframe[] = [{ opacity: 1 }, { opacity: 0.35 }, { opacity: 1 }, { opacity: 0.35 }, { opacity: 1 }];
 /** How long the flash runs: long enough to catch the eye, short enough not to hold it. */
 const FLASH_MS = 700;
+/** A person who asked their device for less movement sees the mark alone: STILL_CSS reaches no movement a script starts. */
+const LESS_MOTION = "(prefers-reduced-motion: reduce)";
 
 /** Where the page keeps each task's stage, so a task with no new ask shows what the user left open when they come back. */
 const viewKey = (threadId: string) => `work:task-page:${threadId}`;
@@ -73,9 +76,12 @@ function TaskOnPage({ threadId, part, file }: { threadId: string; part: PagePart
   // A first read that failed is no task that does not exist, and a page bb no longer answers says so over its sheet.
   const { failedOf, retry, readClosed } = useAllTasks();
   const unread = failedOf(threadId);
+  const reads = useHeldSign(task === undefined && !unread);
   const readAgain = () => (retry(), readClosed(threadId, true));
   const { stands } = useStands();
   const now = useMinute();
+  const back = useWayBack();
+  const shut = () => back(TASK_PAGE_PATH, pagePath(threadId));
   const go = (to: PagePart | null) => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, to) });
   const holdStage = (stage: ListTabId) => {
     openOnStage(threadId, stage);
@@ -125,6 +131,16 @@ function TaskOnPage({ threadId, part, file }: { threadId: string; part: PagePart
   });
   const waiting = task && status === "ready" ? pageAsks(task, thread) : [];
   useMarkSeen(threadId, sheetInView ? waiting.filter((ask) => ask.opens === view).map((ask) => ask.key) : [], waiting.map((ask) => ask.key));
+  // Away for hours, the user comes back to a new visit: to what waits now, with no sheet of what they decided before.
+  useReturn(() => {
+    arrived.current = false;
+    copyOnArrival.current = task;
+    readAgain();
+  });
+  useReturn(() => setMoves((count) => count + 1), !waiting.some((ask) => ask.opens === view));
+  // A row the user pressed is brought into view itself, and bb keeps the place in a chat.
+  const keepsPlace = part === null || part === PagePart.about;
+  const place = useKeptPlace(reads || !task || !keepsPlace ? null : `${TASK_PAGE_PATH}/${threadId}/${part ?? ""}/${view}`, waiting.filter((ask) => ask.opens === view).map((ask) => ask.key).join(), selected === null);
   // The sheet draws its items as their data arrives: each render marks the selected one, and scrolls to it once a press.
   useEffect(() => {
     const root = openRef.current;
@@ -145,7 +161,7 @@ function TaskOnPage({ threadId, part, file }: { threadId: string; part: PagePart
       scrolledFor.current = presses;
       item.scrollIntoView({ block: "nearest" });
       // A second press on the same row flashes its mark, so the user sees which item it is.
-      if (pressedKey.current === selected) item.animate(FLASH, FLASH_MS);
+      if (pressedKey.current === selected && !window.matchMedia(LESS_MOTION).matches) item.animate(FLASH, FLASH_MS);
       pressedKey.current = selected;
       return true;
     };
@@ -158,7 +174,7 @@ function TaskOnPage({ threadId, part, file }: { threadId: string; part: PagePart
     return () => watch.disconnect();
   });
   if (task === null && !unread) return <Text as="p" className={space.m[6]}>This thread carries no task.</Text>;
-  if (!task) return <FirstRead what="The task" failed={unread} onRetry={readAgain} className={space.m[6]} />;
+  if (reads || !task) return <FirstRead what="The task" failed={unread} onRetry={readAgain} className={space.m[6]} />;
   const lostLine = stands.at === "lost" ? <Failed reason={notReadSince(stands.asOf, stands.why, now)} className={space.m[4]} /> : null;
   const chat = part === PagePart.chat;
   const onChange = part === PagePart.change;
@@ -173,11 +189,11 @@ function TaskOnPage({ threadId, part, file }: { threadId: string; part: PagePart
             {/* On a phone bb's own bar holds these two; a narrow page at a desk has them here. */}
             {compact || onChange ? null : (
               <PageWord>
-                <TellPress aria-pressed={part === PagePart.about} onClick={() => go(part === PagePart.about ? null : PagePart.about)}>About this task</TellPress>
-                <TellPress aria-pressed={chat} onClick={() => go(chat ? null : PagePart.chat)}>Chat</TellPress>
+                <TellPress aria-pressed={part === PagePart.about} onClick={() => (part === PagePart.about ? shut() : go(PagePart.about))}>About this task</TellPress>
+                <TellPress aria-pressed={chat} onClick={() => (chat ? shut() : go(PagePart.chat))}>Chat</TellPress>
               </PageWord>
             )}
-            <div inert={onChange} className={cn("min-h-0 flex-1", onChange && "invisible")}>
+            <div ref={place} inert={onChange} className={cn("min-h-0 flex-1", onChange && "invisible")}>
               <TaskFrame
                 side={part !== null && !onChange}
                 wide={chat}
@@ -185,7 +201,7 @@ function TaskOnPage({ threadId, part, file }: { threadId: string; part: PagePart
                   chat ? (
                     <>
                       <div className="min-h-0 flex-1"><ThreadChat threadId={threadId} variant="compact" /></div>
-                      {compact ? null : <div className={cn("flex shrink-0", space.px[2])}><TellPress onClick={() => go(null)}><Icon name="ListTodo" aria-hidden="true" className="size-3.5" />Task</TellPress></div>}
+                      {compact ? null : <div className={cn("flex shrink-0", space.px[2])}><TellPress onClick={shut}><Icon name="ListTodo" aria-hidden="true" className="size-3.5" />Task</TellPress></div>}
                     </>
                   ) : (
                     <>
@@ -249,6 +265,7 @@ export function TaskPageTitle({ subPath }: PluginNavPanelProps) {
   const threadId = threadOfPage(subPath);
   const part = partOfPage(subPath);
   const navigate = useBbNavigate();
+  const back = useWayBack();
   const compact = useIsCompactViewport();
   const task = useTask(threadId);
   const whole = useTaskTitle(threadId) ?? "";
@@ -256,7 +273,7 @@ export function TaskPageTitle({ subPath }: PluginNavPanelProps) {
   if (!compact) return <PageName>{title}</PageName>;
   const open = part !== null;
   return (
-    <PageName press={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, open ? null : PagePart.about) })} open={open}>
+    <PageName press={() => (open ? back(TASK_PAGE_PATH, pagePath(threadId)) : navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, PagePart.about) }))} open={open}>
       {title}
     </PageName>
   );

@@ -27,8 +27,9 @@ import { titleKeysOf } from "../read/tickets";
 import { longNowOf } from "../read/now";
 import { clockStep, lastedFor, leftSaid, whenShort } from "../read/time";
 import { LIFECYCLES, rowOf, useBeside, useChief, type TaskRow as Row } from "./chief";
-import { useAllTasks, useDeferrals, useMinute, useNows, usePeople, useRanks, useRecords, useSay, useClock, useSlotWaits, useStands, useTurnWaits } from "./data";
+import { useAllTasks, useMinute, useNows, usePeople, useRanks, useRecords, useSay, useClock, useSlotWaits, useStands, useTurnWaits } from "./data";
 import { untilText } from "./deferrals";
+import { useShownDeferrals } from "./put-offs";
 import { useOpenEntry } from "./entries";
 import { ago, FirstRead, ReadFailed, WithAsOf } from "./frame";
 import { useSeen } from "./seen";
@@ -36,7 +37,7 @@ import { useSettling } from "./settling";
 import { useShownOnHome } from "./shown";
 import { partSaid, recordRead, useClosedParts } from "./swarm";
 import { useOpenedMenu } from "./TaskMenu";
-import { ChiefLine, control, corner, DockedList, FlatList, GroupHead, ListNote, RowCover, space, Stale, TaskRow, TellLine, tone, type, type RowShape } from "./ui";
+import { ChiefLine, control, corner, DockedList, FlatList, GroupHead, ListNote, RowCover, space, Stale, TaskRow, TellLine, tone, type, useHeldSign, type RowShape } from "./ui";
 
 /** The press of a row, over the whole of it. bb reads the two data attributes for its jump keys. */
 function RowLink({ thread, href, label, title, active, onClick }: { thread: PluginSidebarThread; href: string; label: string; title?: string; active: boolean; onClick: MouseEventHandler<HTMLAnchorElement> }) {
@@ -238,13 +239,14 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
   const { stands } = useStands();
   const lost = stands.at === "lost" ? stands : null;
   const { threads, experimental_archived: archive } = useSidebarThreads(LIFECYCLES);
-  const { tasks, failed, retry, readClosed, failedOf } = useAllTasks();
+  const { tasks, failed, retry, readClosed, failedOf, readSince } = useAllTasks();
   const chief = useChief();
   const besideRead = useBeside();
-  const { ranks } = useRanks();
+  const { ranks, failed: ranksFailed } = useRanks();
   const { records } = useRecords();
   const seen = useSeen();
-  const { deferrals, failed: deferralsFailed, retry: retryDeferrals } = useDeferrals();
+  const { deferrals, failed: deferralsFailed, retry: retryDeferrals } = useShownDeferrals();
+  const reads = useHeldSign(!failed && !deferralsFailed && (tasks === null || deferrals === null || (ranks === null && ranksFailed === null)));
   const now = useMinute();
   const { waits: slotWaits, failed: slotsFailed, retry: retrySlots } = useSlotWaits();
   const turnWaits = useTurnWaits();
@@ -279,7 +281,7 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
     now,
   );
   const { people } = usePeople();
-  const settling = useSettling(shown, (id) => tasks?.[id]);
+  const settling = useSettling(shown, (id) => tasks?.[id], readSince);
   const all = shown.map((thread) => {
     const row = rowOf(thread, tasks?.[thread.id], { slots: slotWaits, turns: turnWaits, settling, chief });
     return { ...row, people, move: longNowOf(row.move, row.task, nows[thread.id], now) };
@@ -345,9 +347,9 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
     const until = isAside(row.thread, aside) ? untilText(asideUntil(row.thread, aside)) : null;
     return line(row, until ? { mark: RowMark.aside, say: until, fact: until.replace("Until ", "until "), at: null } : rowSaid(row));
   };
-  // Until the tasks and the deferrals are read, no thread is drawn: a thread whose task is not read yet would read as
-  // Other, and one set aside would ask for the user.
-  if (tasks === null || deferrals === null) {
+  // Until the tasks, the deferrals and the order are read, no thread is drawn: a thread whose task is not read yet would
+  // read as Other, one set aside would ask for the user, and the first one would come last and push the others down.
+  if (reads || tasks === null || deferrals === null || (ranks === null && ranksFailed === null)) {
     if (deferralsFailed) return <ReadFailed what="The deferred threads" why={deferralsFailed} onRetry={retryDeferrals} className={space.m[2]} />;
     return <FirstRead what="The tasks" failed={failed} onRetry={retry} className={failed ?? lost ? space.m[2] : cn(space.px[4], space.py[2])} />;
   }

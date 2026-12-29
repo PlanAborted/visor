@@ -349,8 +349,11 @@ const chatOf = (tools, on) => trial(tools, 'the chat and back', on, async (page,
   await hit(phone ? page.locator(NAME).filter({ visible: true }).first() : button(page, /^Task$/));
   if (!(await until(async () => pathOf(page).endsWith(`/task/${tools.thread(on)}`) && (await page.locator('[data-task-page-shows]').filter({ visible: true }).count()) > 0))) fault(`the way back leads to ${pathOf(page)}`);
   await page.goBack();
-  if (!(await until(() => pathOf(page).endsWith('/chat')))) fault('Back does not lead to the chat');
+  await settled(page);
+  if (pathOf(page).endsWith('/chat')) fault('Back returns to the chat that was left by its own way back');
   if (phone) return;
+  await page.goto(`${new URL(page.url()).origin}/plugins/visor/task/${tools.thread(on)}/chat`);
+  await settled(page);
   // At a desk the narrow page has the same way over it, there and back.
   const over = page.locator(REGION).getByRole('button', { name: 'Chat', exact: true, pressed: true }).filter({ visible: true }).first();
   await hit(over);

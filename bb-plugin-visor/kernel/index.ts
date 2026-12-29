@@ -5,6 +5,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { messageOf, type Command } from "./cli.js";
 import { typedEverywhere, wordsKeeper } from "./said.js";
+import { createPresses } from "./presses.js";
 import { noticePart, noticeSender, type AgentText, type Notice, type SendRule } from "./notice.js";
 
 export * from "./said.js";
@@ -15,6 +16,8 @@ export * from "./database.js";
 export * from "./rpc.js";
 export * from "./bounded.js";
 export * from "./serial.js";
+export * from "./presses.js";
+export * from "./threads.js";
 export * from "./installed.js";
 export * from "./service.js";
 export * from "./voice.js";
@@ -117,6 +120,7 @@ export function createKernel(bb: BbPluginApi) {
     const store = shown.getStore();
     return store?.threadId === threadId ? store : null;
   };
+  const presses = createPresses();
   const keepWords = wordsKeeper(bb);
   const sendRules: SendRule[] = [];
   const { senderId } = noticeSender(bb, sendRules);
@@ -170,11 +174,13 @@ export function createKernel(bb: BbPluginApi) {
     ].join("\n");
     const show = shownTo(threadId);
     await keepWords(threadId, text, show?.own);
+    presses.leaving(threadId);
     await bb.sdk.threads.send({
       threadId,
       mode,
       input: [{ type: "text", text, mentions: [] }, ...(show?.parts ?? [])],
     });
+    presses.arrived(threadId);
   }
 
   /**
@@ -194,14 +200,17 @@ export function createKernel(bb: BbPluginApi) {
       agentOnly = false,
     }: { mode?: "queue-if-active" | "steer-if-active"; about?: string; permissionMode?: PermissionMode; agentOnly?: boolean } = {},
   ): Promise<void> {
+    const senderThreadId = about ?? (await senderId());
+    presses.leaving(threadId);
     await bb.sdk.threads.send({
       threadId,
       mode,
       ...(permissionMode ? { permissionMode } : {}),
       originPluginId: bb.pluginId,
-      senderThreadId: about ?? (await senderId()),
+      senderThreadId,
       input: [noticePart(content, agentOnly), ...(shownTo(threadId)?.parts ?? [])],
     });
+    presses.arrived(threadId);
   }
 
   const commands: Command[] = [
@@ -230,7 +239,7 @@ export function createKernel(bb: BbPluginApi) {
     },
   ];
 
-  return { said, showing, outward, acts, tell, notice, senderId, keepWords, gateSends, commands };
+  return { said, showing, presses, outward, acts, tell, notice, senderId, keepWords, gateSends, commands };
 }
 
 export type Kernel = ReturnType<typeof createKernel>;

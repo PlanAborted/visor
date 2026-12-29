@@ -3,14 +3,17 @@
 // sheet is on the chosen ground. The small rows under the stage in hand have the same marks, at the same size.
 import { useEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
+import { DIM_LATE, motion } from "@/components/ui/motion";
 import { cn } from "@/lib/utils";
 import { useAct } from "./act";
+import { useGivesUpKeyboard } from "./keyboard";
+import { useLateSign } from "./late";
 import { Mark, type MarkName } from "./Mark";
 import { control, corner, fill, frame, sheetInk, sheetType, surface, tone } from "./tokens";
 import { RowCover, TaskRow } from "./TaskRow";
 import type { Part, PartRow } from "../../read/parts";
 
-export const QUIET_LINK = cn(frame.link, control.focus, "inline-flex min-h-6 min-w-0 items-center max-md:min-h-11 disabled:cursor-default disabled:opacity-50");
+export const QUIET_LINK = cn(frame.link, control.focus, "inline-flex min-h-6 min-w-0 items-center max-md:min-h-11 disabled:cursor-default disabled:opacity-50", DIM_LATE);
 /** A link that is part of a row's own words: plain until the pointer is on it, as tall as a finger on a phone without moving its line. */
 export const ROW_LINK = cn(control.focus, "hover:underline max-md:-my-[11px] max-md:inline-block max-md:py-[11px]");
 export function RowPress(props: ComponentProps<"button">) {
@@ -34,7 +37,7 @@ export function Purpose({ children }: { children: ReactNode }) {
 }
 
 export function PartActs({ children }: { children: ReactNode }) {
-  return <div className={cn("mt-5 flex flex-wrap gap-4 max-md:mt-2 max-md:gap-6", sheetType.small, sheetInk[2])}>{children}</div>;
+  return <div className={cn("mt-5 flex flex-wrap items-center gap-4 max-md:mt-2 max-md:gap-6", sheetType.small, sheetInk[2])}>{children}</div>;
 }
 
 export function PartLine({ children }: { children: ReactNode }) {
@@ -79,14 +82,14 @@ export function PartMenu({ label, shut, children }: { label: string; shut: () =>
   );
 }
 export function PartMenuPress({ className, ...props }: ComponentProps<"button">) {
-  return <button type="button" role="menuitem" className={cn("cursor-pointer rounded-md p-2 text-left disabled:opacity-50 max-md:min-h-12", frame.hover, control.focus, sheetType.body, sheetInk[1], className)} {...props} />;
+  return <button type="button" role="menuitem" className={cn("cursor-pointer rounded-md p-2 text-left disabled:opacity-50 max-md:min-h-12", DIM_LATE, frame.hover, control.focus, sheetType.body, sheetInk[1], className)} {...props} />;
 }
 
 /** A menu at the foot of a phone's screen, over the dimmed page: a press outside it shuts it, on the click, so the tap reaches nothing under it. */
 export function MenuSheet({ shut, children }: { shut: () => void; children: ReactNode }) {
   return (
-    <div className={cn("fixed inset-0 z-50 flex items-end", surface.scrim, frame.letters)} onClick={shut}>
-      <div className={cn("w-full rounded-t-2xl px-2.5 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] transition-[translate,opacity] duration-[180ms] motion-reduce:transition-none starting:translate-y-6 starting:opacity-0", frame.menu)} onClick={(event) => event.stopPropagation()}>
+    <div data-scrim className={cn("fixed inset-0 z-50 flex items-end", surface.scrim, frame.letters)} onClick={shut}>
+      <div className={cn("w-full rounded-t-2xl px-2.5 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]", motion.rise, frame.menu)} onClick={(event) => event.stopPropagation()}>
         {children}
       </div>
     </div>
@@ -147,7 +150,7 @@ export function Stages({ parts, chosen, open }: { parts: readonly Part[]; chosen
 }
 
 export function TellPress({ className, ...props }: ComponentProps<"button">) {
-  return <button type="button" className={cn("-ml-1.5 inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 hover:text-foreground disabled:cursor-default disabled:opacity-60 max-md:min-h-11 max-md:min-w-11 max-md:pr-3.5", frame.hover, control.focus, sheetType.small, sheetInk[2], className)} {...props} />;
+  return <button type="button" className={cn("-ml-1.5 inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 hover:text-foreground disabled:cursor-default disabled:opacity-60 max-md:min-h-11 max-md:min-w-11 max-md:pr-3.5", DIM_LATE, frame.hover, control.focus, sheetType.small, sheetInk[2], className)} {...props} />;
 }
 
 /** What the user types to Claude, and its send: the text stays when a send fails. */
@@ -157,17 +160,23 @@ function useTell(send: (text: string) => Promise<unknown>) {
   const typed = text.trim();
   const press = () => {
     if (typed !== "")
-      act.run(async () => {
-        await send(typed);
-        setText("");
-      });
+      act.run(
+        async () => {
+          await send(typed);
+          setText("");
+        },
+        { ownResult: true },
+      );
   };
   return { act, text, setText, typed, press };
 }
 
 function TellText({ tell, placeholder, className }: { tell: ReturnType<typeof useTell>; placeholder: string; className?: string }) {
+  const field = useRef<HTMLTextAreaElement>(null);
+  useGivesUpKeyboard(field, tell.act.pending);
   return (
     <textarea
+      ref={field}
       rows={1}
       value={tell.text}
       disabled={tell.act.pending}
@@ -185,9 +194,10 @@ function TellText({ tell, placeholder, className }: { tell: ReturnType<typeof us
 }
 
 function TellSend({ tell, className }: { tell: ReturnType<typeof useTell>; className?: string }) {
+  const sends = useLateSign(tell.act.pending) === "waiting";
   return (
-    <TellPress aria-label={tell.act.pending ? "Sending" : "Send"} disabled={tell.act.pending || tell.typed === ""} onClick={tell.press} className={cn("ml-0", className)}>
-      <Icon name={tell.act.pending ? "Spinner" : "CornerDownLeft"} aria-hidden="true" className={cn("size-3.5", tell.act.pending && "animate-spin")} />
+    <TellPress aria-label={sends ? "Sending" : "Send"} disabled={tell.act.pending || sends || tell.typed === ""} onClick={tell.press} className={cn("ml-0", className)}>
+      <Icon name={sends ? "Spinner" : "CornerDownLeft"} aria-hidden="true" className={cn("size-3.5", sends && "animate-spin")} />
     </TellPress>
   );
 }
@@ -282,7 +292,7 @@ export function PageName({ press, open = false, children }: { press?: () => void
 
 export function SwitchWord({ on, children, ...props }: ComponentProps<"button"> & { on: boolean }) {
   return (
-    <button type="button" role="switch" aria-checked={on} className={cn("inline-flex min-h-7 cursor-pointer items-center gap-1.5 whitespace-nowrap hover:text-foreground disabled:opacity-60", control.focus)} {...props}>
+    <button type="button" role="switch" aria-checked={on} className={cn("inline-flex min-h-7 cursor-pointer items-center gap-1.5 whitespace-nowrap hover:text-foreground disabled:opacity-60", DIM_LATE, control.focus)} {...props}>
       <span aria-hidden="true" className={cn("size-2 rounded-full", on ? fill.claude : "border-[1.5px] border-current")} />
       {children}
     </button>
@@ -290,5 +300,5 @@ export function SwitchWord({ on, children, ...props }: ComponentProps<"button"> 
 }
 
 export function QuietIcon(props: ComponentProps<"button">) {
-  return <button type="button" className={cn("inline-flex min-h-7 cursor-pointer items-center gap-1.5 hover:text-foreground disabled:opacity-60", control.focus)} {...props} />;
+  return <button type="button" className={cn("inline-flex min-h-7 cursor-pointer items-center gap-1.5 hover:text-foreground disabled:opacity-60", DIM_LATE, control.focus)} {...props} />;
 }

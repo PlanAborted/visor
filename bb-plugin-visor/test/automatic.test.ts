@@ -8,6 +8,7 @@ import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import { taskSchema, type DecisionRecord, type Task } from "../model/index.js";
 import { AGREED_BY_CHIEF } from "../read/interview.js";
 import plugin from "../server.js";
+import { until } from "./support/until.js";
 import { briefed, call, DRAWN, listedOpen, workHost } from "./support/host.js";
 
 const CHIEF = "thr_chief";
@@ -211,8 +212,8 @@ test("under Automatic the chief judges a report with drift at every tier, and a 
   for (const each of cases) {
     const { harness, decide, taskNow, automatic } = await host(t, each.task, each.project, each.projects);
     // The switch turns On, and its wake for the report that waits fails closed on a setting that cannot be read.
-    if (each.projects) await assert.rejects(automatic(true), /projects setting is not JSON/);
-    else await automatic(true);
+    await automatic(true);
+    if (each.projects) await until(() => harness.logEntries.map((entry) => entry.message), (all) => all.some((entry) => /did not finish giving the chief what already waits[^]*projects setting is not JSON/.test(entry)), "the log of the failed wake");
     const result = await decide({ decision: "approve" });
     const task = await taskNow();
     assert.deepEqual([each.name, typeof result === "string", task.built?.status], [each.name, each.chiefs, each.chiefs ? "approved" : "waiting"]);

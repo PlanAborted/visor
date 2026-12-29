@@ -1,9 +1,8 @@
 // The user's two attention switches: Automatic, which lets the chief take every decision a revert undoes in their
 // place, and the bell, which says whether bb notifies them at all. They show on the right of a task page's title bar,
 // and as header actions of the chief's thread.
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import {
-  experimental_showErrorToast as showErrorToast,
   useBbNavigate,
   useRpc,
   type PluginNavPanelProps,
@@ -17,25 +16,15 @@ import type { ChiefState } from "../model";
 import { PagePart, pagePath, partOfPage, TASK_PAGE_PATH, threadOfPage } from "../read/page";
 import { automaticItemOf, bellItemOf } from "../read/switches";
 import type { rpcContract } from "../server";
-import { useChief } from "./chief";
+import { createBell } from "./bell";
+import { chiefReadSince, useChief } from "./chief";
 import { useRead } from "./data";
+import { shownAtOnce } from "./put-offs";
+import { useWayBack } from "./route";
 import { TaskMenuPress } from "./TaskMenu";
 import { Button, Failed, QuietIcon, sheetInk, sheetType, space, SwitchWord, useAct } from "./ui";
 
-/**
- * The bell's state read last, by a press or by a look back at the window (bb's settings or another device may switch
- * it), shared by every place that draws the bell so a press in one shows in all.
- */
-let lastKnown: boolean | null = null;
-const knownListeners = new Set<() => void>();
-function onKnown(listener: () => void): () => void {
-  knownListeners.add(listener);
-  return () => knownListeners.delete(listener);
-}
-function setKnown(on: boolean): void {
-  lastKnown = on;
-  for (const listener of knownListeners) listener();
-}
+const windowBell = createBell();
 
 /**
  * Whether bb notifies the user at all, on phone, desktop and web together, and the switch that flips it. on is null
@@ -44,10 +33,10 @@ function setKnown(on: boolean): void {
 function useBell() {
   const rpc = useRpc<typeof rpcContract>();
   const read = useRead(() => rpc.call("notifications_get", null), [rpc]);
-  const known = useSyncExternalStore(onKnown, () => lastKnown);
+  const known = useSyncExternalStore(windowBell.subscribe, windowBell.get);
   useEffect(() => {
     const look = () => {
-      if (document.visibilityState === "visible") rpc.call("notifications_get", null).then(({ on }) => setKnown(on), () => undefined);
+      if (document.visibilityState === "visible") windowBell.look(async () => (await rpc.call("notifications_get", null)).on).catch(() => undefined);
     };
     window.addEventListener("focus", look);
     document.addEventListener("visibilitychange", look);
@@ -60,42 +49,71 @@ function useBell() {
   return {
     on,
     readFailed: read.at === "failed" ? `Notifications not read: ${read.why}` : null,
-    /** Flips the channels and keeps what bb answers; rejects when the switch fails. */
-    turn: async () => setKnown((await rpc.call("notifications_set", { on: !on })).on),
+    /** Flips the channels, in every place that draws the bell at once, and keeps what bb answers. */
+    turn: () => {
+      const next = !(on ?? false);
+      const { ends, takeBack } = windowBell.turn(next, async () => (await rpc.call("notifications_set", { on: next })).on);
+      return shownAtOnce("Notifications did not switch", takeBack, () => ends);
+    },
   };
 }
 
-/**
- * Runs a switch's press. A failure shows as bb's error toast, which a phone shows as text: the title bar has no room
- * for a reason, and bb only logs a header action's failure.
- */
-async function switched(what: string, task: () => Promise<unknown>): Promise<void> {
-  try {
-    await task();
-  } catch (error) {
-    showErrorToast({ error, fallbackMessage: `${what} did not switch.` });
-  }
+/** Who a press just asked to decide, shown in every place at once until a read that began after it ended. */
+interface Turned {
+  on: boolean;
+}
+let turned: Turned | null = null;
+const turnedListeners = new Set<() => void>();
+function setTurned(next: Turned | null): void {
+  turned = next;
+  for (const listener of turnedListeners) listener();
+}
+const onTurned = (listener: () => void) => {
+  turnedListeners.add(listener);
+  return () => turnedListeners.delete(listener);
+};
+
+async function turnAutomatic(rpc: PluginRpcClient<typeof rpcContract>, on: boolean): Promise<void> {
+  const mine: Turned = { on };
+  setTurned(mine);
+  // A later press stands: this one's end leaves it alone.
+  const end = () => turned === mine && setTurned(null);
+  await shownAtOnce("Who decides did not switch", end, () => rpc.call("chief_automatic", { on }));
+  void chiefReadSince(rpc).then(end);
+}
+
+/** The chief as the user's last press left who decides. */
+export function useShownChief(): ChiefState | null {
+  const chief = useChief();
+  const wanted = useSyncExternalStore(onTurned, () => turned);
+  return useMemo(() => (chief && wanted ? { ...chief, automatic: wanted.on } : chief), [chief, wanted]);
+}
+
+/** Who decides, and the press that turns it. */
+export function useAutomatic(automatic: boolean) {
+  const rpc = useRpc<typeof rpcContract>();
+  // oxlint-disable-next-line design-system/act-says-failure -- bb's toast says it (shownAtOnce)
+  const press = useAct();
+  return { on: automatic, pending: press.pending, turn: () => press.run(() => turnAutomatic(rpc, !automatic)) };
 }
 
 /** Who decides, as a switch that says it in words, and the bell: the end of a page's title bar at a desk. */
 export function AttentionSwitches() {
-  const rpc = useRpc<typeof rpcContract>();
-  const chief = useChief();
-  // oxlint-disable-next-line design-system/act-says-failure -- bb's toast says it (switched)
-  const automaticPress = useAct();
-  // oxlint-disable-next-line design-system/act-says-failure -- bb's toast says it (switched)
+  const chief = useShownChief();
+  const automatic = useAutomatic(chief?.automatic ?? false);
+  // oxlint-disable-next-line design-system/act-says-failure -- bb's toast says it (shownAtOnce)
   const bellPress = useAct();
   const bell = useBell();
   return (
     <span className={cn("flex min-w-0 shrink-0 items-center", space.gap[3], sheetType.small, sheetInk[2])}>
       {chief === null ? null : (
         <SwitchWord
-          on={chief.automatic}
-          title={chief.automatic ? "The chief takes every decision a revert undoes. Press to decide everything yourself" : "Every decision waits for you. Press to let the chief take those a revert undoes"}
-          disabled={automaticPress.pending}
-          onClick={() => automaticPress.run(() => switched("Who decides", () => rpc.call("chief_automatic", { on: !chief.automatic })))}
+          on={automatic.on}
+          title={automatic.on ? "The chief takes every decision a revert undoes. Press to decide everything yourself" : "Every decision waits for you. Press to let the chief take those a revert undoes"}
+          disabled={automatic.pending}
+          onClick={automatic.turn}
         >
-          {chief.automatic ? "The chief decides some things for you" : "You decide everything"}
+          {automatic.on ? "The chief decides some things for you" : "You decide everything"}
         </SwitchWord>
       )}
       {bell.on === null ? (
@@ -105,7 +123,7 @@ export function AttentionSwitches() {
           aria-label={bell.on ? "Notifications on" : "Notifications off"}
           title={bell.on ? "Notifications on: a press turns phone, desktop and web off" : "Notifications off: a press turns phone, desktop and web on"}
           disabled={bellPress.pending}
-          onClick={() => bellPress.run(() => switched("Notifications", bell.turn))}
+          onClick={() => bellPress.run(bell.turn)}
         >
           <Icon name={bell.on ? "push-notifications/ringing" : "push-notifications/off"} aria-hidden="true" className="size-4" />
           {bell.on ? null : "Off"}
@@ -121,8 +139,10 @@ export function AttentionSwitches() {
  */
 export function TaskPageSwitches({ subPath }: PluginNavPanelProps) {
   const navigate = useBbNavigate();
+  const back = useWayBack();
   const compact = useIsCompactViewport();
   if (!compact) return <AttentionSwitches />;
+  const threadId = threadOfPage(subPath);
   const inChat = partOfPage(subPath) === PagePart.chat;
   return (
     <span className="flex items-center">
@@ -131,11 +151,11 @@ export function TaskPageSwitches({ subPath }: PluginNavPanelProps) {
       iconOnly
       aria-label="Chat"
       aria-pressed={inChat}
-      onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadOfPage(subPath), inChat ? null : PagePart.chat) })}
+      onClick={() => (inChat ? back(TASK_PAGE_PATH, pagePath(threadId)) : navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, PagePart.chat) }))}
     >
       <Icon name="MessageSquare" aria-hidden="true" className="size-5" />
     </Button>
-    <TaskMenuPress threadId={threadOfPage(subPath)} />
+    <TaskMenuPress threadId={threadId} />
     </span>
   );
 }
@@ -154,11 +174,11 @@ export const automaticHeaderAction: PluginThreadActionRegistration<AutomaticData
   icon: "Bot",
   group: HEADER_GROUP,
   placement: "header",
-  useData: () => ({ rpc: useRpc<typeof rpcContract>(), chief: useChief() }),
+  useData: () => ({ rpc: useRpc<typeof rpcContract>(), chief: useShownChief() }),
   item: ({ thread, data: { rpc, chief } }) => {
     const item = automaticItemOf(thread.id, chief);
     if (!item) return null;
-    return { label: item.label, detail: item.detail, icon: "Bot", run: () => switched("Automatic", () => rpc.call("chief_automatic", { on: !item.on })) };
+    return { label: item.label, detail: item.detail, icon: "Bot", run: () => turnAutomatic(rpc, !item.on) };
   },
 };
 
@@ -182,7 +202,7 @@ export const notificationsHeaderAction: PluginThreadActionRegistration<BellData>
       label: item.label,
       detail: item.detail,
       icon: item.on ? "push-notifications/ringing" : "push-notifications/off",
-      run: () => switched("Notifications", bell.turn),
+      run: bell.turn,
     };
   },
 };

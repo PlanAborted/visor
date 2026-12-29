@@ -5,8 +5,9 @@
 const DOUBLE_MS = 500;
 /** Half the 44 px a press is tall under a finger (tokens.ts): past it, the user aims at something else. */
 const SAME_PLACE_PX = 22;
-const PRESSES = "button, a[href], summary, input, select, textarea, [role=button], [role=checkbox], [role=radio], [role=menuitem], [role=switch], [role=tab]";
-const VISOR = '[data-bb-plugin="visor"]';
+/** Every kind of press there is: the guard here takes them, and the mark (pressed.ts) shows them. */
+export const PRESSES = "button, a[href], summary, input, select, textarea, [role=button], [role=checkbox], [role=radio], [role=menuitem], [role=switch], [role=tab]";
+export const VISOR = '[data-bb-plugin="visor"]';
 
 interface Tap {
   at: number;

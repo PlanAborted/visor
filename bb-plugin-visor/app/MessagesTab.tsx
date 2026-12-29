@@ -2,15 +2,14 @@
 // message its session drafted. A message written here goes through the task, so its session sees it and the answers come
 // back to it. The tab shows only on a task that holds a conversation or a draft, on the laptop whose Slack link runs.
 import { useState } from "react";
-import { useRpc, type ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
-import type { rpcContract } from "../server";
+import { type ExperimentalThreadTabProps } from "@get-bb/plugin-sdk/app";
 import type { SlackColleague, SlackPerson } from "../model";
 import { NEW_DM, titleOf } from "../read/slack";
 import { slackPlain } from "../read/slackmark";
 import { askSheet } from "./asks";
-import { useRead, useTask, useTaskClosed } from "./data";
+import { useLastAnswer, usePeopleList, useTalks, useTask, useTaskClosed } from "./data";
 import { Reading } from "./frame";
-import { NewTalkSheet, TaskPostsRead, TaskTalkSheet, useTalks } from "./Conversations";
+import { NewTalkSheet, TaskPostsRead, TaskTalkSheet } from "./Conversations";
 import type { Save } from "./People";
 import { TalkColumn } from "./TalkColumn";
 import { BackRow, ColumnRow, PageRoom, Sheet, SheetAround, TaskFrame } from "./ui";
@@ -20,10 +19,8 @@ const HEAD = "This task's conversations";
 const DRAFT = "draft";
 const WRITE = "write";
 
-function Loaded({ threadId, initial }: { threadId: string; initial: SlackColleague[] }) {
+function Loaded({ threadId, people, save }: { threadId: string; people: SlackColleague[]; save: Save }) {
   const task = useTask(threadId);
-  const [people, setPeople] = useState(initial);
-  const save: Save = async (list) => setPeople(await list);
   const talks = useTalks();
   const [opened, setOpened] = useState<string | null>(null);
   const [person, setPerson] = useState<SlackPerson | null>(null);
@@ -76,12 +73,11 @@ function Loaded({ threadId, initial }: { threadId: string; initial: SlackColleag
 }
 
 export function MessagesTab({ threadId }: ExperimentalThreadTabProps) {
-  const rpc = useRpc<typeof rpcContract>();
-  const people = useRead(() => rpc.call("people_list", {}), [rpc]);
+  const [people, save] = usePeopleList();
   return (
     <div className="h-full">
       <Reading read={people} what="The people list">
-        {(list) => <Loaded key={threadId} threadId={threadId} initial={list} />}
+        {(list) => <Loaded key={threadId} threadId={threadId} people={list} save={save} />}
       </Reading>
     </div>
   );
@@ -89,8 +85,7 @@ export function MessagesTab({ threadId }: ExperimentalThreadTabProps) {
 
 /** The tab shows on a task that holds a Slack conversation or a drafted message, where the Slack link runs. */
 export function useMessagesTabVisible({ threadId }: ExperimentalThreadTabProps): boolean {
-  const rpc = useRpc<typeof rpcContract>();
   const task = useTask(threadId);
-  const on = useRead(() => rpc.call("slack_on", {}), [rpc]);
+  const on = useLastAnswer("slack_on", {});
   return on.at === "ready" && on.data && !!task && (task.slack.length > 0 || task.outgoing?.status === "waiting");
 }

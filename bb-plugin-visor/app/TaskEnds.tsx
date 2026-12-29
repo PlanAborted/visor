@@ -12,7 +12,7 @@ export function TaskEnds({ threadId, task, closed }: { threadId: string; task: T
   return (
     <PartActs>
       <span>{onWord ? "Until you bring it back" : untilText(until)}</span>
-      <QuietPress disabled={press.pending} onClick={() => press.run(bringBack)}>Bring it back</QuietPress>
+      <QuietPress disabled={press.pending} onClick={() => press.run(() => bringBack())}>Bring it back</QuietPress>
       <Failed reason={press.error} />
     </PartActs>
   );

@@ -2,7 +2,7 @@
 // can act on a task, as an ask opens (wakeOnAsk) or its session rests (wakeFor), when the user turns Automatic On
 // (wakeAll), at its turn's end for what still waits (turnEnded), or for a fault the setup reports in itself.
 // What it was handed of each task is kept (state.ts, woken): the task's row, On you and the notifier read it there.
-import { CHIEF_CHANGED, HandOver, isHeldByWait, RestOn, TAKEN_BACK, type PermissionMode, type Rest } from "../../model/index.js";
+import { CHIEF_CHANGED, type Brought, HandOver, isHeldByWait, RestOn, TAKEN_BACK, type PermissionMode, type Rest } from "../../model/index.js";
 import { CHIEF_FIRST_PROMPT } from "../../kernel/said.js";
 import { code, type Notice } from "../../kernel/notice.js";
 import { mapAtOnce, messageOf, queuedBehind, serial } from "../../kernel/index.js";
@@ -152,8 +152,8 @@ export function createWake(deps: ChiefDeps, store: ChiefStore) {
     }
     // The notice holds the task's reference and why it is the chief's, never its move: the chief reads where the task
     // stands with visor_chief_tasks, so it holds no copy of the state that ages. bb draws the id as the task's name.
-    await handTo([[threadId, wake]], () => notify(threadId, { title: WOKEN_TITLE, lines: [`${code(threadId)}: ${wake.why}.`] }));
-    return true;
+    const permissionMode = await chiefMode(chiefId);
+    return handTo([[threadId, wake]], () => deps.notice(chiefId, { title: WOKEN_TITLE, lines: [`${code(threadId)}: ${wake.why}.`] }, { about: threadId, permissionMode, agentOnly: true }));
   }
 
   const kept = (wake: Wake, state: HandOver): Woken => ({ item: wake.key, state, automatic: wake.automatic, again: false, at: Date.now() });
@@ -162,19 +162,33 @@ export function createWake(deps: ChiefDeps, store: ChiefStore) {
     const last = await woken(threadId);
     if (last?.item !== wake.key || last.state !== HandOver.waits || last.automatic !== wake.automatic) await setWoken(threadId, kept(wake, HandOver.waits));
   }
-  /** Send a notice of these items: each is on its way before it and told after it. One that is not sent leaves each to the user, who may be notified, until a later wake tells it. */
-  async function handTo(items: readonly (readonly [string, Wake])[], send: () => Promise<void>): Promise<void> {
-    for (const [id, wake] of items) await waitFor(id, wake);
-    try {
-      await send();
-    } catch (cause) {
+  /**
+   * Send a notice of these items: each is on its way before it and told after it. One that is not sent leaves each to
+   * the user, who may be notified, until a later wake tells it. underOn: the notice is only for a switch that is On, so
+   * the user's Off right before it leaves them the items, and what is still the chief's is looked at again. Read what the
+   * send needs first, so nothing slow stands between the look at the switch and the send. True when it was sent.
+   */
+  async function handTo(items: readonly (readonly [string, Wake])[], send: () => Promise<void>, underOn = items.some(([, wake]) => wake.automatic)): Promise<boolean> {
+    const leave = async () => {
       for (const [id, wake] of items) {
         await setWoken(id, kept(wake, HandOver.unsent));
         deps.brought?.(id);
       }
+    };
+    for (const [id, wake] of items) await waitFor(id, wake);
+    if (underOn && !(await automaticOf(bb))) {
+      await leave();
+      lookAgain();
+      return false;
+    }
+    try {
+      await send();
+    } catch (cause) {
+      await leave();
       throw cause;
     }
     for (const [id, wake] of items) await setWoken(id, kept(wake, HandOver.told));
+    return true;
   }
 
   /**
@@ -293,28 +307,46 @@ export function createWake(deps: ChiefDeps, store: ChiefStore) {
    * The user turned Automatic On: what already waits on the tasks reaches the chief in one notice. A Built report the
    * chief brought while Automatic was Off was the user's for that reason alone: one the chief may now decide is its own
    * again, whether its session rests or works. One the user took back, or one brought under On, stays theirs.
+   * Off pressed while this runs gives the chief nothing more, and a report taken from the user is brought to them again.
    */
   const wakeAll = async (): Promise<void> => {
     await freshenAll();
     return turn(LANE, async () => {
-      for (const one of await store.brought()) {
-        if (one.automatic !== false || one.why === TAKEN_BACK) continue;
-        const each = await store.standingOrGone(one.threadId);
-        if (!each?.task || each.thread.parentThreadId !== store.id()) continue;
-        const own = pastGoes(each.task);
-        const atRest = moveOf(own, { working: false, pending: false });
-        const item = itemOf(own, atRest);
-        if (item?.kind === "built" && item.key === one.item && chiefMay(own, atRest, true) === "decide") await store.unbring(one.threadId, one.item);
+      const taken: Brought[] = [];
+      const from = Date.now();
+      try {
+        for (const one of await store.brought()) {
+          if (!(await automaticOf(bb))) return;
+          if (one.automatic !== false || one.why === TAKEN_BACK) continue;
+          const each = await store.standingOrGone(one.threadId);
+          if (!each?.task || each.thread.parentThreadId !== store.id()) continue;
+          const own = pastGoes(each.task);
+          const atRest = moveOf(own, { working: false, pending: false });
+          const item = itemOf(own, atRest);
+          if (item?.kind !== "built" || item.key !== one.item || chiefMay(own, atRest, true) !== "decide") continue;
+          await store.unbring(one.threadId, one.item);
+          taken.push(one);
+        }
+        await wakeWaiting(["The user turned their Automatic switch On."], true);
+      } finally {
+        if (!(await automaticOf(bb))) {
+          for (const one of taken) {
+            const last = await woken(one.threadId);
+            // What the chief was told of before this On is not a word of this one.
+            const toldNow = last?.item === one.item && last.state === HandOver.told && last.at >= from;
+            if (!toldNow) await store.bring(one);
+          }
+        }
       }
-      await wakeWaiting(["The user turned their Automatic switch On."]);
     });
   };
 
   /**
    * Wake a resting chief, in one notice, for each task that waits on a move it can take and it was not woken for yet.
-   * A working chief is not sent it: each item waits for it, and its turn's end runs this again.
+   * A working chief is not sent it: each item waits for it, and its turn's end runs this again. underOn: the wake is
+   * the switch's own, which the user's Off ends.
    */
-  async function wakeWaiting(lead: readonly string[] = []): Promise<void> {
+  async function wakeWaiting(lead: readonly string[] = [], underOn = false): Promise<void> {
     const chiefId = store.id();
     if (!chiefId) return;
     const wakes: [string, Wake][] = [];
@@ -331,13 +363,16 @@ export function createWake(deps: ChiefDeps, store: ChiefStore) {
       lookAgain();
       throw cause;
     });
+    if (underOn && !(await automaticOf(bb))) return lookAgain();
     if (busy) {
       for (const [id, wake] of wakes) await waitFor(id, wake);
       return;
     }
     // bb draws each id as the task's name.
     const lines = wakes.map(([id, wake]) => `- ${code(id)}: ${wake.why}.`);
-    await handTo(wakes, () => toChief(chiefId, { title: WAITING_TITLE, lines: [...lead, ...lines] }));
+    const permissionMode = await chiefMode(chiefId);
+    const send = () => deps.notice(chiefId, { title: WAITING_TITLE, lines: [...lead, ...lines] }, { permissionMode, agentOnly: true });
+    await handTo(wakes, send, underOn || wakes.some(([, wake]) => wake.automatic));
   }
 
   /**

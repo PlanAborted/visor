@@ -9,7 +9,7 @@
 // serves the rpc contract, the tools per thread and the bb visor command line from what the domains return.
 import { dirname, join } from "node:path";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { CHIEF_CHANGED, hostClient, rpcContract, sleepAware } from "./model/index.js";
+import { CHIEF_CHANGED, hostClient, rpcContract, sleepAware, type Task } from "./model/index.js";
 import { createContext } from "./domains/context/index.js";
 import { createSettings } from "./domains/settings/index.js";
 import { createRepos } from "./domains/repos/index.js";
@@ -40,7 +40,7 @@ import { createOverview } from "./domains/overview/index.js";
 import { createUsage } from "./domains/usage/index.js";
 import { createTokens } from "./domains/tokens/index.js";
 import { createSlack } from "./domains/slack/index.js";
-import { createKernel, installedFolder, registerCli, serveRpc, type Notice } from "./kernel/index.js";
+import { createKernel, installedFolder, messageOf, registerCli, serveRpc, tellFault, type Notice } from "./kernel/index.js";
 
 export { rpcContract };
 
@@ -343,7 +343,7 @@ export default async function plugin(bb: BbPluginApi) {
   // The one order of open tasks, which the chief sets and the user moves (domains/ranks/).
   // Whether main itself passes each repo's main check, and which open task fixes it (domains/mainhealth/).
   const mainHealth = createMainHealth(bb, { host, readTask, openThreads, reposOf, projectAt: (folder) => settings.projectAt(folder), chiefId: () => chief?.id() ?? null, changed: () => void ranks.republish() });
-  const ranks = createRanks(bb, { readTask, openThreads, chiefId: () => chief?.id() ?? null, mainWaits: () => mainHealth.waits(), host, heavySuite: async () => (await settings.tools()).heavySuite, reposOf, changed: () => void chief?.enforceCap(), notifyChief: async (about, notice) => (about ? chief?.notify(about, notice) : chief?.inbox(notice)) });
+  const ranks = createRanks(bb, { readTask, openThreads, chiefId: () => chief?.id() ?? null, mainWaits: () => mainHealth.waits(), host, heavySuite: async () => (await settings.tools()).heavySuite, foldersOf: repos.foldersOf, changed: () => void chief?.enforceCap(), notifyChief: async (about, notice) => (about ? chief?.notify(about, notice) : chief?.inbox(notice)) });
   // The slot read's 20-second clock also watches each resting session's background work (domains/sessions/background.ts), and ends each wait on a time that came.
   ranks.watchSlots(async () => void (await Promise.all([sessions.settleDue(), sessions.watchBackground()])));
   // Each project's goal for its current phase, which the chief ranks work against (domains/goals/).
@@ -404,6 +404,24 @@ export default async function plugin(bb: BbPluginApi) {
   const now = createNow(bb);
   // A show of the screen and the voice, recorded on the Mac, and its result as the user's message (domains/show/).
   const show = createShow(bb, { host, tell, showing: kernel.showing, openThreads, chiefId: () => chief?.id() ?? null, showTell: async () => (await settings.tools()).showTell });
+  /** A press stands while what came after it failed: nobody waits for it, so the user and the chief are told, in words that say whether the session heard of it. */
+  const unfinished = (threadId: string) => (cause: unknown, arrived: boolean) =>
+    void tellFault(
+      bb,
+      arrived
+        ? { title: "A decision of yours did not finish", body: `Your decision on task ${threadId} is kept and its session was told, but the plugin did not finish what follows: ${messageOf(cause)}.`, threadId }
+        : { title: "Claude did not hear your decision", body: `Your decision on task ${threadId} is kept, but its session was not told of it: ${messageOf(cause)}. Say it in the task's thread.`, threadId },
+      async (text) => {
+        if (!chief) throw new Error("there is no chief yet");
+        await chief.fault(text);
+      },
+    );
+  /** A press that ends in a message to its session: the page is answered once that message leaves (kernel/presses.ts). */
+  const kept = <Input extends { threadId: string }>(press: (input: Input) => Promise<Task>) => (input: Input): Promise<Task> =>
+    // A decision the chief takes or passes on has no page that waits, and its tool says why the message failed.
+    kernel.said.getStore()
+      ? kernel.presses.whole(input.threadId, () => press(input))
+      : kernel.presses.run(input.threadId, () => press(input), () => requireTask(input.threadId), unfinished(input.threadId));
   const handlers = {
     task_take_up: async ({ threadId }: { threadId: string }) => ({ ok: await sessions.takeUp(threadId) }),
     ...tasks.handlers,
@@ -418,7 +436,7 @@ export default async function plugin(bb: BbPluginApi) {
     ...reviews.handlers,
     ...deferrals.handlers,
     ...createSeen(bb).handlers,
-    ...createChange(bb, { requireTask, tell, showing: kernel.showing, chiefId: () => chief?.id() ?? null, sendBack: build.handlers.built_decide }).handlers,
+    ...createChange(bb, { requireTask, tell, showing: kernel.showing, chiefId: () => chief?.id() ?? null, sendBack: (input) => kernel.presses.whole(input.threadId, () => build.handlers.built_decide(input)) }).handlers,
     ...createVisit(bb).handlers,
     ...ranks.handlers,
     ...slack.handlers,
@@ -428,16 +446,17 @@ export default async function plugin(bb: BbPluginApi) {
     ...sessions.turnHandlers,
     ...show.handlers,
     // An ask sent back, an Intent answer and a card's answer can carry a show: its words join theirs, its frames go with the message.
-    built_decide: show.withShow(build.handlers.built_decide, "note"),
-    answer_decide: show.withShow(build.handlers.answer_decide, "note"),
-    plan_decide: show.withShow(plan.handlers.plan_decide, "note"),
+    built_decide: kept(show.withShow(build.handlers.built_decide, "note")),
+    answer_decide: kept(show.withShow(build.handlers.answer_decide, "note")),
+    plan_decide: kept(show.withShow(plan.handlers.plan_decide, "note")),
     pulls_decide: show.withShow(pulls.handlers.pulls_decide, "note"),
     replies_decide: show.withShow(pulls.handlers.replies_decide, "note"),
     outgoing_decide: show.withShow(slack.handlers.outgoing_decide, "note"),
-    intent_answer: show.withShow(intent.handlers.intent_answer, "words"),
-    brainstorm_agree: intent.handlers.brainstorm_agree,
-    brainstorm_react: show.withShow(intent.handlers.brainstorm_react, "words"),
-    decision_answer: show.withShow(decisions.handlers.decision_answer, "note"),
+    intent_agree: kept(intent.handlers.intent_agree),
+    intent_answer: kept(show.withShow(intent.handlers.intent_answer, "words")),
+    brainstorm_agree: kept(intent.handlers.brainstorm_agree),
+    brainstorm_react: kept(show.withShow(intent.handlers.brainstorm_react, "words")),
+    decision_answer: kept(show.withShow(decisions.handlers.decision_answer, "note")),
   };
 
   // The chief: its tools, what it keeps, how it is woken, its pane's handlers, and the tools each thread gets (domains/chief/).
@@ -445,6 +464,7 @@ export default async function plugin(bb: BbPluginApi) {
     bb,
     records,
     stopLanding: (threadId) => landing.stopForHold(threadId),
+    pressesKept: kernel.presses.settled,
     coverCards: (threadId, coveredBy, why) => tickets.finishCards(threadId, { by: coveredBy, why }),
     cardsBehind: tickets.cardsBehind,
     readTask,

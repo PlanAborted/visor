@@ -5,7 +5,7 @@ import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import * as React from "react";
 import { createRoot } from "react-dom/client";
-import { useAct } from "../app/ui/act.js";
+import { endActsWith, useAct } from "../app/ui/act.js";
 import { guardTap } from "../app/ui/tap.js";
 
 /** A press as the guard asks of it: the one named, in visor or in bb's own part of the page. */
@@ -129,6 +129,7 @@ test("an armed press takes its second tap whatever comes elsewhere on the page m
   clock += 3000;
   await press();
   assert.equal(tap(button), true);
+  await React.act(async () => act().reset());
 });
 
 test("a press under way takes no other, by a key either", async () => {
@@ -143,6 +144,67 @@ test("a press under way takes no other, by a key either", async () => {
   await React.act(async () => end());
   assert.equal(act().pending, false);
 });
+
+/** Runs a test with a read that follows each act and lands when told to, and a clock moved by hand. */
+async function withRead(run: (read: { asked: () => number; land: () => void; fail: () => void }) => Promise<void>) {
+  let asked = 0;
+  let land = () => {};
+  let fail = () => {};
+  endActsWith(() => new Promise<void>((done, failed) => { asked += 1; land = done; fail = () => failed(new Error("the read failed")); }));
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    await run({ asked: () => asked, land: () => land(), fail: () => fail() });
+  } finally {
+    mock.timers.reset();
+    endActsWith(async () => {});
+  }
+}
+
+test("an act is under way until the page read its result, and then takes no second tap at once", () =>
+  withRead(async (read) => {
+    const act = await press();
+    await React.act(async () => void tap(new Thing(), { ...APART, does: () => act().run(async () => {}, { keep: true }) }));
+    assert.deepEqual([read.asked(), act().pending, act().doneOn()], [1, true, false]);
+    clock += 900;
+    await React.act(async () => read.land());
+    assert.deepEqual([act().pending, act().doneOn()], [false, true]);
+    assert.equal(tap(new Thing()), false);
+  }));
+
+test("a result that never shows, or a read that fails, frees the press", () =>
+  withRead(async (read) => {
+    const act = await press();
+    await React.act(async () => act().run(async () => {}));
+    await React.act(async () => mock.timers.tick(2999));
+    assert.equal(act().pending, true);
+    await React.act(async () => mock.timers.tick(1));
+    assert.equal(act().pending, false);
+    await React.act(async () => act().run(async () => {}));
+    await React.act(async () => read.fail());
+    assert.deepEqual([act().pending, act().error], [false, null]);
+  }));
+
+test("an act that failed, or that shows its result itself, waits for no read", () =>
+  withRead(async (read) => {
+    const act = await press();
+    await React.act(async () => act().run(() => Promise.reject(new Error("GitHub did not answer"))));
+    assert.deepEqual([act().pending, act().error], [false, "GitHub did not answer"]);
+    await React.act(async () => act().run(async () => {}, { ownResult: true }));
+    assert.deepEqual([act().pending, read.asked()], [false, 0]);
+  }));
+
+test("a late result ends its own run alone, never the next one of the same press", () =>
+  withRead(async (read) => {
+    const act = await press();
+    await React.act(async () => act().run(async () => {}));
+    const landFirst = read.land;
+    await React.act(async () => act().reset());
+    let end = () => {};
+    await React.act(async () => act().run(() => new Promise<void>((done) => (end = done))));
+    await React.act(async () => landFirst());
+    assert.equal(act().pending, true);
+    await React.act(async () => end());
+  }));
 
 test("an act that fails says why, until it is pressed again and works", async () => {
   const act = await press();

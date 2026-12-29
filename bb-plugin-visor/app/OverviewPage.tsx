@@ -30,10 +30,11 @@ import { useMinute, usePeople, useRecords, useStands, type Read, type RecordsRea
 import { FirstRead, ReadFailed, WithAsOf } from "./frame";
 import { outage, type Stands } from "./outage";
 import { useLive } from "./live";
+import { useKeptPlace, useWayBack } from "./route";
 import { useSeen } from "./seen";
 import { keyOf, nameOf, useOpenEntry } from "./entries";
 import { TasksUnder } from "./TaskList";
-import { Button, BackRow, ClaimRow, Claims, DayLine, DayOver, Hero, HeroCalm, HomeFrame, HomeScroll, HomeSheet, ListUnder, NextPress, NextUp, PageRow, QuietPress, Sheet, SheetAround, SheetBar, SheetPart, space, SheetLink, type MarkName } from "./ui";
+import { Button, BackRow, ClaimRow, Claims, DayLine, DayOver, Hero, HeroCalm, HomeFrame, HomeScroll, HomeSheet, ListUnder, NextPress, NextUp, PageRow, QuietPress, Sheet, SheetAround, SheetBar, SheetPart, space, SheetLink, useHeldSign, type MarkName } from "./ui";
 import { useLeftAt } from "./visit";
 import { WaitsOnYou } from "./WaitsOnYou";
 import { donePart, WeekParts } from "./Week";
@@ -263,10 +264,10 @@ function PhoneHome({ home }: { home: Home }) {
 
 /** A page behind the Overview, with the way back over it. */
 function Behind({ children }: { children: ReactNode }) {
-  const go = useGo();
+  const back = useWayBack();
   return (
     <HomeFrame>
-      <HomeSheet><SheetAround.Provider value={{ over: <BackRow onClick={() => go(null)}>Overview</BackRow> }}>{children}</SheetAround.Provider></HomeSheet>
+      <HomeSheet><SheetAround.Provider value={{ over: <BackRow onClick={() => back(OVERVIEW)}>Overview</BackRow> }}>{children}</SheetAround.Provider></HomeSheet>
     </HomeFrame>
   );
 }
@@ -321,11 +322,14 @@ export function OverviewPage({ subPath }: PluginNavPanelProps) {
   const { rows, failed, retry } = useTaskRows();
   const { status } = useSidebarThreads();
   const home = useHome(status === "ready" ? rows : null, useWaits());
-  if (home === null) {
+  const [first] = home?.items ?? [];
+  const reads = useHeldSign(home === null && failed === null);
+  const place = useKeptPlace(reads ? null : home && `${OVERVIEW}/${subPath}`, first && keyOf(first));
+  if (reads || home === null) {
     return <HomeFrame><FirstRead what="The tasks" failed={failed} onRetry={retry} className={space.m[6]} /></HomeFrame>;
   }
   const page = subPath === HomePart.since ? <SinceLeft home={home} /> : subPath === HomePart.week ? <LastWeek home={home} /> : compact ? <PhoneHome home={home} /> : <DeskHome home={home} />;
-  return <WithAsOf>{page}</WithAsOf>;
+  return <WithAsOf><div ref={place} className="h-full min-h-0">{page}</div></WithAsOf>;
 }
 
 /** The end of the Overview's title bar: the last 7 days, then on a phone the chief's chat, at a desk who decides and the bell. */
@@ -334,14 +338,16 @@ export function OverviewPresses({ subPath }: PluginNavPanelProps) {
   const navigate = useBbNavigate();
   const chief = useChief();
   const go = useGo();
+  const back = useWayBack();
   const week = subPath === HomePart.week;
   return (
     <span className={cn("flex items-center", space.gap[1])}>
-      <Button kind="quiet" iconOnly aria-label="The last 7 days" title="The last 7 days" aria-pressed={week} onClick={() => go(week ? null : HomePart.week)}>
+      <Button kind="quiet" iconOnly aria-label="The last 7 days" title="The last 7 days" aria-pressed={week} onClick={() => (week ? back(OVERVIEW) : go(HomePart.week))}>
         <Icon name="ChartColumn" aria-hidden="true" className={compact ? "size-5" : "size-4"} />
       </Button>
       {compact ? (
-        chief?.threadId ? <Button kind="quiet" iconOnly aria-label="Chat with the chief" onClick={() => navigate.toThread(chief.threadId!)}><Icon name="MessageSquare" aria-hidden="true" className="size-5" /></Button> : null
+        // The room of the press stands before the chief is read, so the one beside it stays where it is.
+        chief === null ? <span className="size-11" /> : chief.threadId ? <Button kind="quiet" iconOnly aria-label="Chat with the chief" onClick={() => navigate.toThread(chief.threadId!)}><Icon name="MessageSquare" aria-hidden="true" className="size-5" /></Button> : null
       ) : <AttentionSwitches />}
     </span>
   );

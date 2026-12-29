@@ -1,10 +1,10 @@
 // The user's Slack conversations, as the Messages page and a task's Messages tab draw them: a row in the list, and a
 // sheet that holds what was said, where each post went, and the field that writes there. A message the user typed goes
 // out on one press.
-import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
-import { NOT_LISTED, SLACK_CHANGED, SlackHow, TASKS_CHANGED, type SlackColleague, type SlackPerson, type SlackTalkPost, type SlackTalkRow, type SlackTask, type SlackThreadPost } from "../model";
+import { NOT_LISTED, SlackHow, type SlackColleague, type SlackPerson, type SlackTalkPost, type SlackTalkRow, type SlackTask, type SlackThreadPost } from "../model";
 import { pagePath, TASK_PAGE_PATH } from "../read/page";
 import { kindOf, lastSaid, nameHolds, splitLabel, titleOf, type NamedTalk } from "../read/slack";
 import { titleKeysOf } from "../read/tickets";
@@ -12,29 +12,8 @@ import { agoAt, leftSaid } from "../read/time";
 import { useMinute, useRead, useReadAgain, useTaskClosed } from "./data";
 import { useDraft } from "./draft";
 import { ClosedLine, Reading } from "./frame";
-import { useLastRead, useLive } from "./live";
 import { AddPerson, PersonFields, type Save } from "./People";
 import { Button, ColumnRow, EmptyState, Failed, Fold, LastPost, NoteField, Post, Posts, reasonOf, Sheet, SheetBar, SheetItems, SheetLink, SheetPart, SheetSays, TellLine, useAct, useHere, Words, type FoldPart } from "./ui";
-
-/** The conversations bb received, one per DM, group DM or channel, read again on each change of a task or of Slack's record. */
-export function useTalks() {
-  const rpc = useRpc<typeof rpcContract>();
-  const [list, setList] = useState<SlackTalkRow[] | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-  const lastRead = useLastRead();
-  const load = useCallback(() => {
-    lastRead(() => rpc.call("slack_talks", {})).then(
-      (read) => {
-        setList(read);
-        setFailed(null);
-      },
-      (cause) => setFailed(reasonOf(cause)),
-    );
-  }, [rpc, lastRead]);
-  useEffect(load, [load]);
-  useLive([SLACK_CHANGED, TASKS_CHANGED], load);
-  return { list, failed, retry: load };
-}
 
 const DM = "im";
 /** Whether everyone in a channel reads what is written there. */

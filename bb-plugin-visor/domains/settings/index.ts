@@ -228,9 +228,16 @@ export function createSettings(bb: BbPluginApi, deps: SettingsDeps) {
     const folder = await deps.folderOf(projectId);
     return folder ? byFolder((await settings.get()).projects, "projects", folder, projectSchema, ignored) : null;
   }
+  /**
+   * Each thread's project, asked of bb once: bb moves no thread to another project. Every read of a task needs it,
+   * and bb spent 41% of its CPU on such thread reads while pages read the order of 114 tasks (a practice bb, 2026-12-28).
+   */
+  const projectIds = new Map<string, string>();
   /** What the projects setting holds for a thread's project, or null when no listed folder holds it. */
   async function projectOf(threadId: string): Promise<Project | null> {
-    return projectById((await bb.sdk.threads.get({ threadId })).projectId);
+    const projectId = projectIds.get(threadId) ?? (await bb.sdk.threads.get({ threadId })).projectId;
+    projectIds.set(threadId, projectId);
+    return projectById(projectId);
   }
   /** What the projects setting holds for a folder, or null when no listed folder holds it. */
   async function projectAt(folder: string): Promise<Project | null> {

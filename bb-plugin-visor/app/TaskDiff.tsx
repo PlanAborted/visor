@@ -74,16 +74,18 @@ function RepoFiles({ changes, base, roots }: { changes: RepoChanges; base: strin
 
 /**
  * A repo's changes, its worktree's or, once the task landed or merged, what it put on main: its name, file count and totals over its files, or, for the task's only repo, the files alone. They are read when the
- * diff is shown, so the closed part can say how much it holds; each file's diff draws only when its row opens.
+ * diff is shown, so the closed part can say how much it holds; each file's diff draws only when its row opens. `known`: what was read of it already.
  */
-function RepoDiff({ threadId, repo, alone, only, own }: { threadId: string; repo: DiffRepo; alone: boolean; only: readonly string[] | null; own: boolean }) {
+function RepoDiff({ threadId, repo, alone, only, own, known }: { threadId: string; known: RepoChanges | null; repo: DiffRepo; alone: boolean; only: readonly string[] | null; own: boolean }) {
   const rpc = useRpc<typeof rpcContract>();
-  const read = useRead(() => rpc.call("repo_changes", { threadId, path: repo.path }), [rpc, threadId, repo.path]);
+  const asks = known === null;
+  const answer = useRead(async () => (asks ? rpc.call("repo_changes", { threadId, path: repo.path }) : null), [rpc, threadId, repo.path, asks]);
+  const read: Read<RepoChanges | null> = known ? { at: "ready", data: known } : answer;
   const hostId = useThreadHost(threadId);
   const roots: PathRoots = { hostId, own: repo, linked: [] };
   // A step's files name a linked repo's file with the repo's name first, and the thread's own repo's without it.
   const kept = (path: string) => only === null || only.includes(own ? path : `${repo.name}/${path}`);
-  const changes = read.at === "ready" ? { ...read.data, files: read.data.files.filter((file) => kept(file.path)) } : null;
+  const changes = read.at === "ready" && read.data ? { ...read.data, files: read.data.files.filter((file) => kept(file.path)) } : null;
   const totals = (changes?.files ?? []).reduce(
     (sum, file) => {
       const counts = countsOf(file.patch);
@@ -155,22 +157,28 @@ const changeStamp = (task: Task | null | undefined): string => [task?.built?.ver
 /** Every repo of the task's change, read whole, and again once it is another one or bb's connection returns. */
 export function useChange(threadId: string, wanted = true): Read<ChangedRepo[]> {
   const rpc = useRpc<typeof rpcContract>();
-  const stamp = changeStamp(useTask(threadId));
+  const task = useTask(threadId);
+  const stamp = changeStamp(task);
+  // The change is read beside the task and not after it: the first version of the task is the one it was read for.
+  const [first, setFirst] = useState<string | null>(null);
+  if (task && first === null) setFirst(stamp);
+  const later = first !== null && stamp !== first ? stamp : null;
   const [read, again] = useReadAgain(async () => {
     const repos = wanted ? await rpc.call("task_repos", { threadId }) : [];
     return Promise.all(repos.map(async (repo) => ({ repo, changes: repo.missing ? null : await rpc.call("repo_changes", { threadId, path: repo.path }) })));
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- another stamp is another change to read
-  }, [rpc, threadId, wanted, stamp]);
+  }, [rpc, threadId, wanted, later]);
   useLive([], again);
   return read;
 }
 
 /** How large the task's change is, by repo and in all, once it is read: a sheet says it over the diff. `none`: every repo was read, and nothing changed. */
-export function useDiffSize(threadId: string, wanted = true): { whole: string | null; files: number; of: (repo: string) => string | null; none: boolean } {
+export function useDiffSize(threadId: string, wanted = true): { whole: string | null; files: number; of: (repo: string) => string | null; none: boolean; read: Read<ChangedRepo[]> } {
   const read = useChange(threadId, wanted);
   const changed = read.at === "ready" ? read.data.filter((each) => each.changes && each.changes.files.length > 0) : [];
   const files = changed.flatMap((each) => each.changes!.files);
   return {
+    read,
     whole: files.length === 0 ? null : sizeSaid(files, changed.length),
     files: files.length,
     of: (name) => {
@@ -186,35 +194,40 @@ export function useDiffSize(threadId: string, wanted = true): { whole: string | 
  * else the row that opens its page. Null while nothing says that anything changed. A failed read shows, with its reason.
  */
 export function useDiffPart(threadId: string, wanted = true): FoldPart | null {
-  const { whole, files, none } = useDiffSize(threadId, wanted);
+  const { whole, files, none, read } = useDiffSize(threadId, wanted);
   const notes = notesOf(useChangeState(threadId)).length;
   const navigate = useBbNavigate();
   if (none) return null;
   if (files > FILES_IN_VIEW || notes > 0) return { title: "The change", holds: notes > 0 ? `${whole}, ${count(notes, "note")} not sent` : whole, go: () => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: changePath(threadId) }), body: null };
-  return { title: "The change", holds: whole, spread: true, body: <TaskDiff threadId={threadId} /> };
+  return { title: "The change", holds: whole, spread: true, body: <Reading read={read} what="The change">{(changed) => <TaskDiff threadId={threadId} known={changed} />}</Reading> };
 }
 
 /**
  * The task's diff, repo by repo: once landed or merged, each repo's changes on main; else the thread's own repo
  * first, then each linked one. A lone repo is its files, with no heading of its own. `only` keeps the files a step names.
+ * `known`: the change as the caller read it whole, which is then not read again.
  */
-export function TaskDiff({ threadId, only = null }: { threadId: string; only?: readonly string[] | null }) {
+export function TaskDiff({ threadId, only = null, known }: { threadId: string; only?: readonly string[] | null; known?: readonly ChangedRepo[] }) {
+  return known ? <ReposDiff threadId={threadId} only={only} repos={known} /> : <ReadDiff threadId={threadId} only={only} />;
+}
+
+function ReadDiff({ threadId, only }: { threadId: string; only: readonly string[] | null }) {
   const rpc = useRpc<typeof rpcContract>();
   const read = useRead(() => rpc.call("task_repos", { threadId }), [rpc, threadId]);
+  return <Reading read={read} what="The task's repos">{(repos) => <ReposDiff threadId={threadId} only={only} repos={repos.map((repo) => ({ repo, changes: null }))} />}</Reading>;
+}
+
+function ReposDiff({ threadId, only, repos }: { threadId: string; only: readonly string[] | null; repos: readonly ChangedRepo[] }) {
   return (
-    <Reading read={read} what="The task's repos">
-      {(repos) => (
-        <div className={cn("flex min-w-0 flex-col", sheetType.aside, sheetInk[1])}>
-          {repos.length === 0 ? <p className={sheetInk[2]}>bb has no folder that holds these changes.</p> : null}
-          {repos.map((repo, index) =>
-            repo.missing ? (
-              <MissingDiff key={repo.name} repo={repo} />
-            ) : (
-              <RepoDiff key={repo.path} threadId={threadId} repo={repo} alone={repos.length === 1} only={only} own={index === 0} />
-            ),
-          )}
-        </div>
+    <div className={cn("flex min-w-0 flex-col", sheetType.aside, sheetInk[1])}>
+      {repos.length === 0 ? <p className={sheetInk[2]}>bb has no folder that holds these changes.</p> : null}
+      {repos.map(({ repo, changes }, index) =>
+        repo.missing ? (
+          <MissingDiff key={repo.name} repo={repo} />
+        ) : (
+          <RepoDiff key={repo.path} threadId={threadId} repo={repo} alone={repos.length === 1} only={only} own={index === 0} known={changes} />
+        ),
       )}
-    </Reading>
+    </div>
   );
 }

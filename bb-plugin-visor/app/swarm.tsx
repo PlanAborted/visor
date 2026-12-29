@@ -39,11 +39,11 @@ export interface PartNow extends PartStand {
 /** Each part of the swarm a task leads, from its split's approval on; none on any other task. */
 export function useSwarmParts(task: Task | null | undefined): PartNow[] {
   const { threads } = useSidebarThreads(LIFECYCLES);
-  const { tasks, readClosed, failedOf } = useAllTasks();
+  const { tasks, readClosed, failedOf, readSince } = useAllTasks();
   const chief = useChief();
   const slots = useSlotWaits().waits;
   const turns = useTurnWaits();
-  const settling = useSettling(threads, (id) => tasks?.[id]);
+  const settling = useSettling(threads, (id) => tasks?.[id], readSince);
   const swarm = task?.swarm;
   useClosedParts([task], tasks, readClosed);
   if (!task || !swarm) return [];

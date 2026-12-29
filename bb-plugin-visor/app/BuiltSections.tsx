@@ -8,7 +8,7 @@ import { CheckingState, noCheckSaid, runsNoCheck, shortCommit, type BuiltArtifac
 import { checkKey } from "../read/workflow";
 import { useRead } from "./data";
 import { subChecks } from "./fold";
-import { ago, Reading } from "./frame";
+import { ago, ReadFailed } from "./frame";
 import { ownChecks } from "./sections";
 import * as ui from "./ui";
 
@@ -113,11 +113,12 @@ export function Choices({ items }: { items: readonly { text: string; why: string
 export function Seen({ threadId, media }: { threadId: string; media: BuiltArtifact["body"]["media"] }) {
   const rpc = useRpc<typeof rpcContract>();
   const read = useRead(() => rpc.call("storage_root", { threadId }), [rpc, threadId]);
-  return <Reading read={read} what="The pictures and recordings">{({ root }) => <Media threadId={threadId} media={media} root={root} />}</Reading>;
+  if (read.at === "failed") return <ReadFailed what="The pictures and recordings" why={read.why} onRetry={read.retry} />;
+  return <Media threadId={threadId} media={media} root={read.at === "ready" ? read.data.root : null} />;
 }
 
-/** `bare`: beside a claim that already says what the picture shows, so its words are for a reader who cannot see it, and a pair stays side by side. */
-export function Media({ threadId, media, root, bare = false }: { threadId: string; media: BuiltArtifact["body"]["media"]; root: string; bare?: boolean }) {
+/** `root` is null while it is read: each picture then has its room alone. `bare`: beside a claim that already says what the picture shows, so its words are for a reader who cannot see it, and a pair stays side by side. */
+export function Media({ threadId, media, root, bare = false }: { threadId: string; media: BuiltArtifact["body"]["media"]; root: string | null; bare?: boolean }) {
   const shown = (file: string, caption: string) => <ui.Picture key={file} threadId={threadId} root={root} file={file} caption={caption} />;
   const quiet = cn(ui.sheetType.aside, ui.sheetInk[2]);
   const side = (label: string, file: string, caption: string) => (

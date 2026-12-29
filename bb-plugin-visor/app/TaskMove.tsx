@@ -19,7 +19,7 @@ export function MoveAction({ threadId, task, move }: { threadId: string; task: T
   const say = useSay(threadId);
   const press = useAct();
   // The act is taken once on its move; the button comes back when the move changes. A failure says why, and the press comes back.
-  const sent = press.pendingOn(move.text) || press.doneOn(move.text);
+  const [sends, sent] = [press.pendingOn(move.text), press.doneOn(move.text)];
   const failed = <Failed reason={press.error} />;
   const once = { key: move.text, keep: true };
   const [seenMove, setSeenMove] = useState(move.text);
@@ -39,7 +39,7 @@ export function MoveAction({ threadId, task, move }: { threadId: string; task: T
       <div className={cn("flex flex-col max-md:w-full", space.gap[2])}>
         <div className="flex">
           <Button kind="primary"
-            disabled={sent}
+            pending={sends} disabled={sends || sent}
             onClick={() => press.run(() => rpc.call("step_set", { threadId, index, state: "done" }), once)}
           >
             {sent ? "Marked done" : "I did it"}
@@ -54,8 +54,8 @@ export function MoveAction({ threadId, task, move }: { threadId: string; task: T
       <div className={cn("flex flex-col max-md:w-full", space.gap[2])}>
         <div className="flex">
           <Button kind="primary"
-            disabled={sent}
-            onClick={() => press.run(() => say(move.action?.message ?? ""), once)}
+            pending={sends} disabled={sends || sent}
+            onClick={() => press.run(() => say(move.action?.message ?? ""), { ...once, ownResult: true })}
           >
             {sent ? "Sent" : move.action.label}
           </Button>
@@ -74,11 +74,11 @@ export const GO_ON = "Go on with the task: read where it stands with visor_show.
 function HoldPress({ threadId, label }: { threadId: string; label: string }) {
   const say = useSay(threadId);
   const press = useAct();
-  const sent = press.pendingOn() || press.doneOn();
+  const [sends, sent] = [press.pendingOn(), press.doneOn()];
   return (
     <div className={cn("flex flex-col max-md:w-full", space.gap[2])}>
       <div className="flex">
-        <Button kind="primary" disabled={sent} onClick={() => press.run(() => say(GO_ON), { keep: true })}>
+        <Button kind="primary" pending={sends} disabled={sends || sent} onClick={() => press.run(() => say(GO_ON), { keep: true, ownResult: true })}>
           {sent ? "Sent" : label}
         </Button>
       </div>

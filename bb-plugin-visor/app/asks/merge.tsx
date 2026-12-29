@@ -15,7 +15,7 @@ import { reportRows } from "../../read/report";
 import { useConfig, useMinute, usePeople } from "../data";
 import { usePicking } from "../deferrals";
 import { ago } from "../frame";
-import { Button, ClaimRow, Claims, ExternalLink, Fold, line, Markdown, QuietPress, radius, Sheet, SheetBar, SheetPart, sheetInk, sheetType, space, surface, type, useAct, Words } from "../ui";
+import { Button, ClaimRow, Claims, ExternalLink, Fold, line, Markdown, QuietPress, radius, Sheet, SheetBar, SheetPart, sheetInk, sheetType, space, surface, type, useAct, useLateSign, Words } from "../ui";
 import { useDiffPart } from "../TaskDiff";
 import { userPhaseSince } from "../../read/overview";
 import { SeenRows } from "./built";
@@ -34,10 +34,11 @@ export function ReadAgain({ threadId, at }: { threadId: string; at: number | nul
   // A press reads each pull request of the task: this one can be read while another is not. A later read, whoever asked
   // for it, takes away what the press missed.
   const [endedAt, setEndedAt] = useState(0);
+  const reads = useLateSign(press.pending) === "waiting";
   const missed = at === null || at <= endedAt ? press.error : null;
   return (
     <QuietPress disabled={press.pending} onClick={() => press.run(() => rpc.call("pulls_refresh", { threadId }).finally(() => setEndedAt(Date.now())))}>
-      {press.pending ? "Reading GitHub" : missed ? `Not everything was read: ${missed}` : at === null ? "Read GitHub" : `Read ${ago(at)} ago, read again`}
+      {reads ? "Reading GitHub" : missed ? `Not everything was read: ${missed}` : at === null ? "Read GitHub" : `Read ${ago(at)} ago, read again`}
     </QuietPress>
   );
 }

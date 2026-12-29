@@ -53,11 +53,14 @@ export function createCap(deps: ChiefDeps, store: ChiefStore) {
     const all = [...placed, ...capped].sort(byRank);
     const unpaused = all.filter((id) => swarms.has(id));
     const keep = new Set(cap > 0 ? [...unpaused, ...all.filter((id) => !swarms.has(id)).slice(0, Math.max(0, cap - unpaused.length))] : all);
+    // The user can turn Automatic Off while this runs: from then on no task is paused or resumed in their place.
     for (const id of placed.filter((each) => !keep.has(each))) {
+      if (!(await automaticOf(bb))) return;
       await store.pause(id, CAP_WHY, CAP_RESUMES);
       bb.log.info(`Paused ${id} under the session cap of ${cap}: rank ${rankOf.get(id) ?? "none"}`);
     }
     for (const id of [...capped.filter((each) => keep.has(each)), ...uncounted]) {
+      if (!(await automaticOf(bb))) return;
       await store.hold(id, null);
       const why = uncounted.includes(id) ? "the session cap counts no part of a swarm" : "a place freed under the session cap";
       await bb.sdk.threads.send({

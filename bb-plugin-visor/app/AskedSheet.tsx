@@ -88,6 +88,10 @@ function Foot({ threadId, task, item, did, record, onBack }: { threadId: string;
   const { now } = useNow(threadId, !closed);
   const read = record ? readAt(now, record.at) : null;
   const next = useNext(threadId, task);
+  // The press that takes it back leaves once Claude goes on: its room stays, so the way on beside it does not move.
+  const takes = !closed && takesBack(task, item, did);
+  const [took, setTook] = useState(takes);
+  if (takes && !took) setTook(true);
   const follows = task.hold && did.how !== Pressed.no ? "Claude takes it up once you resume the task." : did.follows;
   return (
     <DidBar
@@ -96,8 +100,8 @@ function Foot({ threadId, task, item, did, record, onBack }: { threadId: string;
       heard={read ? `Claude read it at ${clockOf(read.at)}${read.works ? ", and works on it now" : ""}.` : null}
       error={press.error}
       back={
-        !closed && takesBack(task, item, did) ? (
-          <Button kind="quiet" pending={press.pending} disabled={press.pending || record === null} onClick={() => record && press.run(() => rpc.call("decision_take_back", { recordId: record.id }).then(onBack))}>
+        took ? (
+          <Button kind="quiet" className={takes ? undefined : "invisible"} pending={press.pending} disabled={!takes || press.pending || record === null} onClick={() => record && press.run(() => rpc.call("decision_take_back", { recordId: record.id }).then(onBack))}>
             Take it back
           </Button>
         ) : null

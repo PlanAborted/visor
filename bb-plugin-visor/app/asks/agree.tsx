@@ -114,7 +114,6 @@ function AnswerSheet({ threadId, task, artifact }: { threadId: string; task: Tas
   const quiet = useQuietLine("Answer to your question", userPhaseSince(task), undone("Nothing was changed"));
   const { change } = body;
   const short = change !== null && change.length <= PRESS_MAX;
-  const said = (key: string, label: string) => (working(key) ? "Working…" : label);
   // A reply only ever goes back to Claude: while one is typed, no press can end the task without it.
   const bar =
     typed !== "" ? (
@@ -132,10 +131,10 @@ function AnswerSheet({ threadId, task, artifact }: { threadId: string; task: Tas
     ) : (
       <SheetBar both error={press.error}>
         <Button key={CLOSE} disabled={taken} onClick={close}>
-          <PressOver label={said(CLOSE, "End the task")} follows={STAYS} />
+          <PressOver label="End the task" working={working(CLOSE)} follows={STAYS} />
         </Button>
         <Button key={BUILD} disabled={taken} onClick={build}>
-          <PressOver label={said(BUILD, short ? change.replace(/\.$/, "") : "Build it")} follows="Claude plans it and starts" />
+          <PressOver label={short ? change.replace(/\.$/, "") : "Build it"} working={working(BUILD)} follows="Claude plans it and starts" />
         </Button>
       </SheetBar>
     );

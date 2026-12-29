@@ -2,18 +2,17 @@
 // open one, and the people the plugin names. A conversation waits while its last post is a colleague's they did not
 // open; the rail's icon counts those, with no notice. The address names what is open: a conversation by its channel, a
 // first message by the Slack id of its reader (write/<id>), or the people list.
-import { useState } from "react";
-import { useBbNavigate, useRpc, type PluginNavPanelProps } from "@get-bb/plugin-sdk/app";
+import { useBbNavigate, type PluginNavPanelProps } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
-import type { rpcContract } from "../server";
 import { count, type SlackColleague } from "../model";
 import { ChiefTell } from "./ChiefTell";
-import { useRead } from "./data";
+import { useLastAnswer, usePeopleList, useTalks } from "./data";
 import { Reading } from "./frame";
-import { FirstMessage, MESSAGES_PATH, TalkSheet, useTalks } from "./Conversations";
+import { FirstMessage, MESSAGES_PATH, TalkSheet } from "./Conversations";
 import { PeopleSheet, type Save } from "./People";
+import { useKeptPlace, useWayBack } from "./route";
 import { TalkColumn } from "./TalkColumn";
-import { BackRow, EmptyState, Fold, GoRow, Hung, PageRoom, PageWord, Sheet, SheetAround, space, TaskFrame, TellPress, Words } from "./ui";
+import { BackRow, EmptyState, Fold, GoRow, Hung, Late, PageRoom, PageWord, Sheet, SheetAround, space, TaskFrame, TellPress, useHeldSign, Words } from "./ui";
 
 /** How many conversations wait on the user's reply: a quiet count on the rail's icon, never a notice. */
 export function useMessagesBadge() {
@@ -27,16 +26,18 @@ const HEAD = "Slack";
 const At = { list: "list", people: "people", write: "write/" } as const;
 
 /** The page once Slack runs here and the people list is read. */
-function Loaded({ initial, at }: { initial: SlackColleague[]; at: string }) {
+function Loaded({ people, save, at }: { people: SlackColleague[]; save: Save; at: string }) {
   const compact = useIsCompactViewport();
   const navigate = useBbNavigate();
-  const [people, setPeople] = useState(initial);
-  const save: Save = async (list) => setPeople(await list);
   const talks = useTalks();
+  const back = useWayBack();
   const go = (path?: string) => navigate.toPluginPanel(MESSAGES_PATH, path === undefined ? undefined : { subPath: path });
-  // Back from a sent first message leads to what was open before it, never to an empty one to the same person.
-  const sent = () => navigate.toPluginPanel(MESSAGES_PATH, { replace: true });
+  // Once sent, a first message is left behind: Back never leads to an empty one to the same person, nor stays on the list once.
+  const sent = () => back(MESSAGES_PATH);
+  // A conversation opens on its last post, so only the list keeps its place.
+  const place = useKeptPlace(talks.list === null || at !== "" ? null : MESSAGES_PATH);
   const talk = talks.list?.find((each) => each.channel === at) ?? null;
+  const reads = useHeldSign(talks.list === null && talks.failed === null);
   const waits = talks.list?.filter((each) => each.waits).length ?? 0;
   const open =
     at === At.people ? <PeopleSheet people={people} save={save} />
@@ -47,8 +48,8 @@ function Loaded({ initial, at }: { initial: SlackColleague[]; at: string }) {
   const side = compact ? open === null : at === At.list;
   return (
     <PageRoom>
-      {compact ? null : <PageWord><TellPress aria-pressed={side} onClick={() => go(side ? undefined : At.list)}>{HEAD}</TellPress></PageWord>}
-      <div className="min-h-0 flex-1">
+      {compact ? null : <PageWord><TellPress aria-pressed={side} onClick={() => (side ? back(MESSAGES_PATH) : go(At.list))}>{HEAD}</TellPress></PageWord>}
+      <div ref={place} className="min-h-0 flex-1">
         <TaskFrame
           label="The conversations"
           side={side}
@@ -75,8 +76,8 @@ function Loaded({ initial, at }: { initial: SlackColleague[]; at: string }) {
             </>
           }
         >
-          <SheetAround.Provider value={compact ? { over: <BackRow onClick={() => go()}>Messages</BackRow> } : null}>
-            {open ?? <Sheet calm quiet={[HEAD]} question={talks.list === null ? "Reading Slack" : waits > 0 ? `${count(waits, "conversation")} ${waits === 1 ? "waits" : "wait"} on your reply` : "No conversation waits on your reply"} why="Open one to read it and answer, or find someone to write to." bar={null} />}
+          <SheetAround.Provider value={compact ? { over: <BackRow onClick={() => back(MESSAGES_PATH)}>Messages</BackRow> } : null}>
+            {open ?? (reads ? <Late><Sheet calm quiet={[HEAD]} question="Reading Slack" bar={null} /></Late> : <Sheet calm quiet={[HEAD]} question={talks.list === null ? "Slack is not read" : waits > 0 ? `${count(waits, "conversation")} ${waits === 1 ? "waits" : "wait"} on your reply` : "No conversation waits on your reply"} why="Open one to read it and answer, or find someone to write to." bar={null} />)}
           </SheetAround.Provider>
         </TaskFrame>
       </div>
@@ -85,13 +86,12 @@ function Loaded({ initial, at }: { initial: SlackColleague[]; at: string }) {
 }
 
 export function MessagesPage({ subPath }: PluginNavPanelProps) {
-  const rpc = useRpc<typeof rpcContract>();
-  const on = useRead(() => rpc.call("slack_on", {}), [rpc]);
-  const people = useRead(() => rpc.call("people_list", {}), [rpc]);
+  const on = useLastAnswer("slack_on", {});
+  const [people, save] = usePeopleList();
   if (on.at === "ready" && !on.data) {
     return <PageRoom><EmptyState className={space.m[4]}>Slack is off on this laptop: your conversations and people live on the laptop whose Slack link runs.</EmptyState></PageRoom>;
   }
-  if (on.at === "ready" && people.at === "ready") return <Loaded initial={people.data} at={decodeURIComponent(subPath ?? "")} />;
+  if (on.at === "ready" && people.at === "ready") return <Loaded people={people.data} save={save} at={decodeURIComponent(subPath ?? "")} />;
   return (
     <PageRoom>
       <div className={space.m[4]}>

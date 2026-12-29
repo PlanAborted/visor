@@ -1,12 +1,11 @@
 // What a view draws around what it read, built from the design system (app/ui): a read under way or failed, a diagram,
 // how long ago, and a pane with nothing in it.
 import { useContext, type ReactNode } from "react";
-import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { useMinute, useStands, type Read } from "./data";
 import { NO_ANSWER_YET, RECONNECTING, reconnectingSaid } from "../read/blind";
 import { agoAt } from "../read/time";
-import { AsOf, Button, EmptyState, ink, line, Markdown, OnSheet, radius, sheetType, space, surface, Text, tone, type, useArming } from "./ui";
+import { AsOf, Button, EmptyState, ink, line, Loading, Markdown, OnSheet, radius, sheetType, space, surface, Text, tone, type, useArming, useLateSign } from "./ui";
 
 export function Diagram({ source }: { source: string }) {
   return (
@@ -17,7 +16,9 @@ export function Diagram({ source }: { source: string }) {
 }
 
 export function Reading<T>({ read, what, children }: { read: Read<T>; what: string; children: (data: T) => ReactNode }) {
-  if (read.at === "loading") return <Icon name="Spinner" aria-label="Loading" className={cn("size-3.5 animate-spin", ink[2])} />;
+  // Held here too: a sign that showed stays its while, also when the read lands right after it.
+  const sign = useLateSign(read.at === "loading");
+  if (sign !== "ready" || read.at === "loading") return <Loading />;
   if (read.at === "failed") return <ReadFailed what={what} why={read.why} onRetry={read.retry} />;
   return <>{children(read.data)}</>;
 }
@@ -48,9 +49,15 @@ export function ReadFailed({ what, said = `${what} did not load.`, why, onRetry,
 
 export function FirstRead({ what, failed, onRetry, className }: { what: string; failed: string | null; onRetry: () => void; className?: string }) {
   const { stands, retry } = useStands();
+  const quiet = useLateSign(failed === null && stands.at === "known") === "quiet";
   if (failed !== null) return <ReadFailed what={what} why={failed} onRetry={onRetry} className={className} />;
   if (stands.at === "lost") return <ReadFailed what={what} why={stands.why ?? NO_ANSWER_YET} onRetry={retry} className={className} />;
-  return <Text as="p" role="label" ink={3} className={className}>{stands.at === "reconnecting" ? RECONNECTING : `Reading ${what.charAt(0).toLowerCase()}${what.slice(1)}…`}</Text>;
+  // The words keep their room until they show, and data-waits tells the gallery that the page is not drawn yet.
+  return (
+    <div data-waits={quiet ? "" : undefined} className={quiet ? "invisible" : undefined}>
+      <Text as="p" role="label" ink={3} className={className}>{stands.at === "reconnecting" ? RECONNECTING : `Reading ${what.charAt(0).toLowerCase()}${what.slice(1)}…`}</Text>
+    </div>
+  );
 }
 
 /** Gives a page the quiet line it says while bb reconnects; its sheet or its list has the place for it. */

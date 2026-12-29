@@ -6,6 +6,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { createRanks } from "../domains/ranks/index.js";
 import { AT_ONCE } from "../kernel/index.js";
 import { taskSchema } from "../model/index.js";
+import { listing } from "./support/host.js";
 import { batchedReads, MANY_OPEN } from "./support/reads.js";
 
 test("the ranks read reads every open task, never more than its bound at once", async () => {
@@ -14,7 +15,7 @@ test("the ranks read reads every open task, never more than its bound at once", 
     realtime: { publish: () => undefined },
     log: { info: () => undefined, warn: () => undefined },
     background: { schedule: () => undefined },
-    sdk: { threads: { get: async ({ threadId }: { threadId: string }) => ({ id: threadId, archivedAt: null, createdAt: 1 }) } },
+    sdk: { threads: listing({ get: async ({ threadId }: { threadId: string }) => ({ id: threadId, archivedAt: null, createdAt: 1 }) }) },
   } as unknown as BbPluginApi;
   const reads = batchedReads(MANY_OPEN);
   const ranks = createRanks(bb, {
@@ -24,7 +25,7 @@ test("the ranks read reads every open task, never more than its bound at once", 
     mainWaits: async () => new Map(),
     host: { call: async () => ({}) } as never,
     heavySuite: async () => "heavy-suite",
-    reposOf: async () => ({ hostId: "", repos: [] }),
+    foldersOf: async () => [],
     changed: () => undefined,
     notifyChief: async () => undefined,
   });
@@ -40,7 +41,7 @@ test("the user's level is taken once it is kept, before the order is written for
     realtime: { publish: () => undefined },
     log: { info: () => undefined, warn: () => undefined },
     background: { schedule: () => undefined },
-    sdk: { threads: { get: async ({ threadId }: { threadId: string }) => ({ id: threadId, archivedAt: null, createdAt: 1 }) } },
+    sdk: { threads: listing({ get: async ({ threadId }: { threadId: string }) => ({ id: threadId, archivedAt: null, createdAt: 1 }) }) },
   } as unknown as BbPluginApi;
   const ranks = createRanks(bb, {
     readTask: async () => taskSchema.parse({}),
@@ -50,7 +51,7 @@ test("the user's level is taken once it is kept, before the order is written for
     // The write of the order never ends.
     host: { call: () => new Promise(() => {}) } as never,
     heavySuite: async () => "heavy-suite",
-    reposOf: async () => ({ hostId: "h", repos: [{ path: "/a" }] }) as never,
+    foldersOf: async () => ["/a"],
     changed: () => undefined,
     notifyChief: async () => undefined,
   });
@@ -83,7 +84,7 @@ test("a level is taken from what its own task says: a read of another that fails
     mainWaits: async () => new Map(),
     host: { call: async () => ({}) } as never,
     heavySuite: async () => "heavy-suite",
-    reposOf: async () => ({ hostId: "", repos: [] }),
+    foldersOf: async () => [],
     changed: () => undefined,
     notifyChief: async () => undefined,
   });
@@ -92,4 +93,62 @@ test("a level is taken from what its own task says: a read of another that fails
   await assert.rejects(set("thr_unread"), /fetch failed/);
   await assert.rejects(set("thr_closed"), /Only an open task/);
   await assert.rejects(set("thr_unknown"), /Only an open task/);
+});
+
+test("the page's slot waits answer from the last read, and wait for the first", async () => {
+  let queue: () => Promise<{ runs: unknown[] }> = async () => ({ runs: [] });
+  const bb = {
+    storage: { kv: { get: async () => undefined, set: async () => undefined } },
+    realtime: { publish: () => undefined },
+    log: { info: () => undefined, warn: () => undefined },
+    background: { schedule: () => undefined },
+    sdk: { threads: listing({ get: async ({ threadId }: { threadId: string }) => ({ id: threadId, title: threadId, archivedAt: null, createdAt: 1 }) }) },
+  } as unknown as BbPluginApi;
+  const ranks = createRanks(bb, {
+    readTask: async () => taskSchema.parse({}),
+    openThreads: async () => ["thr_a", "thr_b"],
+    chiefId: () => null,
+    mainWaits: async () => new Map(),
+    host: { call: async (method: string) => (method === "slotQueue" ? queue() : {}) } as never,
+    heavySuite: async () => "heavy-suite",
+    foldersOf: async ({ path }) => [path],
+    changed: () => undefined,
+    notifyChief: async () => undefined,
+  });
+  const run = (state: string, thread: string, pid: number) => ({ slot: "heavy", swarm: "", state, pid, since: 1, rank: 1, folder: `/${thread}`, command: "pnpm test", thread });
+  const waits = [{ threadId: "thr_b", since: 1000, holder: "thr_a" }];
+  queue = async () => ({ runs: [run("holds", "thr_a", 1), run("waits", "thr_b", 2)] });
+  assert.deepEqual(await ranks.handlers.slot_waits(), waits, "the first answer waits for its read, and never says that nobody waits");
+  const under = new Promise<void>((asked) => (queue = () => (asked(), new Promise(() => {}))));
+  void ranks.slotWaits();
+  await under;
+  assert.deepEqual(await ranks.handlers.slot_waits(), waits, "an answer waits for no later read");
+});
+
+test("a slot read that failed is said to the page, and its next try reads again", async () => {
+  let fails = false;
+  const bb = {
+    storage: { kv: { get: async () => undefined, set: async () => undefined } },
+    realtime: { publish: () => undefined },
+    log: { info: () => undefined, warn: () => undefined },
+    background: { schedule: () => undefined },
+    sdk: { threads: listing({ get: async ({ threadId }: { threadId: string }) => ({ id: threadId, archivedAt: null, createdAt: 1 }) }) },
+  } as unknown as BbPluginApi;
+  const ranks = createRanks(bb, {
+    readTask: async () => taskSchema.parse({}),
+    openThreads: async () => ["thr_a"],
+    chiefId: () => null,
+    mainWaits: async () => new Map(),
+    host: { call: async () => (fails ? Promise.reject(new Error("heavy-suite is gone")) : { runs: [] }) } as never,
+    heavySuite: async () => "heavy-suite",
+    foldersOf: async () => ["/a"],
+    changed: () => undefined,
+    notifyChief: async () => undefined,
+  });
+  assert.deepEqual(await ranks.handlers.slot_waits(), []);
+  fails = true;
+  await assert.rejects(ranks.slotWaits(), /heavy-suite is gone/);
+  await assert.rejects(ranks.handlers.slot_waits(), /heavy-suite is gone/, "the last waits are not given as if they stood");
+  fails = false;
+  assert.deepEqual(await ranks.handlers.slot_waits(), []);
 });

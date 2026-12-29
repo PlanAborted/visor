@@ -9,26 +9,57 @@ import {
   useSdk,
 } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
-import { DEFERRALS_CHANGED, NOW_CHANGED, RANKS_CHANGED, RECORDS_CHANGED, SLOTS_CHANGED, TASKS_CHANGED, TURNS_CHANGED, itemKey, type DecisionRecord, type Now, type Ranked, type SlackColleague, type Task, type TaskSlotWait, type TurnWait } from "../model";
+import type { z } from "zod";
+import { DEFERRALS_CHANGED, NOW_CHANGED, RANKS_CHANGED, RECORDS_CHANGED, SLACK_CHANGED, SLOTS_CHANGED, TASKS_CHANGED, TURNS_CHANGED, itemKey, type DecisionRecord, type Now, type Ranked, type SlackColleague, type SlackTalkRow, type Task, type TaskSlotWait, type TurnWait } from "../model";
 import { moveOf, threadStateOf, type Move, type ThreadState } from "../read/move";
 import { onChiefsCard } from "../read/decided";
 import { PagePart, pagePath, TASK_PAGE_PATH } from "../read/page";
 import { openState, sentFor } from "../read/queue";
 import { clockStep } from "../read/time";
-import { createDeferralsCache, createRanksCache, createTaskCache, createWaitsCache, type DeferralsCache, type DeferralsState, type RanksCache, type TaskCache, type WaitsCache, type WaitsState } from "./cache";
+import { createDeferralsCache, createKept, createKeptReads, createRanksCache, createTaskCache, createWaitsCache, type CopyCache, type DeferralsCache, type DeferralsState, type KeptState, type RanksCache, type TaskCache, type WaitsCache, type WaitsState } from "./cache";
 import { useLastRead, useLive } from "./live";
 import { outage, type Stands } from "./outage";
 import { useChief, useRowSaid } from "./chief";
 import { useSwarmParts } from "./swarm";
 import { useSettling } from "./settling";
+import { endActsWith } from "./ui/act";
 import { reasonOf } from "./ui/reason.js";
 
 type Rpc = ReturnType<typeof useRpc<typeof rpcContract>>;
+
+interface Result {
+  landedAfter: (signals: Promise<unknown>) => Promise<void>;
+}
+/** The copies that show what an act changed. */
+const results: Result[] = [];
+let signalsArrive: () => Promise<unknown> = async () => {};
+
+/** Holds each act until this copy read what it changed. Not for a slow read, as every act would wait for it: the order is one, and the only press that shows there, a priority, closes its menu as it ends. */
+export function showsResult<Copy extends Result>(rpc: Rpc, copy: Copy): Copy {
+  results.push(copy);
+  signalsArrive = () => rpc.call("deferrals_all", null);
+  return copy;
+}
+
+// The signals of what an act changed come on bb's socket, and its answer by HTTP, in no fixed order. A small read there and
+// back gives them the time to arrive, so the reads they start are among those the act waits for.
+endActsWith(() => {
+  // One that fails took its time too.
+  const signals = signalsArrive().catch(() => undefined);
+  return Promise.all(results.map((copy) => copy.landedAfter(signals)));
+});
+
+/** Reads a thread's task again, and ends once a read that began after now did, with what bb's signals of the same moment start. */
+const readSinceOver = (cache: TaskCache) => (threadId: string): Promise<void> => {
+  cache.changed(threadId);
+  return cache.landedAfter(signalsArrive().catch(() => undefined));
+};
+
 let taskCache: TaskCache | null = null;
 
 function taskCacheOver(rpc: Rpc): TaskCache {
   if (taskCache === null) {
-    taskCache = createTaskCache({ one: (threadId) => outage.read(() => rpc.call("task_get", { threadId })), all: () => outage.tasks(() => rpc.call("tasks_all", null)) });
+    taskCache = showsResult(rpc, createTaskCache({ one: (threadId) => outage.read(() => rpc.call("task_get", { threadId })), all: () => outage.tasks(() => rpc.call("tasks_all", null)) }));
     outage.onReturn(taskCache.returned);
   }
   return taskCache;
@@ -73,6 +104,8 @@ export interface AllTasks {
   /** Read a closed thread's task, unless the window holds what it has or `again` (a retry). */
   readClosed: (threadId: string, again?: boolean) => void;
   failedOf: (threadId: string) => string | null;
+  /** Read a thread's task again, ended once a read that began after now did (settling.ts). */
+  readSince: (threadId: string) => Promise<void>;
 }
 
 export function useAllTasks(): AllTasks {
@@ -86,7 +119,7 @@ export function useAllTasks(): AllTasks {
   const readClosed = useCallback((threadId: string, again = false) => {
     if (again || cache.get(threadId, true) === undefined) cache.read(threadId);
   }, [cache]);
-  return useMemo(() => ({ tasks, failed, retry, readClosed, failedOf: cache.failedOf }), [tasks, failed, retry, readClosed, cache]);
+  return useMemo(() => ({ tasks, failed, retry, readClosed, failedOf: cache.failedOf, readSince: readSinceOver(cache) }), [tasks, failed, retry, readClosed, cache]);
 }
 
 export function useStands(): { stands: Stands; retry: () => void } {
@@ -143,6 +176,8 @@ export function useTurnWaits(): ReadonlyMap<string, TurnWait> {
 }
 /** bb's status of a thread whose last turn failed. */
 const FAILED = "error";
+/** The status of a thread bb's sidebar no longer holds: none of bb's, as it works no more. */
+const CLOSED = "closed";
 
 export const slotWaitOf = (waits: ReadonlyMap<string, TaskSlotWait>, threadId: string): ThreadState["slotWait"] => {
   const wait = waits.get(threadId);
@@ -157,9 +192,10 @@ export function useThreadState(threadId: string): ThreadState {
   const tasks = useTaskCache();
   const chief = useChief();
   const sent = sentFor({ id: threadId, parentThreadId: thread?.parentThreadId ?? null }, chief);
-  const settling = useSettling(thread ? [thread] : [], (id) => tasks.get(id, true)).has(threadId);
   // The sidebar holds the threads that are not archived: one it does not hold is.
-  const { working, pending, archived, background, helpers, starting, turn: held } = threadStateOf(thread, status === "ready" && thread === undefined, null, turnWait, settling);
+  const gone = status === "ready" && thread === undefined;
+  const settling = useSettling(thread ? [thread] : gone ? [{ id: threadId, status: CLOSED, isArchived: true }] : [], (id) => tasks.get(id, true), readSinceOver(tasks)).has(threadId);
+  const { working, pending, archived, background, helpers, starting, turn: held } = threadStateOf(thread, gone && !settling, null, turnWait, settling);
   const { open } = openState(tasks.get(threadId, true), threadId, { working, pending, archived }, chief);
   // The same facts keep their value, so a push that says nothing new draws nothing.
   const heldKey = JSON.stringify(held);
@@ -224,6 +260,45 @@ export function useReadAgain<T>(call: () => Promise<T>, deps: DependencyList): [
   return [read.at === "failed" ? { ...read, retry } : read, again];
 }
 
+type Contract = typeof rpcContract;
+type Method = keyof Contract & string;
+type Input<M extends Method> = z.input<Contract[M]["input"]>;
+type Answer<M extends Method> = z.output<Contract[M]["output"]>;
+
+let keptReads: ReturnType<typeof createKeptReads> | null = null;
+function keptReadsOver(rpc: Rpc): ReturnType<typeof createKeptReads> {
+  keptReads ??= showsResult(rpc, createKeptReads());
+  return keptReads;
+}
+
+/**
+ * One call of the server, from the window's copy: a view draws at once what an earlier one read, and each view that
+ * mounts reads again, as a signal can pass while none listens. Views that mount together read once.
+ */
+export function useKept<M extends Method>(method: M, input: Input<M>): [KeptState<Answer<M>>, CopyCache<KeptState<Answer<M>>>] {
+  const rpc = useRpc<Contract>();
+  const call = rpc.call as (method: M, input: Input<M>) => Promise<Answer<M>>;
+  const copy = keptReadsOver(rpc).of(`${method} ${JSON.stringify(input)}`, () => outage.read(() => call(method, input)));
+  const state = useSyncExternalStore(copy.subscribe, copy.get);
+  // A read already on its way can be older than a signal no view heard: changed() asks again after it.
+  useEffect(() => copy.changed(), [copy]);
+  return [state, copy];
+}
+
+/** The same as useReadAgain draws it: a read that failed says why, also over what was read before. */
+export function useKeptRead<M extends Method>(method: M, input: Input<M>): [Read<Answer<M>>, () => void] {
+  const [{ answer, failed }, copy] = useKept(method, input);
+  const read = useMemo<Read<Answer<M>>>(() => (failed !== null ? { at: "failed", why: failed, retry: () => copy.read(true) } : answer ? { at: "ready", data: answer.data } : { at: "loading" }), [answer, failed, copy]);
+  return [read, copy.changed];
+}
+
+/** The same for a page the user types in: once answered, it stays drawn, also when a later read behind it fails. */
+export function useLastAnswer<M extends Method>(method: M, input: Input<M>): Read<Answer<M>> {
+  const [{ answer }] = useKept(method, input);
+  const [read] = useKeptRead(method, input);
+  return answer ? { at: "ready", data: answer.data } : read;
+}
+
 /** What the panes say before an act that also moves a task's tickets. Read once per pane; without it, a pane says less. */
 export function useConfig(threadId: string): Config | null {
   const rpc = useRpc<typeof rpcContract>();
@@ -234,9 +309,48 @@ export function useConfig(threadId: string): Config | null {
 const NOBODY: readonly SlackColleague[] = [];
 /** The user's people list, which names a GitHub login: none until it is read, so a login stands for its person meanwhile. */
 export function usePeople(): { people: readonly SlackColleague[]; failed: string | null } {
-  const rpc = useRpc<typeof rpcContract>();
-  const read = useRead(() => rpc.call("people_list", {}), [rpc]);
-  return { people: read.at === "ready" ? read.data : NOBODY, failed: read.at === "failed" ? read.why : null };
+  const [{ answer, failed }] = useKept("people_list", {});
+  return { people: answer?.data ?? NOBODY, failed };
+}
+
+/**
+ * The people list as a view edits it, and how it saves a change: the list the server answers with stands at once, until
+ * the window's copy, read again, holds it too.
+ */
+export function usePeopleList(): [Read<SlackColleague[]>, (list: Promise<SlackColleague[]>) => Promise<void>] {
+  const [, copy] = useKept("people_list", {});
+  const read = useLastAnswer("people_list", {});
+  const [saved, setSaved] = useState<{ data: SlackColleague[] } | null>(null);
+  const save = useCallback(async (list: Promise<SlackColleague[]>) => {
+    const mine = { data: await list };
+    setSaved(mine);
+    copy.changed();
+    // A read that began before the save can land after it.
+    void copy.landedAfter(Promise.resolve()).then(() => setSaved((held) => (held === mine ? null : held)));
+  }, [copy]);
+  return [saved ? { at: "ready", data: saved.data } : read, save];
+}
+
+/** The Slack conversations as the window last read them: null until a read landed. */
+export interface TalksRead {
+  list: SlackTalkRow[] | null;
+  failed: string | null;
+  retry: () => void;
+}
+
+let talksCache: CopyCache<KeptState<SlackTalkRow[]>> | null = null;
+function talksCacheOver(rpc: Rpc): CopyCache<KeptState<SlackTalkRow[]>> {
+  talksCache ??= createKept(() => outage.read(() => rpc.call("slack_talks", {})));
+  return talksCache;
+}
+
+/** The Slack conversations, from the window's one copy, for the rail's count, the page and a task's tab. No act waits for this read, as it is slow. */
+export function useTalks(): TalksRead {
+  const cache = talksCacheOver(useRpc<typeof rpcContract>());
+  const { answer, failed } = useSyncExternalStore(cache.subscribe, cache.get);
+  useEffect(() => cache.changed(), [cache]);
+  useLive([SLACK_CHANGED, TASKS_CHANGED], cache.changed);
+  return useMemo(() => ({ list: answer?.data ?? null, failed, retry: () => cache.read(true) }), [answer, failed, cache]);
 }
 
 /** When the task's report was accepted, from the decision record; null while it is not, or the records are unread. */
@@ -313,22 +427,9 @@ export function useOpenChat(): (threadId: string) => void {
 }
 
 export function useRecords(): RecordsRead {
-  const rpc = useRpc<typeof rpcContract>();
-  const [records, setRecords] = useState<DecisionRecord[] | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-  const lastRead = useLastRead();
-  const refetch = useCallback(() => {
-    lastRead(() => rpc.call("records_all", null)).then(
-      (result) => {
-        setRecords(result);
-        setFailed(null);
-      },
-      (cause) => setFailed(reasonOf(cause)),
-    );
-  }, [rpc, lastRead]);
-  useEffect(refetch, [refetch]);
-  useLive([RECORDS_CHANGED], refetch);
-  return useMemo(() => ({ records, failed, retry: refetch }), [records, failed, refetch]);
+  const [{ answer, failed }, copy] = useKept("records_all", null);
+  useLive([RECORDS_CHANGED], copy.changed);
+  return useMemo(() => ({ records: answer?.data ?? null, failed, retry: () => copy.read(true) }), [answer, failed, copy]);
 }
 
 /** What works on a thread now, as the host folds it: null until the first read answers, and while `reads` is false. */
@@ -388,8 +489,15 @@ export type DeferralsRead = DeferralsState & { retry: () => void };
 
 let deferralsCache: DeferralsCache | null = null;
 function deferralsCacheOver(rpc: Rpc): DeferralsCache {
-  deferralsCache ??= createDeferralsCache(() => outage.read(() => rpc.call("deferrals_all", null)));
+  deferralsCache ??= showsResult(rpc, createDeferralsCache(() => outage.read(() => rpc.call("deferrals_all", null))));
   return deferralsCache;
+}
+
+/** Reads the deferrals again, and ends once a read that began after now landed or failed. */
+export function deferralsReadSince(rpc: Rpc): Promise<void> {
+  const cache = deferralsCacheOver(rpc);
+  cache.changed();
+  return cache.landedAfter(Promise.resolve());
 }
 
 /** Every deferral, from the window's one copy, read again when the server says one changed. */

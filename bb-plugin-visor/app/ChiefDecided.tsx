@@ -10,18 +10,19 @@ import { plainWords } from "../read/spoken";
 import { overrules } from "../read/takeback";
 import { titleKeysOf } from "../read/tickets";
 import { useAllTasks } from "./data";
-import { ClaimRow, Claims, Failed, SheetLink, useAct } from "./ui";
+import { ClaimRow, Claims, Failed, SheetLink, useAct, useLateSign } from "./ui";
 
 /** How a decision of the chief stands: the user took it back, or the press that does, while its task allows it. */
 export function TakeBack({ record }: { record: DecisionRecord }) {
   const rpc = useRpc<typeof rpcContract>();
   const press = useAct();
+  const works = useLateSign(press.pending) === "waiting";
   const { tasks } = useAllTasks();
   if (record.overruled) return <p>You took it back.</p>;
   if (!overrules(tasks?.[record.threadId ?? ""], record)) return null;
   return (
     <>
-      <SheetLink disabled={press.pending} onClick={() => press.run(() => rpc.call("chief_overrule", { recordId: record.id }))}>{press.pending ? "Taking it back" : "Take it back"}</SheetLink>
+      <SheetLink disabled={press.pending} onClick={() => press.run(() => rpc.call("chief_overrule", { recordId: record.id }))}>{works ? "Taking it back" : "Take it back"}</SheetLink>
       <Failed reason={press.error} />
     </>
   );

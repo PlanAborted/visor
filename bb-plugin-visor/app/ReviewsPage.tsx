@@ -3,6 +3,7 @@
 // sheet. The address names the one that is open, and a phone shows the list alone at the page's own address.
 import { useCallback, useEffect, useState } from "react";
 import { useBbNavigate, useRpc, type PluginNavPanelProps } from "@get-bb/plugin-sdk/app";
+import { cn } from "@/lib/utils";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import type { rpcContract } from "../server";
 import { REVIEWS_CHANGED, type ListedReview } from "../model";
@@ -11,51 +12,55 @@ import { draftsToSend, isYourMove } from "../read/review";
 import { openReviews, pullSaid, reviewPath, reviewRow, sentReviews } from "../read/reviewsheets";
 import { agoAt, clockOf } from "../read/time";
 import { ChiefTell } from "./ChiefTell";
-import { useMinute, usePeople } from "./data";
-import { ReadFailed } from "./frame";
+import { useKept, useMinute, usePeople } from "./data";
+import { FirstRead } from "./frame";
 import { useLive } from "./live";
+import { useKeptPlace, useWayBack } from "./route";
 import { ReviewSheet } from "./ReviewSheet";
-import { ColumnHead, BackRow, ColumnBody, ColumnNote, ColumnRow, EmptyState, Failed, Fold, Hung, PageRoom, PageWord, reasonOf, Sheet, SheetAround, SheetFoot, SheetLink, SheetSays, space, TaskFrame, TellPress } from "./ui";
+import { ColumnHead, BackRow, ColumnBody, ColumnNote, ColumnRow, EmptyState, Failed, Fold, Hung, PageRoom, PageWord, reasonOf, Sheet, SheetAround, SheetFoot, SheetLink, SheetSays, space, TaskFrame, TellPress, useHeldSign, useLateSign } from "./ui";
 
 const REVIEWS_PATH = "reviews";
 /** The address that shows the list where the place is narrow. */
 const LIST = "list";
 
+/** How the page's read of GitHub stands. `listed`: the reviews it answered with, drawn until the window's copy holds another answer than `over`. */
+interface GitHubRead {
+  reading: boolean;
+  problems: string[];
+  readAt: number | null;
+  listed: { reviews: ListedReview[]; over: unknown } | null;
+}
+
+/** The reviews that are stored, from the window's copy, and the read of GitHub behind them, which starts as the page opens. */
 function useReviews() {
   const rpc = useRpc<typeof rpcContract>();
-  const [reviews, setReviews] = useState<ListedReview[] | null>(null);
-  const [problems, setProblems] = useState<string[]>([]);
-  // The first read refreshes from GitHub, so the page starts reading.
-  const [reading, setReading] = useState(true);
-  const [readAt, setReadAt] = useState<number | null>(null);
-  const load = useCallback(
-    (refresh: boolean) => {
-      rpc
-        .call("reviews_list", { refresh })
-        .then(
-          (result) => {
-            setReviews(result.reviews);
-            if (!refresh) return;
-            setProblems(result.problems);
-            setReadAt(Date.now());
-          },
-          (cause) => setProblems([reasonOf(cause)]),
-        )
-        .finally(() => refresh && setReading(false));
-    },
-    [rpc],
-  );
-  // What is stored shows at once; GitHub is read behind it.
-  useEffect(() => {
-    load(false);
-    load(true);
-  }, [load]);
-  useLive([REVIEWS_CHANGED], () => load(false));
+  const [{ answer, failed }, copy] = useKept("reviews_list", { refresh: false });
+  const [gitHub, setGitHub] = useState<GitHubRead>({ reading: true, problems: [], readAt: null, listed: null });
+  const load = useCallback(() => {
+    rpc.call("reviews_list", { refresh: true }).then(
+      ({ reviews, problems }) => {
+        setGitHub({ reading: false, problems, readAt: Date.now(), listed: { reviews, over: copy.get().answer } });
+        // A read of what is stored that failed before is over too.
+        if (copy.get().failed !== null) copy.read(true);
+      },
+      (cause) => setGitHub((was) => ({ ...was, reading: false, problems: [reasonOf(cause)] })),
+    );
+  }, [rpc, copy]);
+  useEffect(load, [load]);
+  useLive([REVIEWS_CHANGED], copy.changed);
   const refresh = () => {
-    setReading(true);
-    load(true);
+    setGitHub((was) => ({ ...was, reading: true }));
+    load();
   };
-  return { reviews, problems, reading, readAt, refresh };
+  const { reading, readAt, listed } = gitHub;
+  const reviews = (listed?.over === answer ? listed : answer?.data)?.reviews ?? null;
+  const problems = failed === null ? gitHub.problems : [...new Set([failed, ...gitHub.problems])];
+  const first = useHeldSign(reviews === null && (reading || problems.length === 0));
+  // It counts from where the page can show it: one that ran behind the first read would leave as it came.
+  const sign = useLateSign(reading && !first);
+  // What an earlier read said stands until the next one lasts. Before the first one nothing is known, and the page is quiet.
+  const unread = readAt === null && gitHub.problems.length === 0;
+  return { reading, readAt, says: unread ? reading : sign === "waiting", quiet: unread && sign === "quiet", first, reviews, problems, refresh };
 }
 type ReviewsRead = ReturnType<typeof useReviews>;
 
@@ -66,6 +71,7 @@ function ReviewRow({ review, who, chosen, onOpen }: { review: ListedReview; who:
   return <ColumnRow mark={mark} name={review.title} say={say} fact={at === null ? "" : agoAt(at, now)} loud={isYourMove(review.state)} chosen={chosen} label={`${review.title}, ${pullSaid(review)}`} onOpen={onOpen} />;
 }
 
+const NOT_READ = "GitHub is not read yet";
 const readSaid = ({ problems, readAt }: ReviewsRead): string | null =>
   readAt === null ? null : problems.length > 0 ? `GitHub gave no whole answer at ${clockOf(readAt)}` : `GitHub was read at ${clockOf(readAt)}`;
 
@@ -74,8 +80,10 @@ function GitHubLine({ read }: { read: ReviewsRead }) {
   const said = readSaid(read);
   return (
     <ColumnNote>
+      {/* Each on its own line, so the press stays where it is as the read lands. */}
+      <span>{said ?? NOT_READ}</span>
+      <SheetLink disabled={reading} onClick={refresh}>{read.says && !read.quiet ? "Reading GitHub" : "Read it again"}</SheetLink>
       {problems.map((problem) => <Failed key={problem} reason={`Not read: ${problem}`} />)}
-      <span>{said ? `${said}. ` : null}<SheetLink disabled={reading} onClick={refresh}>{reading ? "Reading GitHub" : "Read it again"}</SheetLink></span>
     </ColumnNote>
   );
 }
@@ -89,7 +97,7 @@ function ReviewsColumn({ read, chosen, onOpen }: { read: ReviewsRead; chosen: st
     <>
       <ColumnBody>
         <ColumnHead>Colleagues ask for your review</ColumnHead>
-        {open.length > 0 ? <ul>{open.map(row)}</ul> : <EmptyState>{read.reading ? "Reading GitHub…" : read.problems.length > 0 ? "Whether a colleague asks is not known." : "No pull request asks for your review."}</EmptyState>}
+        {open.length > 0 ? <ul>{open.map(row)}</ul> : <EmptyState className={cn(read.quiet && "invisible")}>{read.says ? "Reading GitHub…" : read.problems.length > 0 ? "Whether a colleague asks is not known." : "No pull request asks for your review."}</EmptyState>}
         {sent.length > 0 ? <Hung><Fold title="Sent" holds={String(sent.length)}><ul>{sent.map(row)}</ul></Fold></Hung> : null}
         <GitHubLine read={read} />
       </ColumnBody>
@@ -100,16 +108,18 @@ function ReviewsColumn({ read, chosen, onOpen }: { read: ReviewsRead; chosen: st
 
 /** The sheet where no review stands: what the read says, and never that nobody asks while a read failed. */
 function NothingSheet({ read }: { read: ReviewsRead }) {
-  const known = !read.reading && read.problems.length === 0;
+  const known = !read.says && read.problems.length === 0;
   return (
+    <div data-waits={read.quiet ? "" : undefined} className={cn("contents", read.quiet && "invisible")}>
     <Sheet
       calm
-      sign={!read.reading && !known ? "bad" : null}
-      quiet={[readSaid(read) ?? "GitHub is not read yet"]}
-      question={read.reading ? "Reading GitHub" : known ? "Nobody asks for your review" : "Whether a colleague asks for your review is not known"}
+      sign={!read.says && !known ? "bad" : null}
+      quiet={[readSaid(read) ?? NOT_READ]}
+      question={read.says ? "Reading GitHub" : known ? "Nobody asks for your review" : "Whether a colleague asks for your review is not known"}
       why={known ? "A pull request that asks for it opens here." : null}
       bar={<SheetSays says={known ? "Nothing here needs you." : ""}><SheetLink disabled={read.reading} onClick={read.refresh}>Read GitHub again</SheetLink></SheetSays>}
     />
+    </div>
   );
 }
 
@@ -119,9 +129,11 @@ export function ReviewsPage({ subPath }: PluginNavPanelProps) {
   const read = useReviews();
   const { reviews, problems, reading, refresh } = read;
   const [held, setHeld] = useState<string | null>(null);
+  const place = useKeptPlace(read.first || reviews === null ? null : `${REVIEWS_PATH}/${subPath}`);
+  const back = useWayBack();
   const go = (path?: string) => navigate.toPluginPanel(REVIEWS_PATH, path === undefined ? undefined : { subPath: path });
-  if (reviews === null) {
-    return <PageRoom>{!reading && problems.length > 0 ? <ReadFailed what="The reviews" why={problems.join(" ")} onRetry={refresh} className={space.m[4]} /> : <EmptyState className={space.m[4]}>Reading the reviews…</EmptyState>}</PageRoom>;
+  if (read.first || reviews === null) {
+    return <PageRoom><FirstRead what="The reviews" failed={!reading && problems.length > 0 ? problems.join(" ") : null} onRetry={refresh} className={space.m[4]} /></PageRoom>;
   }
   const named = reviews.find((review) => reviewPath(review) === subPath) ?? null;
   // GitHub merged or closed what this address names: another review never takes its place without a word. A read that failed knows of none.
@@ -134,10 +146,10 @@ export function ReviewsPage({ subPath }: PluginNavPanelProps) {
   const list = compact ? named === null && !gone : subPath === LIST;
   return (
     <PageRoom>
-      {compact ? null : <PageWord><TellPress aria-pressed={list} onClick={() => go(list ? undefined : LIST)}>Colleagues ask for your review</TellPress></PageWord>}
-      <div className="min-h-0 flex-1">
+      {compact ? null : <PageWord><TellPress aria-pressed={list} onClick={() => (list ? back(REVIEWS_PATH) : go(LIST))}>Colleagues ask for your review</TellPress></PageWord>}
+      <div ref={place} className="min-h-0 flex-1">
         <TaskFrame label="The reviews" side={list} wide={false} column={<ReviewsColumn read={read} chosen={shown ? reviewPath(shown) : null} onOpen={go} />}>
-          <SheetAround.Provider value={compact ? { over: <BackRow onClick={() => go()}>Reviews</BackRow> } : null}>
+          <SheetAround.Provider value={compact ? { over: <BackRow onClick={() => back(REVIEWS_PATH)}>Reviews</BackRow> } : null}>
             {shown ? <ReviewSheet key={shown.url} review={shown} />
             : gone ? <Sheet calm quiet={["Reviews"]} question="This review is no longer asked of you" why="Its pull request was merged or closed, or GitHub asks someone else." bar={<SheetFoot sign={null} onClick={() => go()}>See the reviews</SheetFoot>} />
             : <NothingSheet read={read} />}

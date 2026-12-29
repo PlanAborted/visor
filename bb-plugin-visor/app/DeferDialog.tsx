@@ -1,24 +1,28 @@
 // The popup Defer's Pick a date opens: it asks for the day the thread returns, from tomorrow on.
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
 import { midnightOf, tomorrowDay } from "./defer-dates";
 import { usePicking } from "./deferrals";
-import { putOffSaid, sayDone } from "./TaskMenu";
-import { Button, ButtonBar, Dialog, Failed, Field, space, useAct, useHere } from "./ui";
+import { putOff } from "./put-offs";
+import { useShutOnBack } from "./route";
+import { putOffSaid, sayDone, unsay } from "./TaskMenu";
+import { Button, ButtonBar, Dialog, Field, space, useAct } from "./ui";
 
 export function DeferDialog() {
   const [threadId, setPicking] = usePicking();
+  const close = useCallback(() => setPicking(null), [setPicking]);
+  useShutOnBack(close);
   if (threadId === null) return null;
-  return <DatePrompt key={threadId} threadId={threadId} close={() => setPicking(null)} />;
+  return <DatePrompt key={threadId} threadId={threadId} close={close} />;
 }
 
 function DatePrompt({ threadId, close }: { threadId: string; close: () => void }) {
   const rpc = useRpc<typeof rpcContract>();
+  // oxlint-disable-next-line design-system/act-says-failure -- the popup shuts at the press: bb's toast says it (putOff)
   const press = useAct();
-  const isHere = useHere();
   const compact = useIsCompactViewport();
   // The first day it can return, fixed when the popup opens.
   const [first] = useState(() => tomorrowDay(new Date()));
@@ -26,13 +30,12 @@ function DatePrompt({ threadId, close }: { threadId: string; close: () => void }
   const valid = day >= first;
   const defer = () => {
     if (!valid) return;
-    press.run(async () => {
-      const until = midnightOf(day);
-      await rpc.call("defer_set", { threadId, until });
-      const here = isHere();
-      if (here) close();
-      // Once the user left the popup, a menu open now was opened since.
-      if (compact) sayDone(here ? threadId : null, putOffSaid(until));
+    const until = midnightOf(day);
+    const said = putOffSaid(until);
+    press.run(() => {
+      close();
+      if (compact) sayDone(threadId, said);
+      return putOff(rpc, threadId, until, () => unsay(said));
     });
   };
   return (
@@ -45,12 +48,11 @@ function DatePrompt({ threadId, close }: { threadId: string; close: () => void }
         }}
       >
         <Field type="date" aria-label="The day the thread returns" autoFocus min={first} value={day} onChange={(event) => setDay(event.target.value)} />
-        <Failed reason={press.error} />
         <ButtonBar>
           <Button type="button" kind="quiet" onClick={close}>
             Cancel
           </Button>
-          <Button type="submit" kind="primary" pending={press.pending} disabled={!valid}>
+          <Button type="submit" kind="primary" disabled={!valid}>
             Defer
           </Button>
         </ButtonBar>

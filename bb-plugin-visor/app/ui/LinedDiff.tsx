@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Compone
 import { cn } from "@/lib/utils";
 import { Diff } from "./Host";
 import { lineIn, pressedLine, styleOf, VIEWER, type DiffLine } from "./lines";
+import { PRESSED_LINE_CSS } from "./pressed";
 import { control, line as border, sheetInk, sheetType } from "./tokens";
 
 export interface LineNote extends DiffLine {
@@ -60,7 +61,7 @@ export function LinedDiff({ notes, chosen, said, onLine, onRemove, ...diff }: Co
       rooms.set(line, over + (cards.current.get(note.id)?.offsetHeight ?? 0));
       return over;
     });
-    const css = styleOf(drawn.map(({ note, line }) => ({ line: note, room: rooms.get(line)! })), chosen, onLine !== null);
+    const css = `${styleOf(drawn.map(({ note, line }) => ({ line: note, room: rooms.get(line)! })), chosen, onLine !== null)}\n${onLine ? PRESSED_LINE_CSS : ""}`;
     if (css !== written.current) {
       style.current.replaceSync(css);
       written.current = css;

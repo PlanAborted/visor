@@ -85,6 +85,13 @@ async function setUp({
   let alwaysNow = "";
   // What bb does before it takes a sent message: a test holds it, or throws to fail the send.
   let beforeSend: (threadId: string) => Promise<void> = async () => undefined;
+  // What bb does before it keeps a value: a test presses something in between.
+  let beforeKeep: (key: string) => Promise<void> = async () => undefined;
+  let beforeWrite: () => Promise<void> = async () => undefined;
+  // What the log and the phone were told of a fault.
+  const faults: string[] = [];
+  const pushed: string[] = [];
+  let capNow = 0;
   const userSaid = [
     { kind: "conversation", role: "user", initiator: "user", senderThreadId: null, text: NOTE, createdAt: 1 },
     { kind: "conversation", role: "user", initiator: "user", senderThreadId: null, text: LONG_QUOTE, createdAt: 2 },
@@ -93,7 +100,10 @@ async function setUp({
     storage: {
       kv: {
         get: async (key: string) => kv.get(key),
-        set: async (key: string, value: unknown) => void kv.set(key, value),
+        set: async (key: string, value: unknown) => {
+          await beforeKeep(key);
+          kv.set(key, value);
+        },
         delete: async (key: string) => void kv.delete(key),
         list: async (prefix: string) => [...kv.keys()].filter((key) => key.startsWith(prefix)),
       },
@@ -101,11 +111,11 @@ async function setUp({
     realtime: { publish: () => undefined },
     onDispose: () => undefined,
     events: { on: () => undefined },
-    log: { info: () => undefined, warn: () => undefined },
+    log: { info: () => undefined, warn: () => undefined, error: (text: string) => void faults.push(text) },
     agents: { registerTool: (tool: Tool & { name: string }) => void tools.set(tool.name, tool), configure: () => undefined },
     background: { schedule: () => undefined },
     sdk: {
-      plugins: INSTALLED_HERE,
+      plugins: { ...INSTALLED_HERE, callRpc: async ({ input }: { input: { body: string } }) => (pushed.push(input.body), { ok: true, channels: ["mobile"] }) },
       projects: { list: async () => [{ id: PROJECT_ID, name: "Orbit", sources: folder ? [{ type: "local_path", hostId: "host_1", path: folder }] : [] }] },
       threads: {
         interactions: { list: async ({ threadId }: { threadId: string }) => (carded.has(threadId) ? [{ status: "pending" }] : []) },
@@ -198,6 +208,7 @@ async function setUp({
       return task ? { ...task, work } : null;
     },
     updateTask: async (threadId, change) => {
+      await beforeWrite();
       const task = change(tasks.get(threadId) ?? taskSchema.parse({}));
       tasks.set(threadId, task);
       return task;
@@ -240,14 +251,15 @@ async function setUp({
     runSession: { tools: [], instructions: "" },
     always: () => alwaysNow,
     keepWords: wordsKeeper(bb),
+    pressesKept: async () => undefined,
     waitsOnBackground: (threadId) => waitsOnBackground(bb, threadId),
     turnOf: async () => null,
     resetAsked: async () => false,
     askReset: async () => false,
     isDeferred: async (threadId) => deferred.has(threadId),
-    ranks: createRanks(bb, { readTask: async (threadId) => tasks.get(threadId) ?? null, openThreads: async () => [...tasks.keys()], chiefId: () => CHIEF, mainWaits: async () => new Map(), host: { call: async () => ({ written: 0, runs: [] }) } as never, heavySuite: async () => "heavy-suite", reposOf: async () => ({ hostId: "", repos: [] }), changed: () => undefined, notifyChief: async () => undefined }),
+    ranks: createRanks(bb, { readTask: async (threadId) => tasks.get(threadId) ?? null, openThreads: async () => [...tasks.keys()], chiefId: () => CHIEF, mainWaits: async () => new Map(), host: { call: async () => ({ written: 0, runs: [] }) } as never, heavySuite: async () => "heavy-suite", foldersOf: async () => [], changed: () => undefined, notifyChief: async () => undefined }),
     mainHealth: async () => mainHealth,
-    sessionCap: async () => 0,
+    sessionCap: async () => capNow,
     goals: createGoals(bb),
     flow: async () => flowNow,
     usesOf: async (threadIds) => Object.fromEntries(threadIds.map((id) => [id, usesNow[id] ?? null])),
@@ -268,7 +280,7 @@ async function setUp({
   };
   // The plugin loads again, as after a reload or a restart of bb: it reads only the store.
   const reload = () => createChief(deps);
-  return { holdRefresh, broughtTo, spawned, routedSlack, reviewsStarted, reviewsWeighed, onWeigh: (answer: typeof takesReview) => void (takesReview = answer), onReview: (answer: typeof startReview) => void (startReview = answer), call, carded, sent, tasks, chief, reload, kv, updates, background, stops, threads, github, refreshed, deferred, tools, queued, mainHealth, landingsStopped, covered, failStops: () => void (stopFails = true), goals: deps.goals, setFlow: (given: Flow) => void (flowNow = given), setUses: (uses: typeof usesNow) => void (usesNow = uses), setCrunch: (folders: string[]) => void (crunchNow = folders), userSaid, onSend: (hook: typeof beforeSend) => void (beforeSend = hook), setAlways: (text: string) => void (alwaysNow = text) };
+  return { faults, pushed, onKeep: (hook: typeof beforeKeep) => void (beforeKeep = hook), onWrite: (hook: typeof beforeWrite) => void (beforeWrite = hook), setCap: (cap: number) => void (capNow = cap), holdRefresh, broughtTo, spawned, routedSlack, reviewsStarted, reviewsWeighed, onWeigh: (answer: typeof takesReview) => void (takesReview = answer), onReview: (answer: typeof startReview) => void (startReview = answer), call, carded, sent, tasks, chief, reload, kv, updates, background, stops, threads, github, refreshed, deferred, tools, queued, mainHealth, landingsStopped, covered, failStops: () => void (stopFails = true), goals: deps.goals, setFlow: (given: Flow) => void (flowNow = given), setUses: (uses: typeof usesNow) => void (usesNow = uses), setCrunch: (folders: string[]) => void (crunchNow = folders), userSaid, onSend: (hook: typeof beforeSend) => void (beforeSend = hook), setAlways: (text: string) => void (alwaysNow = text) };
 }
 
 test("the user's quoted words reach a working child in its running turn, and the record keeps them as theirs", async () => {
@@ -2115,6 +2127,231 @@ test("the open tasks are read a few at a time as the user turns Automatic on", a
   await turned;
   assert.equal(atOnce, AT_ONCE);
   assert.deepEqual([...new Set(refreshed)].sort(), [...ids].sort());
+});
+
+/** A child whose stop on a pull request is read from GitHub before the wake, so a test can hold the wake of On there. */
+async function wakeHeld() {
+  const set = await setUp({ working: false });
+  const task = taskSchema.parse({ steps: [{ title: "Build it", owner: "claude", state: "done", proof: "seen" }], opened: [{ repo: "api", url: "https://github.com/acme/api/pull/1", number: 1, title: "t", state: "open", checks: "failing", head: "abc", failedRun: "7" }] });
+  set.tasks.set(CHILD, task);
+  set.kv.set(sentOnKey(CHILD), sentKeyOf(moveOf(task, { working: false, pending: false })));
+  const release = set.holdRefresh();
+  const press = (on: boolean) => set.chief.handlers.chief_automatic({ on });
+  const reading = () => until(() => set.refreshed.length, (count) => count > 0, "the wake of On reads GitHub");
+  return { ...set, release, press, reading };
+}
+
+test("the switch answers while its wake still runs, and the wake gives the chief what waits once it ends", async () => {
+  const { sent, chief, release, press, reading } = await wakeHeld();
+  assert.deepEqual(await press(true), { ok: true });
+  await reading();
+  assert.equal((await chief.state()).automatic, true);
+  assert.equal(sent.length, 0);
+  release();
+  await until(() => sent.length, (count) => count === 1, "the notice of On");
+  assert.equal(sent[0]?.threadId, CHIEF);
+});
+
+test("Off pressed while the wake of On still reads gives the chief no task", async () => {
+  const { sent, chief, release, reading } = await wakeHeld();
+  const on = chief.setAutomatic(true);
+  await reading();
+  await chief.setAutomatic(false);
+  release();
+  await on;
+  assert.equal(sent.length, 0);
+  assert.equal((await chief.state()).handed[CHILD], undefined);
+});
+
+test("Off pressed right before the notice of On leaves sends none, and what it named is the user's", async () => {
+  const { sent, tasks, chief, onKeep, broughtTo } = await setUp({ working: false });
+  tasks.set(CHILD, planWaiting());
+  let off: Promise<void> | null = null;
+  onKeep(async (key) => {
+    if (!key.includes(CHILD) || off) return;
+    off = chief.setAutomatic(false);
+    await off;
+  });
+  await chief.setAutomatic(true);
+  assert.ok(off, "Off was pressed once the task was on its way to the chief");
+  assert.equal(sent.length, 0);
+  assert.deepEqual(broughtTo, [CHILD]);
+  assert.equal((await chief.state()).handed[CHILD]?.state, "unsent");
+});
+
+test("On pressed again while its first wake still runs gives the chief what waits once", async () => {
+  const { sent, chief, release, reading } = await wakeHeld();
+  const first = chief.setAutomatic(true);
+  await reading();
+  const off = chief.setAutomatic(false);
+  const again = chief.setAutomatic(true);
+  release();
+  await Promise.all([first, off, again]);
+  assert.equal(sent.length, 1);
+});
+
+/** Three children at work under a cap of 1, with the first pause of the cap held before its hold is written, or on its way to its session. */
+async function capHeld(at: "write" | "message") {
+  const set = await setUp();
+  for (const id of [CHILD, "thr_second", "thr_third"]) {
+    set.tasks.set(id, taskSchema.parse({ steps: [{ title: "Build it", owner: "claude" }] }));
+    set.threads[id] = { status: "active", parentThreadId: CHIEF, archivedAt: null };
+  }
+  set.setCap(1);
+  let release = () => {};
+  const onItsWay = new Promise<void>((resolve) => (release = resolve));
+  let pausing = 0;
+  const holdIt = async () => {
+    pausing += 1;
+    await onItsWay;
+  };
+  if (at === "write") set.onWrite(holdIt);
+  else set.onSend((threadId) => (threadId === CHIEF ? Promise.resolve() : holdIt()));
+  const on = set.chief.setAutomatic(true);
+  await until(() => pausing, (count) => count > 0, "the cap pauses the first one");
+  const holds = () => [...set.tasks.values()].flatMap((task) => (task.hold ? [task.hold.resumes] : []));
+  return { ...set, release, on, holds };
+}
+
+test("Off pressed while the cap of On still pauses stops it, and the hold it took is the user's", async () => {
+  for (const at of ["write", "message"] as const) {
+    const { chief, release, on, holds } = await capHeld(at);
+    const off = chief.setAutomatic(false);
+    // Off hands the holds over by now, were it not to wait for the cap.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    release();
+    await Promise.all([on, off]);
+    assert.deepEqual([at, ...holds()], [at, "user"]);
+  }
+});
+
+test("On pressed again before Off handed the holds over keeps them the chief's, so the cap still resumes them", async () => {
+  const { chief, release, on, holds } = await capHeld("message");
+  const off = chief.setAutomatic(false);
+  const again = chief.setAutomatic(true);
+  release();
+  await Promise.all([on, off, again]);
+  assert.deepEqual(holds(), ["chief", "chief"]);
+});
+
+test("Off pressed while the cap resumes tasks stops it, and what it still holds is the user's", async () => {
+  const { chief, setCap, onSend, release, on, holds } = await capHeld("message");
+  release();
+  await on;
+  assert.deepEqual(holds(), ["chief", "chief"]);
+  setCap(0);
+  let resume = () => {};
+  const resuming = new Promise<void>((resolve) => (resume = resolve));
+  let begun = 0;
+  onSend(async (threadId) => {
+    if (threadId === CHIEF) return;
+    begun += 1;
+    await resuming;
+  });
+  const again = chief.setAutomatic(true);
+  await until(() => begun, (count) => count > 0, "the cap resumes the first one");
+  const off = chief.setAutomatic(false);
+  resume();
+  await Promise.all([again, off]);
+  assert.deepEqual([begun, ...holds()], [1, "user"]);
+});
+
+test("Off pressed after On took a report back from the user brings it to them again, with the chief's guess", async () => {
+  const { call, sent, tasks, chief, onKeep } = await setUp({ working: false });
+  tasks.set(CHILD, taskSchema.parse({
+    steps: [{ title: "Build it", owner: "claude", state: "done", proof: "seen" }],
+    built: { kind: "built", version: 1, status: "waiting", body: { outcome: "o", changes: [{ text: "c" }], tryIt: ["t"], visible: false, checks: [{ command: "x", passed: true, saw: "y" }] } },
+  }));
+  // The chief was told of the report under Off, then brought it.
+  assert.equal(await chief.wakeFor(CHILD), true);
+  assert.equal((await call("visor_chief_bring", { task: CHILD, why: "The report waits on the user.", guess: "Accept" })).ok, true);
+  const [before] = await chief.brought();
+  const wakes = sent.length;
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  let off: Promise<void> | null = null;
+  onKeep(async (key) => {
+    if (key !== "brought" || off) return;
+    off = chief.setAutomatic(false);
+    await off;
+  });
+  await chief.setAutomatic(true);
+  assert.ok(off, "Off was pressed as On took the report back");
+  assert.equal(sent.length, wakes);
+  assert.deepEqual(await chief.brought(), [before]);
+});
+
+test("Off pressed right before a turn's end hands the chief a task sends no notice", async () => {
+  const { sent, tasks, chief, onKeep } = await setUp({ working: false });
+  await chief.setAutomatic(true);
+  tasks.set(CHILD, planWaiting());
+  let off: Promise<void> | null = null;
+  onKeep(async (key) => {
+    if (!key.includes(CHILD) || off) return;
+    off = chief.setAutomatic(false);
+    await off;
+  });
+  await chief.turnEnded("thread.idle");
+  assert.ok(off, "Off was pressed once the task was on its way to the chief");
+  assert.equal(sent.length, 0);
+});
+
+test("Off pressed right before a notice leaves tells the chief a little later of the session that rests for its word", async (t) => {
+  t.after(() => mock.timers.reset());
+  const { sent, tasks, chief, threads, onKeep } = await setUp({ working: false });
+  await chief.setAutomatic(true);
+  tasks.set(CHILD, planWaiting());
+  tasks.set("thr_rests", taskSchema.parse({ steps: [{ title: "Build it", owner: "claude", state: "doing" }], rest: { on: "chief", needs: "A steer", why: "It waits for the chief's word.", by: "session", at: 6, move: "Go on with step 1" } }));
+  threads.thr_rests = { status: "idle", parentThreadId: CHIEF, archivedAt: null };
+  mock.timers.enable({ apis: ["setTimeout"] });
+  let off: Promise<void> | null = null;
+  onKeep(async (key) => {
+    if (!key.includes(CHILD) || off) return;
+    off = chief.setAutomatic(false);
+    await off;
+  });
+  await chief.turnEnded("thread.idle");
+  assert.equal(sent.length, 0);
+  mock.timers.tick(LOOK_AGAIN_MS);
+  for (let turn = 0; turn < 300; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(sent.length, 1);
+  assert.match(sent[0]!.text, /thr_rests[^]*its session rests until you answer it/);
+  assert.doesNotMatch(sent[0]!.text, /thr_child/);
+});
+
+test("a wake of On that fails once Off was pressed tells the user nothing of a switch that is Off", async () => {
+  const { tasks, chief, onSend, faults, pushed } = await setUp({ working: false });
+  tasks.set(CHILD, planWaiting());
+  let fail = () => {};
+  const failing = new Promise<never>((_, reject) => (fail = () => reject(new Error("bb is busy"))));
+  failing.catch(() => undefined);
+  let begun = false;
+  onSend(() => ((begun = true), failing));
+  await chief.handlers.chief_automatic({ on: true });
+  await until(() => begun, Boolean, "the notice of On is on its way");
+  await chief.handlers.chief_automatic({ on: false });
+  fail();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual([pushed, faults], [[], []]);
+});
+
+test("a wake of On that fails is told to the log, the chief and the phone, and the cap still holds", async () => {
+  const { tasks, chief, threads, sent, onSend, setCap, faults, pushed } = await setUp();
+  tasks.set(CHILD, taskSchema.parse({ steps: [{ title: "Build it", owner: "claude" }] }));
+  tasks.set("thr_plan", planWaiting());
+  threads.thr_plan = { status: "active", parentThreadId: CHIEF, archivedAt: null };
+  setCap(1);
+  let failed = false;
+  onSend(async (threadId) => {
+    if (threadId !== CHIEF || failed) return;
+    failed = true;
+    throw new Error("bb is busy");
+  });
+  assert.deepEqual(await chief.handlers.chief_automatic({ on: true }), { ok: true });
+  await until(() => pushed, (all) => all.length > 0, "the push that names the failed wake");
+  assert.match(pushed[0]!, /Automatic is On, but the plugin did not finish giving the chief what already waits on your tasks: bb is busy/);
+  assert.deepEqual(faults, pushed);
+  assert.ok(sent.some(({ threadId, text }) => threadId === CHIEF && text.includes(FAULT_TITLE)));
+  assert.equal([...tasks.values()].filter((task) => task.hold).length, 1);
 });
 
 test("at the chief's turn end, a stop on a pull request is read from GitHub before the chief is woken for it", async () => {

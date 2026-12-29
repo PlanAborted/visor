@@ -10,7 +10,7 @@ import type { Deferral } from "../model";
 import type { rpcContract } from "../server";
 import { CHOICES, returnSaid, type ChoiceId } from "./defer-dates";
 import { useChief } from "./chief";
-import { useDeferrals } from "./data";
+import { putOff, useShownDeferrals } from "./put-offs";
 
 type Deferrals = Record<string, Deferral>;
 interface DeferData {
@@ -45,7 +45,7 @@ export function usePicking(): [string | null, (threadId: string | null) => void]
 export const untilText = (until: number) => `Until ${returnSaid(until, Date.now())}`;
 
 function useDeferData(): DeferData {
-  return { rpc: useRpc<typeof rpcContract>(), deferrals: useDeferrals().deferrals, chiefId: useChief()?.threadId ?? null };
+  return { rpc: useRpc<typeof rpcContract>(), deferrals: useShownDeferrals().deferrals, chiefId: useChief()?.threadId ?? null };
 }
 
 /**
@@ -69,9 +69,7 @@ export const deferAction: PluginThreadActionRegistration<DeferData> = {
         label: "Undefer",
         detail: untilText(deferral.until),
         icon: "Clock",
-        run: async () => {
-          await rpc.call("defer_clear", { threadId: thread.id });
-        },
+        run: () => putOff(rpc, thread.id, null),
       };
     }
     return {
@@ -86,7 +84,7 @@ export const deferAction: PluginThreadActionRegistration<DeferData> = {
       },
       run: async ({ value }) => {
         if (value === PICK) return setPicking(thread.id);
-        await rpc.call("defer_set", { threadId: thread.id, until: CHOICES[value as ChoiceId].until(new Date()) });
+        await putOff(rpc, thread.id, CHOICES[value as ChoiceId].until(new Date()));
       },
     };
   },

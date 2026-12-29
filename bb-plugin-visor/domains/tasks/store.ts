@@ -2,7 +2,7 @@
 // and the index of the open ones.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { interviewSchema, storedTaskSchema, taskSchema, TASKS_CHANGED, type Interview, type Task } from "../../model/index.js";
-import { serial } from "../../kernel/index.js";
+import { listedThreads, serial } from "../../kernel/index.js";
 import { isAgreed } from "../../read/interview.js";
 import { withPhase } from "../../read/flow.js";
 import { withoutPastRest } from "../../read/rest.js";
@@ -262,14 +262,8 @@ export function createStore(bb: BbPluginApi, deps: StoreDeps) {
   const built = turn(INDEX_KEY, async () => {
     const index = (await bb.storage.kv.get<string[]>(INDEX_KEY)) ?? [];
     try {
-      const listed = new Set<string>();
-      for (let at = 0; at < index.length; at += 200) {
-        const ids = index.slice(at, at + 200);
-        for (const thread of await bb.sdk.threads.list({ threadIds: ids, includeHidden: true, limit: ids.length })) {
-          if (thread.archivedAt == null) listed.add(thread.id);
-        }
-      }
-      await bb.storage.kv.set(OPEN_KEY, index.filter((id) => listed.has(id)));
+      const listed = await listedThreads(bb, index);
+      await bb.storage.kv.set(OPEN_KEY, index.filter((id) => listed.has(id) && listed.get(id)!.archivedAt == null));
     } catch (cause) {
       bb.log.warn(`the index of the open tasks not built again: ${String(cause)}`);
       if ((await bb.storage.kv.get<string[]>(OPEN_KEY)) == null) await bb.storage.kv.set(OPEN_KEY, index);

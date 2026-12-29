@@ -31,7 +31,7 @@ export function MarkVisit() {
   return null;
 }
 
-/** When the user left before this visit; null in their first one, and until it is read. */
+/** When the user left before this visit; null in their first one, and until it is read. Not a kept read: the count of an earlier visit would read as this one's. */
 export function useLeftAt(): number | null {
   const rpc = useRpc<typeof rpcContract>();
   const [left, setLeft] = useState<number | null>(null);

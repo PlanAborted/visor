@@ -21,6 +21,36 @@ export function useArming<T>(idle: T, holdMs = ARMED_MS): [T, (value: T) => void
   return [value, setValue];
 }
 
+/**
+ * How long an act waits for its result to show once it ended. Past it the press is free again: the act took, and the
+ * page says on its own that its reads are late. Our choice: no read was measured this slow (2026-12-28).
+ */
+const RESULT_MS = 3000;
+
+let readResult: () => Promise<unknown> = async () => {};
+/** Says how an act learns that the page read what it changed: `read` is called once the act ended, and ends as those reads landed. */
+export function endActsWith(read: () => Promise<unknown>): void {
+  readResult = read;
+}
+
+/** Ends once the result of an act shows, or after RESULT_MS. A read that failed ends it too: what reads says why. */
+async function resultShows(): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<void>((late) => (timer = setTimeout(late, RESULT_MS)));
+  await Promise.race([readResult().catch(() => {}), limit]);
+  clearTimeout(timer);
+}
+
+/**
+ * How an act runs. key: which of a few presses on one card it is. keep: a press that succeeded stays done, for an act
+ * taken once. ownResult: the act shows its result itself, as a message sent to bb does, so it ends with its call.
+ */
+interface ActOptions {
+  key?: string;
+  keep?: boolean;
+  ownResult?: boolean;
+}
+
 /** Whether what held a press is there yet: an act that ends late moves nobody who went elsewhere meanwhile. */
 export function useHere(): () => boolean {
   const here = useRef(false);
@@ -50,7 +80,7 @@ const IDLE: Press = { at: "idle" };
  * A press that runs an act and says how it went. run takes it at once; confirm arms on the first press and takes it
  * on the second, and an armed press falls back to rest after a few seconds, as useArming does. The second tap of a
  * double one runs nothing, nor takes a press the first one armed (tap.ts). A failure keeps its reason until the next press, and the lint fails on a press that
- * draws none (act-says-failure). keep: a press that succeeded stays done, for an act taken once.
+ * draws none (act-says-failure). An act that succeeded is under way until its result shows (endActsWith).
  */
 export function useAct() {
   const [act, setAct] = useState<Press>(IDLE);
@@ -65,20 +95,24 @@ export function useAct() {
     return () => clearTimeout(timer);
   }, [act]);
   const run = useCallback(
-    (task: () => Promise<unknown>, { key = "", keep = false, confirmed = false }: { key?: string; keep?: boolean; confirmed?: boolean }) => {
+    (task: () => Promise<unknown>, { key = "", keep = false, ownResult = false, confirmed = false }: ActOptions & { confirmed?: boolean }) => {
       tapActed();
-      setAct({ at: "pending", key, confirmed });
-      // An answer for a press the pane has since reset (its move changed) leaves the new state alone.
+      const running: Press = { at: "pending", key, confirmed };
+      setAct(running);
+      const end = (next: Press) => {
+        tapSettled();
+        // An answer for a press the pane has since reset (its move changed) leaves the new state alone.
+        setAct((now) => (now === running ? next : now));
+      };
       task().then(
-        () => {
-          tapSettled();
+        async () => {
           touch(Touch.done);
-          setAct((now) => (now.at === "pending" && now.key === key ? (keep ? { at: "done", key } : IDLE) : now));
+          if (!ownResult) await resultShows();
+          end(keep ? { at: "done", key } : IDLE);
         },
         (cause: unknown) => {
-          tapSettled();
           touch(Touch.failed);
-          setAct((now) => (now.at === "pending" && now.key === key ? { at: "failed", key, reason: reasonOf(cause) } : now));
+          end({ at: "failed", key, reason: reasonOf(cause) });
         },
       );
     },
@@ -94,12 +128,12 @@ export function useAct() {
     armedOn: (key = "") => (act.at === "armed" || (act.at === "pending" && act.confirmed)) && act.key === key,
     pendingOn: (key = "") => act.at === "pending" && act.key === key,
     doneOn: (key = "") => act.at === "done" && act.key === key,
-    run: (task: () => Promise<unknown>, options: { key?: string; keep?: boolean } = {}) => {
+    run: (task: () => Promise<unknown>, options: ActOptions = {}) => {
       if (!pending) run(task, options);
     },
-    confirm: (task: () => Promise<unknown>, { key = "", keep = false }: { key?: string; keep?: boolean } = {}) => {
+    confirm: (task: () => Promise<unknown>, { key = "", ...options }: ActOptions = {}) => {
       if (pending) return;
-      if (act.at === "armed" && act.key === key) run(task, { key, keep, confirmed: true });
+      if (act.at === "armed" && act.key === key) run(task, { ...options, key, confirmed: true });
       else {
         // A double tap must not take an act whose line the user had no time to read.
         tapActed();

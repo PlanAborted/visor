@@ -119,7 +119,7 @@ state_of() { { echo "$version"; files_of "$1"; } | /sbin/sha1 -q; }
 keep() { [ -z "$record" ] || printf '%s\t%s\tcheck/%s\n' "$1" "$this_run" "$2" >> "$record"; }
 # The suites whose pass stays in its worktree, as each reads something its state does not name: the user's home, the
 # installed Chrome, and this Mac's Swift tools with a fresh clone from GitHub.
-LOCAL="|hook tests gate-read-only|gallery node tests|the walk of the screens the change reaches|show-tell tests at its pin|"
+LOCAL="|hook tests gate-read-only|gallery node tests|feel tests|the walk of the screens the change reaches|show-tell tests at its pin|"
 shares() { [ -n "$shared" ] && [[ "$LOCAL" != *"|$1|"* ]]; }
 keep_pass() {
     keep "$1" "$2"
@@ -439,6 +439,7 @@ suites() {
     tests_of ui-gallery bin/heavy-suite bin/npm-ready ui-gallery "$PARTS"
     reached "gallery node tests" "ui-gallery bin/npm-ready $RECORD" bash -c 'bin/npm-ready ui-gallery && node --test ui-gallery/*.test.mjs'
     tests_of ui-gallery-nightly
+    tests_of feel ui-gallery/feel ui-gallery/walk.mjs ui-gallery/walk.config.mjs ui-gallery/package-lock.json
     reached "bb-app tests" bb-app node --test bb-app/patch-page.test.mjs
     # shellcheck disable=SC2086 # the paths hold no space
     if touches_any bb-plugin-visor $RECORD; then

@@ -1,7 +1,7 @@
 // The page of a task's change, /plugins/visor/task/<thread id>/change: its files, and one of them open beside the list,
 // or in its place where the page is narrow (/change/<repo>/<path>). The address names the file, so bb's own way back
 // leads to the list, and from the list to the sheet the change was opened on.
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import { cn } from "@/lib/utils";
@@ -14,6 +14,7 @@ import { bothSides, countsOf, isAdded, isRemoved, sizeOf } from "../model/patch"
 import { CitedPath, usePathRoots } from "./CitedPath";
 import { isRead, notesOf, useChangeState, useMarkRead } from "./change";
 import { useRead, useTask, useTaskClosed, type Read } from "./data";
+import { useWayBack } from "./route";
 import { useDraft } from "./draft";
 import { Reading, ReadFailed } from "./frame";
 import { sizeSaid, TaskDiff, useChange, type ChangedRepo } from "./TaskDiff";
@@ -27,6 +28,26 @@ interface OpenFile extends FileRef {
 
 const wordOf = (patch: string) => (isAdded(patch) ? "new" : isRemoved(patch) ? "removed" : null);
 
+/** Removes notes, each press its own: one pressed while another is under way goes right after it. */
+function useRemoveNote(threadId: string): { remove: (id: string) => void; error: string | null } {
+  const rpc = useRpc<typeof rpcContract>();
+  const act = useAct();
+  const due = useRef<string[]>([]);
+  const remove = (id: string) => {
+    if (!due.current.includes(id)) due.current.push(id);
+    act.run(async () => {
+      const refused: unknown[] = [];
+      // One that is refused holds back none of those pressed after it.
+      for (let next = due.current[0]; next; next = due.current[0]) {
+        await rpc.call("change_unnote", { threadId, id: next }).catch((cause: unknown) => refused.push(cause));
+        due.current.shift();
+      }
+      if (refused.length > 0) throw refused[0];
+    }, { ownResult: true });
+  };
+  return { remove, error: act.error };
+}
+
 /** One file's lines. The whole file is read beside its patch, so bb can open the lines around a change; the patch does not wait for it. */
 function Lines({ threadId, file, wrap, state, chosen, onLine }: { threadId: string; file: OpenFile; wrap: boolean; state: Read<ChangeState>; chosen: DiffLine | null; onLine: ((line: DiffLine) => void) | null }) {
   const rpc = useRpc<typeof rpcContract>();
@@ -39,12 +60,12 @@ function Lines({ threadId, file, wrap, state, chosen, onLine }: { threadId: stri
   // The two sides stand with the patch they were read for: beside another one, their lines are not its lines.
   const whole = useRead(async () => (was && now ? { patch: file.patch, ...(await rpc.call("file_sides", { threadId, path: file.root, was, now })) } : null), [rpc, threadId, file.root, file.patch, was, now]);
   const contents = whole.at === "ready" && whole.data?.patch === file.patch && sides ? { old: { path: sides.was, content: whole.data.was }, new: { path: sides.now, content: whole.data.now } } : null;
-  const remove = useAct();
+  const { remove, error } = useRemoveNote(threadId);
   return (
     <>
-      <LinedDiff notes={notesOf(state, file)} chosen={chosen} said={lineSaid} onLine={onLine} onRemove={(id) => remove.run(() => rpc.call("change_unnote", { threadId, id }), {})} patch={file.patch} path={file.path} overflow={wrap ? "wrap" : "scroll"} showLineNumbers={!compact} {...(contents ? { experimental_fullFileContents: contents } : {})} />
+      <LinedDiff notes={notesOf(state, file)} chosen={chosen} said={lineSaid} onLine={onLine} onRemove={remove} patch={file.patch} path={file.path} overflow={wrap ? "wrap" : "scroll"} showLineNumbers={!compact} {...(contents ? { experimental_fullFileContents: contents } : {})} />
       <div className={cn(space.px[4], space.py[3], sheetType.aside, sheetInk[2])}>
-        <Failed reason={remove.error} />
+        <Failed reason={error} />
         {whole.at === "failed" ? <p>The lines around the changes did not load: {whole.why}</p> : null}
         {isRemoved(file.patch) ? null : <CitedPath cited={cited} roots={roots} font="" ink={sheetInk[2]}>Open the file</CitedPath>}
       </div>
@@ -118,14 +139,13 @@ function FileList({ threadId, repos, open = null, onOpen }: { threadId: string; 
 
 /** The notes on files that left the change since: each stands over the list, as no file holds it, and can be removed. */
 function LostNotes({ threadId, notes }: { threadId: string; notes: readonly ChangeNote[] }) {
-  const rpc = useRpc<typeof rpcContract>();
-  const remove = useAct();
+  const { remove, error } = useRemoveNote(threadId);
   if (notes.length === 0) return null;
   return (
     <div className={cn("flex flex-col", space.gap[2])}>
       <Words quiet>{notes.length === 1 ? "The file of this note is" : "The files of these notes are"} not in the change any more.</Words>
-      <Failed reason={remove.error} />
-      {notes.map((note) => <NoteCard key={note.id} listed note={note} at={`${note.path}, ${lineSaid(note)}`} onRemove={() => remove.run(() => rpc.call("change_unnote", { threadId, id: note.id }), {})} />)}
+      <Failed reason={error} />
+      {notes.map((note) => <NoteCard key={note.id} listed note={note} at={`${note.path}, ${lineSaid(note)}`} onRemove={() => remove(note.id)} />)}
     </div>
   );
 }
@@ -140,7 +160,7 @@ export function ChangeTab({ threadId }: { threadId: string }) {
     <Reading read={read} what="The change">
       {(changed) => {
         const repos = drawnOf(task ?? null, changed);
-        if (allOf(repos).length <= FILES_IN_VIEW && notesOf(state).length === 0) return <Hung><TaskDiff threadId={threadId} /></Hung>;
+        if (allOf(repos).length <= FILES_IN_VIEW && notesOf(state).length === 0) return <Hung><TaskDiff threadId={threadId} known={changed} /></Hung>;
         return <Hung><FileList threadId={threadId} repos={repos} onOpen={(file) => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: changePath(threadId, file) })} /></Hung>;
       }}
     </Reading>
@@ -210,6 +230,7 @@ function SendFoot({ threadId, state, way }: { threadId: string; state: Read<Chan
 
 function Change({ threadId, task, repos, file }: { threadId: string; task: Task | null; repos: readonly RepoFiles[]; file: FileRef | null }) {
   const navigate = useBbNavigate();
+  const back = useWayBack();
   const compact = useIsCompactViewport();
   const [wrap, setWrap] = useState(compact);
   const files = allOf(repos);
@@ -234,7 +255,7 @@ function Change({ threadId, task, repos, file }: { threadId: string; task: Task 
       list={
         <>
           <div>
-            <BackRow onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId) })}>Back to the task</BackRow>
+            <BackRow onClick={() => back(TASK_PAGE_PATH, pagePath(threadId))}>Back to the task</BackRow>
             <ChangeTitle size={sizeSaid(files, new Set(files.map((each) => each.root)).size)} says={task?.built?.body.outcome ?? null} />
           </div>
           {files.length === 0 && repos.every((each) => each.changes) ? <EmptyState>This task changed no file.</EmptyState> : null}
@@ -251,7 +272,7 @@ function Change({ threadId, task, repos, file }: { threadId: string; task: Task 
             counts={countsOf(open.patch)}
             wrap={wrap}
             onWrap={() => setWrap(!wrap)}
-            onClose={() => show(null)}
+            onClose={() => back(TASK_PAGE_PATH, changePath(threadId))}
             foot={line ? <NoteFoot key={`${name} ${line.side} ${line.line}`} threadId={threadId} file={open} line={line} onEnd={() => setWriting(null)} /> : <ChangeSteps before={files[at - 1]?.path ?? null} after={files[at + 1]?.path ?? null} at={at + 1} of={files.length} onStep={(by) => show(files[at + by]!, file !== null)} />}
           >
             <Lines key={name} threadId={threadId} file={open} wrap={wrap} state={state} chosen={line} onLine={takes ? (pressed) => setWriting({ file: name, line: pressed }) : null} />

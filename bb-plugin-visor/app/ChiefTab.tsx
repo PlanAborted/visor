@@ -10,7 +10,7 @@ import { useChief, useTaskRows, useWaits } from "./chief";
 import { useMinute, useRecords, useStands } from "./data";
 import { DECISIONS_PATH, recordPath } from "./DecisionsPage";
 import { EmptyPane, FirstRead, WithAsOf } from "./frame";
-import { AsOfLine, Failed, GoRow, Hung, SheetRoom, space } from "./ui";
+import { AsOfLine, Failed, GoRow, Hung, SheetRoom, space, useHeldSign } from "./ui";
 import { WaitsOnYou } from "./WaitsOnYou";
 
 /** What an empty page says: that nothing waits is said as a fact only while it is known. */
@@ -28,7 +28,8 @@ export function ChiefTab(_props: ExperimentalThreadTabProps) {
   const { stands } = useStands();
   const now = useMinute();
   const navigate = useBbNavigate();
-  if (chief === null || rows === null || items === null) {
+  const reads = useHeldSign(failed === null && (chief === null || rows === null || items === null));
+  if (reads || chief === null || rows === null || items === null) {
     return <FirstRead what="The tasks" failed={failed} onRetry={retry} className={failed ?? stands.at === "lost" ? space.m[4] : cn(space.px[4], space.py[2])} />;
   }
   // A task still open is a row of the sidebar: one finished or archived is not.

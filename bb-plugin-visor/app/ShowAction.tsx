@@ -17,7 +17,7 @@ import { PagePart, pageThreadOf, partOfPage } from "../read/page";
 import { useOpenChat } from "./data";
 import { runShow, ShowPhase, useShow } from "./show";
 import { cn } from "@/lib/utils";
-import { Button, fill, Labels, radius, TellPress } from "./ui";
+import { Button, fill, Labels, radius, TellPress, useLateSign } from "./ui";
 
 /** What a press needs from bb, kept by ShowContext, which is always mounted: a command runs outside any component. */
 let live: { rpc: PluginRpcClient<typeof rpcContract>; openChat: (threadId: string) => void; shown: string | null; onMac: boolean } | null = null;
@@ -61,17 +61,24 @@ function press(composer: PluginComposerApi): void {
   });
 }
 
+/** The phase a press says: a send says so only once it lasts, and the press says until then what it said before. */
+function useSaidPhase(phase: ShowPhase | null): ShowPhase | null {
+  if (useLateSign(phase === ShowPhase.sending) === "waiting") return ShowPhase.sending;
+  return phase === ShowPhase.sending ? ShowPhase.recording : phase;
+}
+
 const LABEL = { idle: "Show what to change", [ShowPhase.recording]: "Showing: press Escape to send", [ShowPhase.sending]: "Sending the show" };
 
 export function ShowAction() {
   const composer = useComposer();
   const show = useShow();
+  const phase = useSaidPhase(show?.phase ?? null);
   const onMac = useOnMac();
   if (!onMac || composer.scope.kind !== "thread") return null;
-  const label = LABEL[show?.phase ?? "idle"];
+  const label = LABEL[phase ?? "idle"];
   return (
     <Button kind="quiet" iconOnly aria-label={label} title={label} disabled={show !== null} onClick={() => press(composer)}>
-      <ShowMark phase={show?.phase ?? null} />
+      <ShowMark phase={phase} />
     </Button>
   );
 }
@@ -127,9 +134,9 @@ export function ShowBack({ threadId, note, clearNote, sendBack, disabled, square
 }) {
   const rpc = useRpc<typeof rpcContract>();
   const show = useShow();
+  const phase = useSaidPhase(show?.phase ?? null);
   const onMac = useOnMac();
   if (!onMac) return null;
-  const phase = show?.phase ?? null;
   const hint = HINT[phase ?? "idle"];
   const Press = words === undefined ? Button : TellPress;
   return (

@@ -138,7 +138,11 @@ export const screens = {
       // A page that goes before the plugin answers leaves no pick on the device, or the question asked again would show it.
       tools.trial('leave as an answer goes', question, async (page, fault) => {
         await option()(page);
-        await page.route('**/rpc/intent_answer', () => {}); // It never answers.
+        // It never answers, held in the page: Chrome sends on a call a route holds when it lets go of it before the page is gone.
+        await page.evaluate(() => {
+          const send = window.fetch;
+          window.fetch = (to, ...rest) => (String(to?.url ?? to).includes('/rpc/intent_answer') ? new Promise(() => {}) : send(to, ...rest));
+        });
         await button(/^Answer: /)(page);
         await page.close(); // A reload would fail the call, and an answer that failed is kept.
         const next = await tools.open(question);

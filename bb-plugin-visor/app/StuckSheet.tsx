@@ -32,10 +32,13 @@ function RestBar({ threadId, task, move }: { threadId: string; task: Task; move:
       lines={[given ? "Claude goes on with what you say." : "Claude was sent on once already, and rests here again."]}
       error={press.error}
     >
-      <Button kind="primary" pending={press.pending} disabled={sent} onClick={() => press.run(() => say(typed || goesOn), { keep: true })}>{typed ? "Send it to Claude" : "Go on"}</Button>
+      <Button kind="primary" pending={press.pending} disabled={sent} onClick={() => press.run(() => say(typed || goesOn), { keep: true, ownResult: true })}>{typed ? "Send it to Claude" : "Go on"}</Button>
     </SheetBar>
   );
 }
+
+/** What the last words follow. It stands alone until they are read, so what is under them moves by no more than the lines they add. */
+const LAST_WORDS = "Its last words:";
 
 /** A session that rests on the user's word: what it needs and why, as it or the chief said, or with no reason given its last words. */
 export function RestSheet({ threadId, task, move, stage }: { threadId: string; task: Task; move: Move; stage: StageId }) {
@@ -51,7 +54,7 @@ export function RestSheet({ threadId, task, move, stage }: { threadId: string; t
       sign="you"
       quiet={[`Claude rests${move.since ? `, for ${ago(move.since)}` : ""}`]}
       question={given ? given.needs : unsaidSaid(task, move)}
-      why={given ? given.why : failed ? `Its last words are not read: ${failed}` : said ? <>Its last words: {said.text}<WholeMessage threadId={threadId} line={said} /></> : null}
+      why={given ? given.why : failed ? `Its last words are not read: ${failed}` : said ? <>{LAST_WORDS} {said.text}<WholeMessage threadId={threadId} line={said} /></> : live === null ? LAST_WORDS : null}
       bar={<RestBar key={move.text} threadId={threadId} task={task} move={move} />}
     />
   );
@@ -70,7 +73,7 @@ export function NobodySheet({ threadId, task, move, stage }: { threadId: string;
   const stands = { [Nobody.blocked]: "blocked", [Nobody.checks]: "checks" }[move.nobody as string] ?? null;
   const pull = task.opened.find((each) => (closedPull ? each.state === "closed" : isLive(each) && pullWaitOf(each) === stands));
   const sent = press.pendingOn() || press.doneOn();
-  const tell = (text: string, label: string, kind: "primary" | "quiet" = "primary") => <Button kind={kind} pending={kind === "primary" && press.pending} disabled={sent || close.busy} onClick={() => press.run(() => say(text), { keep: true })}>{label}</Button>;
+  const tell = (text: string, label: string, kind: "primary" | "quiet" = "primary") => <Button kind={kind} pending={kind === "primary" && press.pending} disabled={sent || close.busy} onClick={() => press.run(() => say(text), { keep: true, ownResult: true })}>{label}</Button>;
   const quiet = [`Nobody is on it${move.since ? `, for ${ago(move.since)}` : ""}`];
   if (move.nobody === Nobody.noLink) {
     const rest = move.fact === MoveFact.rests ? task.rest : null;

@@ -2,6 +2,7 @@
 import { createContext, useContext, useLayoutEffect, useRef, type ComponentProps } from "react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { useGivesUpKeyboard } from "./keyboard";
 import { control, corner, frame, ink, line, radius, sheetInk, sheetType, surface, type } from "./tokens";
 
 export const OnSheet = createContext(false);
@@ -42,6 +43,7 @@ export function NoteField({ className, value, whole = false, ...props }: Compone
     watch.observe(field);
     return () => watch.disconnect();
   }, []);
+  useGivesUpKeyboard(ref, props.disabled);
   return (
     <textarea
       ref={ref}

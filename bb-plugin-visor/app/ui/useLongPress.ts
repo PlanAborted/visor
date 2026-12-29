@@ -4,7 +4,7 @@ import { useEffect, useRef, type HTMLAttributes, type PointerEvent } from "react
 
 /** How long a finger holds, in ms, and how far it may drift, in px, before the press is a scroll: iOS's own values. */
 const HOLD_MS = 500;
-const DRIFT_PX = 10;
+export const DRIFT_PX = 10;
 
 /** The handlers of a row. With no `open` it has none, and what stands around it takes the press. */
 export function useLongPress(open: (() => void) | null): HTMLAttributes<HTMLElement> {

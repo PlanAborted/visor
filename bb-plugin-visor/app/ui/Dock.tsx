@@ -4,6 +4,7 @@
 // itself is what moves. The gallery holds it (measureDock in ui-gallery/checks.mjs).
 import { useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
+import { motion } from "@/components/ui/motion";
 import { cn } from "@/lib/utils";
 import { AsOfLine } from "./AsOf";
 import { control, corner, frame, line, sheetInk, sheetType } from "./tokens";
@@ -18,8 +19,6 @@ export interface DockGroup {
 
 /** How high an open group's rows can stand: under half of the list, so what needs the user keeps the larger part. Longer ones scroll on their own. */
 const ROWS = "max-h-[44cqh] overflow-y-auto overscroll-contain pb-1 [scrollbar-width:thin]";
-/** One motion for a group's height, the group it closes and its arrow, so they move as one. */
-const MOTION = "duration-[220ms] ease-out motion-reduce:transition-none";
 
 /** The row of a group's name, and of a page that stands among the groups. */
 const NAME = cn("flex h-8 w-full cursor-pointer items-center gap-1.5 px-2 text-left font-semibold max-md:h-11", sheetType.small, sheetInk[2], corner.row, control.focus, frame.hover, frame.letters);
@@ -32,11 +31,11 @@ function Docked({ label, count, rows, open, onTurn, name, down = false }: DockGr
       <h2>
         <button type="button" aria-expanded={open} onClick={onTurn} className={NAME}>
           <span>{label}</span>
-          <Icon name={down ? "ChevronDown" : "ChevronUp"} aria-hidden="true" className={cn("size-3.5 transition-transform", MOTION, open && "rotate-180")} />
+          <Icon name={down ? "ChevronDown" : "ChevronUp"} aria-hidden="true" className={cn("size-3.5", motion.turn, open && "rotate-180")} />
           <span className="ml-auto font-medium tabular-nums">{count}</span>
         </button>
       </h2>
-      <div data-dock-rows className={cn("grid transition-[grid-template-rows,visibility]", MOTION, open ? "grid-rows-[1fr]" : "invisible grid-rows-[0fr]")}>
+      <div data-dock-rows className={cn("grid", motion.slide, open ? "grid-rows-[1fr]" : "invisible grid-rows-[0fr]")}>
         <div className="min-h-0 overflow-hidden"><div className={down ? "pb-1" : ROWS}>{drawn ? rows() : null}</div></div>
       </div>
     </section>

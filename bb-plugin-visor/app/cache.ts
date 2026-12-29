@@ -1,6 +1,6 @@
 // What the window knows of the tasks, their order and the chief, read once and shared by every pane, probe and list: a pane
 // or a tab's visibility probe that mounts reads its answer from the copy at once, before any read answers.
-import type { ChiefState, Deferral, Overview, Ranked, Task } from "../model";
+import type { ChiefState, Deferral, ListedReview, Overview, Ranked, SlackTalkRow, Task } from "../model";
 import { reasonOf } from "./ui/reason.js";
 import { withPartsIn } from "../read/swarm.js";
 
@@ -10,16 +10,18 @@ import { withPartsIn } from "../read/swarm.js";
  * loop (each pane's handler of one realtime event) reads once.
  */
 function joinedReads(run: (key: string) => Promise<void>) {
-  const running = new Set<string>();
+  const running = new Map<string, Promise<void>>();
   const again = new Set<string>();
   const asked = new Set<string>();
   function read(key: string): void {
     if (running.has(key)) return;
-    running.add(key);
-    void run(key).finally(() => {
-      running.delete(key);
-      if (again.delete(key)) read(key);
-    });
+    running.set(
+      key,
+      run(key).finally(() => {
+        running.delete(key);
+        if (again.delete(key)) read(key);
+      }),
+    );
   }
   function changed(key: string): void {
     if (asked.has(key)) return;
@@ -30,7 +32,24 @@ function joinedReads(run: (key: string) => Promise<void>) {
       else read(key);
     });
   }
-  return { read, changed };
+  /**
+   * Ends once what an act that just ended changed is read. A read under way began before that end and can hold the state
+   * from before the act, so it is asked again. `signals` ends once the act's signals had the time to start their reads:
+   * each read that runs then is waited for, with the one noted after it. Not until none runs: other sessions change
+   * tasks all the time, so that moment can never come.
+   */
+  async function landedAfter(signals: Promise<unknown>, counts: (key: string) => boolean = () => true): Promise<void> {
+    for (const key of running.keys()) if (counts(key)) again.add(key);
+    await signals;
+    await Promise.all(
+      [...running].filter(([key]) => counts(key)).map(async ([key, read]) => {
+        const noted = again.has(key);
+        await read;
+        if (noted) await running.get(key);
+      }),
+    );
+  }
+  return { read, changed, landedAfter };
 }
 
 export interface TaskReads {
@@ -59,6 +78,8 @@ export interface TaskCache {
   changed: (threadId: string) => void;
   /** The connection returned, and changes made meanwhile are unknown: read every open task, and each closed one held. */
   returned: () => void;
+  /** Ends once what an act changed is read (joinedReads). The read of every task is no act's: a list that mounts asks it. */
+  landedAfter: (signals: Promise<unknown>) => Promise<void>;
 }
 
 const ALL = "\u0000all";
@@ -168,6 +189,7 @@ export function createTaskCache(reads: TaskReads): TaskCache {
       closedDue = true;
       joined.changed(ALL);
     },
+    landedAfter: (signals) => joined.landedAfter(signals, (key) => key !== ALL),
   };
 }
 
@@ -180,6 +202,10 @@ export interface CopyCache<State> {
   read: (again?: boolean) => void;
   /** It may have changed on the server: read it again. */
   changed: () => void;
+  /** Ends once what an act changed is read (joinedReads). */
+  landedAfter: (signals: Promise<unknown>) => Promise<void>;
+  /** Whether a view draws from it now. */
+  isDrawn: () => boolean;
 }
 
 const COPY = "copy";
@@ -209,6 +235,38 @@ function createCopyCache<State extends { failed: string | null }>(before: State,
       joined.read(COPY);
     },
     changed: () => joined.changed(COPY),
+    landedAfter: (signals) => joined.landedAfter(signals),
+    isDrawn: () => listeners.size > 0,
+  };
+}
+
+/** An answer as the window keeps it: null until a read landed. A read that failed says why, and leaves the last answer. */
+export interface KeptState<T> {
+  answer: { data: T } | null;
+  failed: string | null;
+}
+
+export const createKept = <T>(call: () => Promise<T>): CopyCache<KeptState<T>> =>
+  createCopyCache<KeptState<T>>({ answer: null, failed: null }, async () => ({ answer: { data: await call() }, failed: null }));
+
+/** How many copies no view draws the window keeps, the last ones opened: our choice (2026-12-28), more pages than one goes back through. */
+const KEPT_UNDRAWN = 20;
+
+/** The window's one copy of each read, by what was asked: a view that opens again draws what the last one read. */
+export function createKeptReads() {
+  const copies = new Map<string, CopyCache<KeptState<unknown>>>();
+  return {
+    /** The copy of one ask. The key names the call and its input, so it always holds the answer of the same call. */
+    of<T>(key: string, call: () => Promise<T>): CopyCache<KeptState<T>> {
+      const copy = (copies.get(key) as CopyCache<KeptState<T>> | undefined) ?? createKept(call);
+      // The last one asked for stands last, so the first ones undrawn are the oldest.
+      copies.delete(key);
+      const undrawn = [...copies].filter(([, each]) => !each.isDrawn());
+      for (const [old] of undrawn.slice(0, Math.max(0, undrawn.length - KEPT_UNDRAWN))) copies.delete(old);
+      copies.set(key, copy);
+      return copy;
+    },
+    landedAfter: async (signals: Promise<unknown>): Promise<void> => void (await Promise.all([...copies.values()].map((copy) => copy.landedAfter(signals)))),
   };
 }
 
@@ -234,10 +292,7 @@ export interface WaitsState<Wait> {
 }
 export type WaitsCache<Wait> = CopyCache<WaitsState<Wait>>;
 
-/**
- * The window's one copy of who waits for a heavy-suite slot, or for a turn: every row and pane reads it from here. The
- * server reads every open task to answer, as it does for the order.
- */
+/** The window's one copy of who waits for a heavy-suite slot, or for a turn: every row and pane reads it from here. */
 export const createWaitsCache = <Wait extends { threadId: string }>(readWaits: () => Promise<Wait[]>): WaitsCache<Wait> =>
   createCopyCache<WaitsState<Wait>>({ waits: new Map(), failed: null }, async () => ({ waits: new Map((await readWaits()).map((each) => [each.threadId, each] as const)), failed: null }));
 
@@ -291,6 +346,7 @@ export interface OneCache<Value> {
   subscribe: (listener: () => void) => () => void;
   read: () => void;
   changed: () => void;
+  landedAfter: (signals: Promise<unknown>) => Promise<void>;
 }
 
 export type ChiefCache = OneCache<ChiefState>;
@@ -317,5 +373,45 @@ export function createOneCache<Value>(readOne: () => Promise<Value>): OneCache<V
     },
     read: () => joined.read(ONE),
     changed: () => joined.changed(ONE),
+    landedAfter: (signals) => joined.landedAfter(signals),
+  };
+}
+
+/** The reviews, the Slack conversations and the chief's own cards as last read, and what could not be read now, each as a line says it. */
+export interface BesideRead {
+  reviews: ListedReview[];
+  talks: SlackTalkRow[];
+  /** The chief's thread and its own cards; null while no read of them landed. */
+  chief: Pick<ChiefState, "threadId" | "asks"> | null;
+  unread: string[];
+}
+
+/** The window's one copy of what waits beside the tasks: null until each part answered once. A part that fails keeps what it last read, and is said. */
+export function createBesideCache(reads: { reviews: () => Promise<ListedReview[]>; talks: () => Promise<SlackTalkRow[]>; chief: () => Promise<ChiefState> }): OneCache<BesideRead> {
+  const [reviews, talks, chief] = [createKept(reads.reviews), createKept(reads.talks), createKept(reads.chief)];
+  const parts = [reviews, talks, chief];
+  const listeners = new Set<() => void>();
+  let value: BesideRead | null = null;
+  function publish(): void {
+    if (parts.some((part) => part.get().answer === null && part.get().failed === null)) return;
+    value = {
+      reviews: reviews.get().answer?.data ?? [],
+      talks: talks.get().answer?.data ?? [],
+      chief: chief.get().answer?.data ?? null,
+      unread: [...(chief.get().failed === null ? [] : ["The chief's questions are not read"]), ...(reviews.get().failed === null ? [] : ["The reviews are not read"]), ...(talks.get().failed === null ? [] : ["Slack is not read"])],
+    };
+    for (const listener of listeners) listener();
+  }
+  for (const part of parts) part.subscribe(publish);
+  return {
+    get: () => value,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    read: () => parts.forEach((part) => part.read(true)),
+    changed: () => parts.forEach((part) => part.changed()),
+    // An answer to the chief's card and an act on a review show here. No act shows in Slack's part alone, and it is slow.
+    landedAfter: async (signals) => void (await Promise.all([reviews, chief].map((part) => part.landedAfter(signals)))),
   };
 }

@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# feel - time what the user feels in visor: how soon each press answers, which signs of a wait flash and what jumps, at 390
+# and 1440 wide, on a fast bb and on a slow one, whose every answer to visor comes 1.5 s later.
+#
+#   feel [journey ...]           open a fenced practice bb, time the journeys (all with none named), and delete that bb
+#   feel --film [journey ...]    the same, and leave an mp4 of each journey. Its numbers are slower: quote a run with no film
+#   feel --beside <results.json> [journey ...]   say each number beside that of an earlier run
+#   feel --on <port> [journey ...]   on a bb that bin/press-walk --keep left, which stays
+#   feel --list                  print the journeys
+#
+# A journey is an entry of ui-gallery/feel/journeys.mjs, and ui-gallery/feel/watch.mjs says what the page is watched for.
+# A press is timed from the moment the finger lands, and a finger stays down 90 ms: what answers only as it lifts is late.
+# It exits 1 when a press of visor's own is late (over 100 ms; bb's Diff tab is said alone), when a scroll presses or
+# tints what it began on, or when a journey could not be measured. A flash or a jump is said and fails nothing. Jumps are read in Chrome alone.
+# It is no part of bin/check: all of it takes under 3 minutes, which each run states. Its rows stay in
+# ~/.cache/feel/<run>/results.json, with the films.
+set -uo pipefail
+
+export PATH="$HOME/.local/share/fnm/aliases/default/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+here="$(cd "$(dirname "$0")/.." && pwd)"
+# The runs kept, the newest.
+KEEP=10
+# The seconds a whole run may take, the opening of its bb with them.
+BUDGET=180
+
+usage() { sed -n '/^#   feel/,/^#$/p' "$0" | sed -e '$d' -e 's/^#   //' >&2; exit 2; }
+port="" film="" beside="" own=true
+journeys="$(node --input-type=module -e 'const { journeysOf } = await import(process.argv[1]); console.log(Object.keys(journeysOf(() => "")).join("\n"));' "$here/ui-gallery/feel/journeys.mjs")" || exit 1
+while [[ "${1:-}" == -* ]]; do
+    case "$1" in
+        --film) film=1; shift ;;
+        --beside) [ -f "${2:-}" ] || { echo "feel: no such results: ${2:-}" >&2; exit 2; }; beside="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"; shift 2 ;;
+        --on) [ -n "${2:-}" ] || usage; port="$2"; own=false; shift 2 ;;
+        --list) echo "$journeys"; exit ;;
+        *) usage ;;
+    esac
+done
+for name in "$@"; do
+    grep -qxF -- "$name" <<< "$journeys" || { echo "feel: no journey is named $name. They are: ${journeys//$'\n'/, }" >&2; exit 2; }
+done
+
+runs="${XDG_CACHE_HOME:-$HOME/.cache}/feel"
+out="$runs/$(date +%Y%m%d-%H%M%S)-$$"
+mkdir -p "$out"
+"$here/bin/npm-ready" "$here/ui-gallery" > /dev/null || exit 1
+
+if [ -z "$port" ]; then
+    # The shortest of the walks opens the bb, proves its fence and fills it.
+    "$here/bin/press-walk" --keep states-stand > "$out/open.log" 2>&1
+    opened=$?
+    port="$(sed -n 's|.*stays at http://127\.0\.0\.1:\([0-9]*\).*|\1|p' "$out/open.log")"
+    [ -z "$port" ] || trap '"$here/bin/press-walk" --drop "$port"' EXIT
+    [ "$opened" = 0 ] && [ -n "$port" ] || { tail -5 "$out/open.log" >&2; echo "feel: no practice bb to press" >&2; rm -rf "$out"; exit 1; }
+fi
+root="$("$here/bin/practice-fence" root "$port")"
+if [ "$own" = false ]; then
+    [ -f "$root/tasks.json" ] || { echo "feel: no practice bb stands on port $port" >&2; rm -rf "$out"; exit 2; }
+    # Nothing is pressed before the fence is proven, as in bin/press-walk, which just did it for a bb of our own.
+    "$here/ui-gallery/practice/prove-fence.sh" "$port" > "$out/fence.log" 2>&1 || { grep FAULT "$out/fence.log" >&2; echo "feel: something leaves the fence, so nothing is pressed: $out/fence.log" >&2; exit 1; }
+    # A run is under half an hour, after which an idle bb gives its place away (bin/practice-fence).
+    touch "$root/fenced"
+fi
+opened_in=$SECONDS
+# Playwright's locks hold for one run, so a second one on the same bb waits.
+PRESS_WALK_PORT="$port" PRESS_WALK_ROOT="$root" PRESS_WALK_OUT="$out" FEEL_ONLY="$*" FEEL_FILM="$film" FEEL_BESIDE="$beside" \
+    lockf -k "$root/walk.lock" "$here/ui-gallery/node_modules/.bin/playwright" test -c "$here/ui-gallery/feel/feel.config.mjs"
+status=$?
+echo "It took $SECONDS s, $opened_in of them to have the practice bb ready. Its rows: $out/results.json"
+[ "$#" -gt 0 ] || [ -n "$film" ] || [ "$SECONDS" -le "$BUDGET" ] || echo "That is over its $BUDGET s: results.json says what each journey took."
+# Only a run that measured takes the place of an old one, whose name ends in the process of a run that can still go on.
+[ ! -f "$out/results.json" ] || ls -1d "$runs"/[0-9]*-[0-9]* | sort -r | tail -n +$((KEEP + 1)) | while read -r old; do
+    kill -0 "${old##*-}" 2> /dev/null || rm -rf "$old"
+done
+exit "$status"

@@ -66,6 +66,17 @@ export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
     const environment = await environmentOf(threadId);
     return Boolean(environment?.isGitRepo && !environment.isWorktree);
   }
+  const folderRoots = new Map<string, string>();
+  /**
+   * Every folder a task works in whose thread runs at a place: its own worktree, then each repo it linked. The root of a folder is asked of its
+   * machine once, as three git runs answer it, and the ranks read every open task's folders on each task write.
+   */
+  async function foldersOf({ hostId, path }: Place, task: Task): Promise<string[]> {
+    const key = `${hostId}:${path}`;
+    const root = folderRoots.get(key) ?? (await host.call("repoRoot", { path }, { hostId })).root;
+    folderRoots.set(key, root);
+    return [root, ...task.repos.map((repo) => repo.path)];
+  }
   /** Each repo of the task by name: the thread's own first, then the linked ones. */
   async function reposOf(threadId: string, task: Task) {
     const place = await placeOf(threadId);
@@ -481,7 +492,7 @@ export function createRepos(bb: BbPluginApi, deps: ReposDeps) {
     },
   ];
 
-  return { placeOf, checkouts, checkoutOf, inCheckout, mainCheckoutRefusal, reposOf, aheadOf, changedFiles, workLeft, linkRepo, splitRepos, leadPlace, namesIn, handlers, commands };
+  return { placeOf, checkouts, checkoutOf, inCheckout, mainCheckoutRefusal, foldersOf, reposOf, aheadOf, changedFiles, workLeft, linkRepo, splitRepos, leadPlace, namesIn, handlers, commands };
 }
 
 export type Repos = ReturnType<typeof createRepos>;

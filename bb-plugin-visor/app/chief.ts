@@ -8,7 +8,7 @@ import {
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
-import { CHIEF_CHANGED, REVIEWS_CHANGED, SLACK_CHANGED, TASKS_CHANGED, type ChiefState, type ListedReview, type SlackTalkRow, type Task, type TaskSlotWait, type TurnWait } from "../model";
+import { CHIEF_CHANGED, REVIEWS_CHANGED, SLACK_CHANGED, TASKS_CHANGED, type ChiefState, type Task, type TaskSlotWait, type TurnWait } from "../model";
 import { closedUnlanded, moveOf, threadStateOf, type Move, type ThreadState } from "../read/move";
 import { openMove, openState, queueOf, saidOf, type Queued } from "../read/queue";
 import { besideOf, isBeside, type Beside, type Waits } from "../read/beside";
@@ -16,8 +16,9 @@ import { heldByYou, type RowSaid } from "../read/row";
 import { longNowOf } from "../read/now";
 import { heldByAsk, whyFirst, whyFirstText, withBeside } from "../read/order";
 import { closedInReach, DONE_REACH_MS, isAside } from "../read/sidebar";
-import { createOneCache, type ChiefCache, type OneCache } from "./cache";
-import { slotWaitOf, useAllTasks, useDeferrals, useMinute, useNows, usePeople, useRanks, useSlotWaits, useThreadState, useTurnWaits } from "./data";
+import { createBesideCache, createOneCache, type BesideRead, type ChiefCache, type OneCache } from "./cache";
+import { showsResult, slotWaitOf, useAllTasks, useMinute, useNows, usePeople, useRanks, useSlotWaits, useThreadState, useTurnWaits } from "./data";
+import { useShownDeferrals } from "./put-offs";
 import { useLive } from "./live";
 import { outage } from "./outage";
 import { useSettling } from "./settling";
@@ -25,8 +26,15 @@ import { useSettling } from "./settling";
 let chiefCache: ChiefCache | null = null;
 
 function chiefCacheOver(rpc: ReturnType<typeof useRpc<typeof rpcContract>>): ChiefCache {
-  chiefCache ??= createOneCache(() => outage.read(() => rpc.call("chief_get", null)));
+  chiefCache ??= showsResult(rpc, createOneCache(() => outage.read(() => rpc.call("chief_get", null))));
   return chiefCache;
+}
+
+/** Reads the chief again, and ends once a read that began after now landed or failed. */
+export function chiefReadSince(rpc: Parameters<typeof chiefCacheOver>[0]): Promise<void> {
+  const cache = chiefCacheOver(rpc);
+  cache.changed();
+  return cache.landedAfter(Promise.resolve());
 }
 
 /** The chief's state, from the window's one copy: a probe that mounts knows the chief's thread at once once it was read. */
@@ -101,14 +109,14 @@ export function rowOf(thread: PluginSidebarThread, task: Task | undefined, { slo
 /** Each visible open thread as a row, and with `closed` each closed task the list has read that still asks (closedUnlanded), once the tasks are read; a failed read is said, never drawn as threads with no task. */
 export function useTaskRows({ closed = false } = {}): { rows: TaskRow[] | null; failed: string | null; retry: () => void } {
   const { threads } = useSidebarThreads(LIFECYCLES);
-  const { tasks, failed, retry } = useAllTasks();
+  const { tasks, failed, retry, readSince } = useAllTasks();
   const chief = useChief();
   const chiefId = chief?.threadId ?? null;
-  const { deferrals, failed: deferralsFailed, retry: retryDeferrals } = useDeferrals();
+  const { deferrals, failed: deferralsFailed, retry: retryDeferrals } = useShownDeferrals();
   const now = useMinute();
   const slots = useSlotWaits().waits;
   const turns = useTurnWaits();
-  const settling = useSettling(threads, (id) => tasks?.[id]);
+  const settling = useSettling(threads, (id) => tasks?.[id], readSince);
   // A thread set aside asks nothing of the user until its date.
   const rows = useMemo(
     () =>
@@ -145,29 +153,14 @@ export function useHeldBy(threadId: string): QueueItem | null {
   }, [queue, rows, threadId]);
 }
 
-/** The reviews, the Slack conversations and the chief's own cards as last read, and what could not be read now, each as a line says it. */
-interface BesideRead {
-  reviews: ListedReview[];
-  talks: SlackTalkRow[];
-  /** The chief's thread and its own cards; null while no read of them landed. */
-  chief: Pick<ChiefState, "threadId" | "asks"> | null;
-  unread: string[];
-}
 let besideCache: OneCache<BesideRead> | null = null;
 
-/** The window's one copy of them, made on the first read. A part that fails keeps what it last read, and is said. */
 function besideCacheOver(rpc: ReturnType<typeof useRpc<typeof rpcContract>>): OneCache<BesideRead> {
-  const talksOf = async () => ((await rpc.call("slack_on", {})) ? rpc.call("slack_talks", {}) : []);
-  besideCache ??= createOneCache(async () => {
-    const [reviews, talks, chief] = await Promise.allSettled([outage.read(() => rpc.call("reviews_list", { refresh: false })), outage.read(talksOf), outage.read(() => rpc.call("chief_get", null))]);
-    const last = besideCache?.get();
-    return {
-      reviews: reviews.status === "fulfilled" ? reviews.value.reviews : (last?.reviews ?? []),
-      talks: talks.status === "fulfilled" ? talks.value : (last?.talks ?? []),
-      chief: chief.status === "fulfilled" ? chief.value : (last?.chief ?? null),
-      unread: [...(chief.status === "rejected" ? ["The chief's questions are not read"] : []), ...(reviews.status === "rejected" ? ["The reviews are not read"] : []), ...(talks.status === "rejected" ? ["Slack is not read"] : [])],
-    };
-  });
+  besideCache ??= showsResult(rpc, createBesideCache({
+    reviews: () => outage.read(async () => (await rpc.call("reviews_list", { refresh: false })).reviews),
+    talks: () => outage.read(async () => ((await rpc.call("slack_on", {})) ? rpc.call("slack_talks", {}) : [])),
+    chief: () => outage.read(() => rpc.call("chief_get", null)),
+  }));
   return besideCache;
 }
 

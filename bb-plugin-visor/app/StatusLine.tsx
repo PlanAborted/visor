@@ -16,11 +16,12 @@ import { statusLine, statusWords } from "../read/statusline";
 import { titleKeysOf } from "../read/tickets";
 import { AskInMessage } from "./ChiefAsk";
 import { LIFECYCLES, useChief, useRowSaid, useTaskRows } from "./chief";
-import { useAllTasks, useDeferrals, useMinute, useRanks, useTask } from "./data";
+import { useAllTasks, useMinute, useRanks, useTask } from "./data";
 import { untilText } from "./deferrals";
+import { useShownDeferrals } from "./put-offs";
 import { ReadFailed } from "./frame";
 import { KeyedTaskLink } from "./KeyedTitle";
-import { control, line, Mark, radius, space, Text, type, type MarkName } from "./ui";
+import { control, Late, line, Mark, radius, space, Text, type, useHeldSign, type MarkName } from "./ui";
 
 /** Said in place of a card when the line names no thread, or one with no task. */
 const NO_TASK = "The chief named a task here that Visor cannot find.";
@@ -55,13 +56,14 @@ function TaskStatusLine({ threadId, decisionId }: { threadId: string; decisionId
   const task = useTask(threadId);
   const said = useRowSaid(threadId, task);
   const { failedOf, retry, readClosed } = useAllTasks();
-  const deferred = useDeferrals();
+  const deferred = useShownDeferrals();
   const now = useMinute();
   const failed = failedOf(threadId);
+  const reads = useHeldSign(!failed && !deferred.failed && (task === undefined || deferred.deferrals === null));
   // A closed task is read on its own: the read of every task holds the open ones.
   if (failed) return <ReadFailed className={space.mb[2]} what="The task" why={failed} onRetry={() => (retry(), readClosed(threadId, true))} />;
   if (deferred.failed) return <ReadFailed className={space.mb[2]} what="The dates tasks are set aside until" why={deferred.failed} onRetry={deferred.retry} />;
-  if (task === undefined || deferred.deferrals === null) return <NotDrawn why="Reading the task…" />;
+  if (reads || task === undefined || deferred.deferrals === null) return <Late><NotDrawn why="Reading the task…" /></Late>;
   if (task === null) return <NotDrawn why={NO_TASK} />;
   const until = asideUntil({ id: threadId, parentThreadId: null }, { deferrals: deferred.deferrals, now });
   const status = statusLine(task, decisionId, until > now ? until : null);
@@ -91,7 +93,8 @@ export function TaskDirective({ attributes }: PluginMessageDirectiveProps) {
 /** ::ask{id="..."}: a card of the chief's own, with its options to press. */
 export function AskDirective({ attributes }: PluginMessageDirectiveProps) {
   const chief = useChief();
-  if (chief === null) return <NotDrawn why="Reading the question…" />;
+  const reads = useHeldSign(chief === null);
+  if (reads || chief === null) return <Late><NotDrawn why="Reading the question…" /></Late>;
   const ask = chief.asks.find((each) => each.id === attributes.id);
   return ask ? <AskInMessage ask={ask} /> : <NotDrawn why="The chief no longer keeps this question. What you answered is on the Decisions page." />;
 }
@@ -102,8 +105,9 @@ export function OnYouDirective() {
   const { rows, failed, retry } = useTaskRows();
   const { failedOf, readClosed } = useAllTasks();
   const { ranks } = useRanks();
+  const reads = useHeldSign(!failed && (rows === null || chief === null));
   if (failed) return <ReadFailed className={space.mb[2]} what="The tasks" why={failed} onRetry={retry} />;
-  if (rows === null || chief === null) return <NotDrawn why="Reading what waits on you…" />;
+  if (reads || rows === null || chief === null) return <Late><NotDrawn why="Reading what waits on you…" /></Late>;
   const queue = withBeside(queueOf(rows, chief, ranks), chiefAsksOf(chief), rows, ranks);
   const first = queue[0];
   // What a task asked before its read failed can be over, and what it asks now is not in the count. The first says so on its own line, and the chief has no task.

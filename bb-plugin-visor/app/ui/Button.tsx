@@ -1,8 +1,9 @@
 // The one button shape, in three kinds, and why its act failed (act.ts runs it).
-import { createContext, useContext, type ComponentProps, type ReactNode } from "react";
-import { CONTROL_HOVER_TRANSITION } from "@/components/ui/motion";
+import { createContext, useContext, useState, type ComponentProps, type ReactNode } from "react";
+import { CONTROL_HOVER_TRANSITION, DIM_LATE } from "@/components/ui/motion";
 import { cn } from "@/lib/utils";
 import { OnSheet } from "./Field";
+import { useLateSign } from "./late";
 import { control, corner, frame, ink, line, radius, sheetInk, sheetType, space, surface, tone, type } from "./tokens";
 
 // The kinds of press. Nothing else on a pane looks pressable.
@@ -23,6 +24,7 @@ const SHAPE = cn(
   "aria-pressed:bg-state-active aria-pressed:text-foreground aria-pressed:hover:bg-state-active",
   "data-[state=open]:bg-state-active data-[state=open]:text-foreground data-[state=open]:hover:bg-state-active",
   CONTROL_HOVER_TRANSITION,
+  DIM_LATE,
 );
 // A labelled press grows to wrap a label longer than its room; a press of an icon alone keeps the square of a control.
 const LABELLED = cn(control.minHeight, control.pad, "px-2.5");
@@ -39,6 +41,9 @@ const BAR_KIND = {
   quiet: cn("min-h-11 shrink-0 px-2 text-[13px] leading-[18px] font-normal hover:text-foreground hover:underline hover:underline-offset-[3px] max-md:min-h-14 max-md:px-1.5 max-md:text-[14px] max-md:leading-5", corner.row, sheetInk[2]),
 } as const;
 
+/** Keeps the press around a label off while the label says that it works (PressOver in Sheet.tsx). */
+export const HoldOff = createContext<(held: boolean) => void>(() => {});
+
 export interface ButtonProps extends ComponentProps<"button"> {
   kind?: ButtonKind;
   /** A quiet press shows an icon alone, in a square the size of a control's height; it carries an aria-label. */
@@ -52,20 +57,24 @@ export interface ButtonProps extends ComponentProps<"button"> {
  * A press. A button that can arm or work reserves the width of its longest label, so it never moves or
  * resizes under the finger between its presses.
  */
-export function Button({ kind = "secondary", iconOnly = false, armed, pending, className, children, ...props }: ButtonProps) {
+export function Button({ kind = "secondary", iconOnly = false, armed, pending, disabled, className, children, ...props }: ButtonProps) {
   const states = armed !== undefined || pending !== undefined;
+  const works = useLateSign(pending ?? false) === "waiting";
+  const [held, setHeld] = useState(false);
   const inBar = useContext(InBar);
   const onSheet = useContext(OnSheet);
   return (
     <button
       data-icon-only={iconOnly || undefined}
       className={inBar && !iconOnly ? cn(SHAPE, control.focus, BAR_KIND[kind], className) : cn(SHAPE, iconOnly ? ICON_ONLY : LABELLED, control.focus, radius.box, onSheet ? sheetType.part : type.ask, KIND[kind], className)}
+      // The sign can outlast its act a moment: a press that says it works takes no other.
+      disabled={disabled || works || held}
       {...props}
     >
       {states ? (
-        <Labels items={[children, "Confirm", "Working…"]} shown={pending ? 2 : armed ? 1 : 0} />
+        <Labels items={[children, "Confirm", "Working…"]} shown={works ? 2 : armed ? 1 : 0} />
       ) : (
-        children
+        <HoldOff.Provider value={setHeld}>{children}</HoldOff.Provider>
       )}
     </button>
   );
