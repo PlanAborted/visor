@@ -125,8 +125,8 @@ const answered = (page, reads, change, over = async () => false) => page.route(r
     await route.fulfill({ response, json: { ...said, result: change(said.result) } });
   } catch { await route.abort().catch(() => {}); }
 });
-/** The page as it stands where each of these reads failed, or answered `change` of its result; each works again from the press on, as one another task's change asks for before it would take the press away. meanwhile: what happens once the page is drawn, to have it read. of: the one thread whose read fails, as other tests have the page read theirs. */
-async function unread(page, again, fails, meanwhile, of) {
+/** The page as it stands where each of these reads failed, or answered `change` of its result; each works again from the press on, as one another task's change asks for before it would take the press away. of: the one thread whose read fails, as other tests have the page read theirs. */
+async function unread(page, again, fails, of) {
   page.setDefaultTimeout(STEP_MS);
   await page.addInitScript(() => addEventListener('pointerdown', () => { window.walkPressed = true; }, true));
   let over = false;
@@ -136,7 +136,6 @@ async function unread(page, again, fails, meanwhile, of) {
     else await page.route(readOf(name), async (route) => ((of && route.request().postDataJSON().threadId !== of) || (await pressed()) ? route.continue() : route.fulfill(json({ ok: false, error: { message: REFUSED } }, 500))));
   }
   await page.reload();
-  await meanwhile?.(page);
   await visible(again(page)).waitFor();
 }
 
@@ -144,14 +143,14 @@ export const screens = {
   'reads-again': {
     reaches: inPlugin('app/OverviewPage.tsx', 'app/Week.tsx', 'app/TaskFacts.tsx', 'app/TaskList.tsx', 'app/StatusLine.tsx', 'app/frame.tsx'),
     walk(tools) {
-      const { press, phone, chief, thread, fresh, settled, hit } = tools;
+      const { press, phone, chief, thread, hit } = tools;
       const SINCE = `${OVERVIEW}/since`;
       const WEEK = `${OVERVIEW}/week`;
       const left = Date.now() - 3 * 60 * 60 * 1000;
       const lacks = (part) => (said) => ({ ...said, [part]: { ok: false, why: REFUSED } });
       /** One read that failed is said on the page, and a press reads it again. */
-      const again = (name, on, fails, { before = async () => {}, meanwhile = null, of = null, thing = readAgain, gone = REFUSED, holds = [], ...ends } = {}) =>
-        press({ name: `read ${name} again`, on, holds, steps: async (page) => { await before(page); await unread(page, thing, fails, meanwhile, of); }, press: thing }, { act: null, gone, ...ends });
+      const again = (name, on, fails, { before = async () => {}, of = null, thing = readAgain, gone = REFUSED, ...ends } = {}) =>
+        press({ name: `read ${name} again`, on, steps: async (page) => { await before(page); await unread(page, thing, fails, of); }, press: thing }, { act: null, gone, ...ends });
       again('every task, never read', OVERVIEW, { tasks_all: null });
       // bb answers nothing from the start: after 32 s in view the page says so, asks again by itself every 5 s, and at a press.
       tools.trial('read the tasks again, never answered', OVERVIEW, async (page, fault) => {
@@ -174,14 +173,17 @@ export const screens = {
       again('the tasks of the week', WEEK, { overview_get: lacks('done') });
       again('the week', WEEK, { overview_get: null });
       again('the priority', aboutOf(thread, 'day-tips'), { ranks_all: null }, { thing: (page) => page.getByRole('button', { name: /priority is not read/ }), gone: 'Priority not read' });
+      const tips = 'day-tips';
+      /** The read of an open task fails, and the read of every task lacks it: one that holds it takes the failure away as it lands. */
+      const tipsAlone = { task_get: null, tasks_all: ({ [thread(tips)]: _, ...others }) => others };
       if (!phone) {
         const inList = (page) => page.locator('[data-sidebar="sidebar"]').getByRole('button', { name: 'Read again' });
         again('every task in the list', OVERVIEW, { tasks_all: null }, { thing: inList, sidebar: true });
         // A closed task is read on its own, as the read of every task holds the open ones.
         again('a closed task', OVERVIEW, { task_get: null }, { thing: (page) => page.locator('[data-sidebar="sidebar"] [role="alert"]').filter({ hasText: /closed task/ }).getByRole('button', { name: 'Read again' }), gone: /closed tasks? did not load/, sidebar: true });
-        // The page of an open task reads it anew: the list keeps what it read before, and names the task.
+        // The list names an open task that was not read again.
         const named = (page) => page.locator('[data-sidebar="sidebar"] [role="alert"]').filter({ hasText: 'Add tips at checkout was not read again' }).getByRole('button', { name: 'Read again' });
-        again('an open task in the list', aboutOf(thread, 'day-tips'), { task_get: null }, { of: thread('day-tips'), thing: named, gone: 'was not read again', sidebar: true });
+        again('an open task in the list', aboutOf(thread, tips), tipsAlone, { of: thread(tips), thing: named, gone: 'was not read again', sidebar: true });
       }
       // The practice bb's chief says no status line of its own, so its last answer is one here.
       const chat = `/threads/${chief}`;
@@ -202,15 +204,9 @@ export const screens = {
       again("a status line's task", chat, { task_get: null, tasks_all: null }, { before: says(task) });
       again("a status line's date", chat, { deferrals_all: null }, { before: says(task) });
       again('what waits, in a message', chat, { tasks_all: null }, { before: says('::on-you') });
-      const beside = `::on-you\n\n::task{id="${thread('day-tips')}"}`;
-      // The read of every task holds it: it is read on its own once its record changes.
-      const changes = async (page) => {
-        await settled(page);
-        await visible(page.locator(ON_PAGE).getByText(/waits? on you\. First:/)).waitFor({ timeout: ANSWER_MS });
-        await fresh('day-tips');
-      };
+      const beside = `::on-you\n\n::task{id="${thread(tips)}"}`;
       const named = (page) => page.locator(`${ON_PAGE} [role="alert"]`).filter({ hasText: 'Add tips at checkout was not read again' }).getByRole('button', { name: 'Read again' });
-      again('an open task beside what waits', chat, { task_get: null }, { of: thread('day-tips'), before: says(beside), meanwhile: changes, thing: named, gone: 'was not read again', holds: [thread('day-tips')] });
+      again('an open task beside what waits', chat, tipsAlone, { of: thread(tips), before: says(beside), thing: named, gone: 'was not read again' });
     },
   },
   'beside-tasks': {
