@@ -5,6 +5,8 @@ const OVERVIEW = '/plugins/visor/overview';
 const DECISIONS = '/plugins/visor/decisions';
 const REGION = '[data-bb-plugin="visor"]';
 const PAGE = `${REGION}:not(:is([data-testid="sidebar"], [data-slot="sidebar"], [data-sidebar="sidebar"]) *)`;
+/** bb's side panel on the page, which holds bb's Info and visor's own tabs beside it. */
+const SIDE_PANEL = '#thread-detail-secondary-panel';
 const inPlugin = (...paths) => paths.map((path) => `bb-plugin-visor/${path}`);
 const visible = (locator) => locator.filter({ visible: true }).first();
 const STEP_MS = 10_000;
@@ -25,12 +27,38 @@ const hold = (page, act, { refuse = false } = {}) => page.route((url) => url.pat
   await (refuse ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, error: { message: REFUSED } }) }) : route.continue()).catch(() => {});
 });
 
+/** Gives the page the first answer of a read each time, whatever the tests beside it write meanwhile. */
+const keepsFirst = (page, read) => {
+  let first = null;
+  return page.route((url) => url.pathname.endsWith(`/plugins/visor/rpc/${read}`), async (route) => {
+    first ??= route.fetch().then(async (response) => {
+      if (!response.ok()) throw new Error(`${read} answers ${response.status()}`);
+      return { response, body: await response.body() };
+    });
+    const answer = await first;
+    // A page that closed takes no answer.
+    await route.fulfill(answer).catch(() => {});
+  });
+};
+
 /** Goes to a path as bb's own links do, with what the window read before. */
 const goes = (page, to) => page.evaluate((there) => {
   history.pushState({ idx: (history.state?.idx ?? 0) + 1, key: crypto.randomUUID(), usr: null }, '', there);
   dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
 }, to);
 const pathOf = (page) => new URL(page.url()).pathname;
+
+/**
+ * Scrolls a box, and gives back where it stands once the page heard of it. The browser tells the page with its next frame:
+ * a walk that leaves before it leaves a page that heard of no scroll, and keeps no place.
+ */
+const scrolls = (box, to) => box.evaluate((el, top) => new Promise((done) => {
+  const from = el.scrollTop;
+  el.addEventListener('scroll', () => done(el.scrollTop), { once: true });
+  el.scrollTop = top;
+  // A box that stands there already, or is too short to scroll, says nothing.
+  if (el.scrollTop === from) done(from);
+}), to);
 
 /** Takes the window out of view for 0, or brings it back that many ms later by its own clock. Runs in the page. */
 const turnsView = (away) => {
@@ -40,8 +68,12 @@ const turnsView = (away) => {
   document.dispatchEvent(new Event('visibilitychange'));
 };
 
-/** What of visor jumps from now on, also what follows a press. */
+/**
+ * What of visor's page jumps from now on, also what follows a press. The side panel is hidden: the rows of bb's Info come as
+ * bb reads them, and the browser gives one frame's moves one value and names only the five largest.
+ */
 async function jumpsOf(page) {
+  await page.addStyleTag({ content: `${SIDE_PANEL}, ${SIDE_PANEL} * { visibility: hidden !important }` });
   await page.evaluate(([region, jump]) => {
     window.walkJumps = [];
     const near = (source) => (source.node?.nodeType === Node.TEXT_NODE ? source.node.parentElement : source.node);
@@ -62,8 +94,14 @@ export const screens = {
       const task = (on) => `/plugins/visor/task/${thread(on)}`;
       const scrollOf = (page) => visible(page.locator(`${PAGE} :is([data-sheet-body], [data-home-scroll])`));
 
-      for (const [name, at, ...holds] of [['a report with pictures', task('built'), thread('built')], ['a question with a picture', task('question'), thread('question'), 'records'], ['the decisions', DECISIONS, 'automatic', 'records'], ['the reviews', '/plugins/visor/reviews', 'reviews']]) {
+      for (const [name, at, ...holds] of [['a report with pictures', task('built'), thread('built')], ['a question with a picture', task('question'), thread('question'), 'records'], ['the decisions', DECISIONS, 'automatic'], ['the reviews', '/plugins/visor/reviews', 'reviews']]) {
         trial(`${name} opens again and nothing jumps`, at, async (page, fault) => {
+          if (at === DECISIONS) {
+            // Each test that answers a question adds a row to it.
+            await keepsFirst(page, 'records_all');
+            await page.reload();
+            await settled(page);
+          }
           await goes(page, OVERVIEW);
           await settled(page);
           const jumps = await jumpsOf(page);
@@ -192,8 +230,7 @@ export const screens = {
       trial('Back finds a page where the user left it, and at its top after hours away or from a press', task('built'), async (page, fault) => {
         const top = () => scrollOf(page).evaluate((box) => box.scrollTop);
         const leave = async () => {
-          await scrollOf(page).evaluate((box) => { box.scrollTop = 400; });
-          const left = await top();
+          const left = await scrolls(scrollOf(page), 400);
           await goes(page, DECISIONS);
           await settled(page);
           return left;
@@ -260,8 +297,7 @@ export const screens = {
         }, { holds: [thread(QUESTION)], set: async () => { await fresh(QUESTION); return null; } });
         trial('the list of the Overview stands where the user left it', OVERVIEW, async (page, fault) => {
           const list = visible(page.locator('[data-home-scroll], [data-sheet-body]'));
-          await list.evaluate((box) => { box.scrollTop = 300; });
-          const left = await list.evaluate((box) => box.scrollTop);
+          const left = await scrolls(list, 300);
           await goes(page, task('built'));
           await settled(page);
           await page.goBack();
