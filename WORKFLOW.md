@@ -694,7 +694,8 @@ same line. Only the total is kept, and no word of a session. What this rests on 
 
 **The Decisions page** shows who decides each kind of question, you or the chief, with how often the chief's guess was
 your answer (`app/DecisionsPage.tsx`, `read/decided.ts#guessedOf`). Beside it stands every answer you and the chief gave,
-newest first, with a search.
+newest first, with a search. The list stands still while you read it: an answer that lands meanwhile waits behind one line
+at its foot, whose press shows it on top. Another kind, another search or a return after hours away shows it too (`app/DecisionsPage.tsx#AnswersColumn`).
 
 **Three switches** stand at the end of a page's title bar at a desk, and in the header of the chief's thread
 (`app/ChiefSwitches.tsx#AttentionSwitches`, `read/switches.ts#automaticItemOf`, `#bellItemOf`, `#toolCallsItemOf`). One is Automatic: whether the chief

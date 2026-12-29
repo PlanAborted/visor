@@ -22,7 +22,7 @@ export { Letter, Letters } from "./Letter";
 export { Mark, type MarkName } from "./Mark";
 export { ClaimRow, Claims, Blocks, DecidedSheet, DidBar, FirstBecause, NextPress, OwnWordsPress, PartsLine, PressOver, RowNumber, Sheet, SheetAnchor, SheetBar, SheetChoice, SheetAround, SheetCode, SheetFoot, SheetInMessage, SheetItems, SheetLink, SheetPart, SheetQuestion, SheetQuestions, SheetSays, SheetTell, TargetRow, TickFirst, WayLinks, WayPress, WordAhead, Words, type Around, walkRadios, type Decided, type Loud, type SheetSlots } from "./Sheet";
 export { DockedList, FlatList, PageRow, type DockGroup } from "./Dock";
-export { ColumnBody, ColumnHead, ColumnNote, ColumnRow, FactLine, PageRoom, MenuPress, MenuSheet, PageName, PageWord, PartActs, PartLine, PartMenu, PartMenuPress, Purpose, QUIET_LINK, QuietIcon, QuietPress, ROW_LINK, RowPress, Stages, SwitchWord, TaskFrame, TellBox, TellLine, TellPress } from "./Stages";
+export { ColumnBody, ColumnFoot, ColumnHead, ColumnNote, ColumnRow, FactLine, PageRoom, MenuPress, MenuSheet, PageName, PageWord, PartActs, PartLine, PartMenu, PartMenuPress, Purpose, QUIET_LINK, QuietIcon, QuietPress, ROW_LINK, RowPress, Stages, SwitchWord, TaskFrame, TellBox, TellLine, TellPress } from "./Stages";
 export { ChiefLine, GroupHead, RowCover, TaskRow, type RowShape } from "./TaskRow";
 export { BackBar, BackRow, Pager, SheetRoom } from "./Queue";
 export { DayLine, DayOver, Hero, HeroCalm, HomeFrame, HomeScroll, HomeSheet, ListNote, ListUnder, NextUp, Stale } from "./Home";

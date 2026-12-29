@@ -296,7 +296,7 @@ const keepsWords = ({ trial, hit, until }, on) => trial('keep what the chief did
 // The Decisions page
 
 /** A second apart: the page draws the newest forty, and the walks beside this one gave some ninety answers in twenty minutes (2026-12-27). */
-const record = (index, more) => ({
+export const record = (index, more) => ({
   id: `walk-${index}`, at: Date.now() - (index + 1) * 1000, threadId: null, task: 'Paint the shed', keys: [], kind: 'question', question: `Which brush for wall ${index}?`,
   options: ['Wide', 'Narrow'], choice: 'Wide', recommended: true, note: null, reversible: true, by: 'user', precedent: null, reason: null, guess: null, overruled: false, item: null, source: null, ...more,
 });

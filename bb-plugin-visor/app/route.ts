@@ -109,6 +109,8 @@ export function useShutOnBack(shut: () => void): void {
 
 /** How long out of view ends a visit to a page, in ms: our choice (2026-12-28), longer than a meal and shorter than a night. */
 const AWAY_MS = 2 * 60 * 60_000;
+/** What tells that the user moves in the page themselves. */
+const MOVES = ["pointerdown", "wheel", "keydown"] as const;
 const returns = new Set<() => void>();
 /** Whether the user came back after that long, and touched nothing yet. */
 let justBack = false;
@@ -153,7 +155,7 @@ if (typeof document !== "undefined") {
     places.clear();
     for (const run of returns) run();
   });
-  for (const touch of ["pointerdown", "keydown"]) document.addEventListener(touch, () => (justBack = false), true);
+  for (const move of MOVES) document.addEventListener(move, () => (justBack = false), { capture: true, passive: true });
 }
 /** How long a page may take to be as long as it was, in ms. Past it the user reads from where they are. */
 const GROWS_WITHIN_MS = 2000;
@@ -164,8 +166,6 @@ const wayTo = (root: Element, box: Element): string => {
   return steps.join(" ");
 };
 const boxAt = (root: Element, way: string): Element | undefined => (way === "" ? root : way.split(" ").reduce<Element | undefined>((each, step) => each?.children[Number(step)], root));
-
-const MOVES = ["pointerdown", "wheel", "keydown"] as const;
 
 /**
  * Keeps where the user stood in a page, `name`, and puts them back there once it opens again showing the same, `shows`.

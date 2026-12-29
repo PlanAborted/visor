@@ -82,6 +82,13 @@ save() { # save <port> <folder>
 # -c clones a file on this disk, so a copy of the 150 MB plugin costs no space and a second; -p keeps the times npm-ready reads.
 copy() { cp -Rpc "$@"; }
 
+# The plugin without node_modules/.cache: a run of its tests beside this writes and deletes files there, and cp fails on
+# one that goes.
+copy_plugin() ( # copy_plugin <plugin> <to>
+    GLOBIGNORE="$1/node_modules:$1/node_modules/.cache"
+    mkdir -p "$2/node_modules" && copy "$1"/* "$2/" && copy "$1"/node_modules/* "$2/node_modules/"
+)
+
 # A fenced bb takes a place while a process of it runs, and in the first minutes, as it opens. A walk that was killed can
 # leave its folder behind: bin/practice-bb deletes that one a day later.
 has_room() {
@@ -127,7 +134,8 @@ open_one() {
     root="$(root_of "$port")"
     mkdir -p "$root/tree/ui-gallery" &&
         make_home "$root" &&
-        copy "$worktree/bb-plugin-visor" "$worktree/bin" "$worktree/claude" "$root/tree/" &&
+        copy_plugin "$worktree/bb-plugin-visor" "$root/tree/bb-plugin-visor" &&
+        copy "$worktree/bin" "$worktree/claude" "$root/tree/" &&
         copy "$here/ui-gallery/seed" "$here/ui-gallery/practice" "$root/tree/ui-gallery/" || { close_one "$port"; return 1; }
     # A walk knows a press by its place in the code: only this copy says which one ran.
     node "$root/tree/ui-gallery/practice/presses.mjs" mark "$root/tree/bb-plugin-visor" || { close_one "$port"; return 1; }

@@ -1,7 +1,7 @@
 // The Decisions page: what the chief decides and what stays the user's, kind by kind, with how often its guess was the
 // user's answer; beside it every answer the user and the chief gave, newest first, with a search. A kind's name lists its
 // answers. The address opens the answers where the place is narrow (/record), and one part of them (/record/<kind>).
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useBbNavigate, type PluginNavPanelProps } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import { count, type DecisionRecord, type Ticket } from "../model";
@@ -14,9 +14,9 @@ import { TakeBack } from "./ChiefDecided";
 import { useAutomatic, useShownChief } from "./ChiefSwitches";
 import { useAllTasks, useMinute, useOpenDecided, useRecords, useStands } from "./data";
 import { FirstRead } from "./frame";
-import { useKeptPlace, useWayBack } from "./route";
+import { useKeptPlace, useReturn, useWayBack } from "./route";
 import { KeyedTitle } from "./KeyedTitle";
-import { Answer, Answers, ColumnHead, BackRow, ClaimRow, Claims, ColumnBody, EmptyState, GoRow, Hung, KindName, Mark, NameLink, NarrowWords, PageRoom, PageWord, QuietPress, SearchBox, Sheet, SheetAround, SheetLink, SheetPart, SheetSays, space, TaskFrame, TellPress, useHeldSign, type MarkName } from "./ui";
+import { Answer, Answers, ColumnHead, BackRow, ClaimRow, Claims, ColumnBody, ColumnFoot, EmptyState, GoRow, Hung, KindName, Mark, NameLink, NarrowWords, PageRoom, PageWord, QuietPress, SearchBox, Sheet, SheetAround, SheetLink, SheetPart, SheetSays, space, TaskFrame, TellPress, useHeldSign, type MarkName } from "./ui";
 
 export const DECISIONS_PATH = "decisions";
 const RECORD = "record";
@@ -66,14 +66,32 @@ function AnswerRow({ record, precedent, tickets, now }: { record: DecisionRecord
   );
 }
 
-/** The column of the answers: `part` alone when one is chosen. */
-function AnswersColumn({ records, part, compact }: { records: readonly DecisionRecord[]; part: string | null; compact: boolean }) {
+const idsOf = (records: readonly DecisionRecord[]): ReadonlySet<string> => new Set(records.map((record) => record.id));
+
+/**
+ * The column of the answers: `part` alone when one is chosen. The list stands still while it is read: an answer that lands
+ * meanwhile waits behind the line at its foot, until its press, another part or search, a new visit, or `side`: the user opens
+ * the list where it stands alone.
+ */
+function AnswersColumn({ records, part, side, compact }: { records: readonly DecisionRecord[]; part: string | null; side: boolean; compact: boolean }) {
   const navigate = useBbNavigate();
   const now = useMinute();
   const { tasks, readClosed } = useAllTasks();
   const [query, setQuery] = useState("");
   const [most, setMost] = useState(DRAWN_AT_ONCE);
-  const found = useMemo(() => answersOf(records, part, query), [records, part, query]);
+  const view = `${side}/${part ?? ""}/${query}`;
+  const [taken, setTaken] = useState({ view, ids: idsOf(records) });
+  const fits = useMemo(() => answersOf(records, part, query), [records, part, query]);
+  // The rows come from the latest read, so an answer taken back says so in its place.
+  const found = useMemo(() => fits.filter((record) => taken.ids.has(record.id)), [fits, taken]);
+  const wait = fits.length - found.length;
+  if (taken.view !== view || (found.length === 0 && wait > 0)) setTaken({ view, ids: idsOf(records) });
+  const list = useRef<HTMLDivElement>(null);
+  const showNew = () => {
+    setTaken({ view, ids: idsOf(records) });
+    list.current?.scrollTo(0, 0);
+  };
+  useReturn(showNew, wait > 0);
   const all = useMemo(() => answersOf(records, part, "").length, [records, part]);
   const shown = found.slice(0, most);
   // An answer's task may be closed: its tickets, which give its keys their links, come from a read of its own.
@@ -86,7 +104,7 @@ function AnswersColumn({ records, part, compact }: { records: readonly DecisionR
   const searched = query.trim() !== "";
   return (
     <>
-      <ColumnBody key={part ?? ""}>
+      <ColumnBody key={part ?? ""} ref={list}>
         {compact ? <Hung><BackRow onClick={() => back(DECISIONS_PATH)}>What the chief decides</BackRow></Hung> : null}
         <ColumnHead side={name ? <SheetLink onClick={() => (compact ? navigate.toPluginPanel(DECISIONS_PATH, { subPath: recordPath() }) : back(DECISIONS_PATH))}>Show all</SheetLink> : null}>{searched ? `${name ? `${name}: ` : ""}${found.length} found` : (name ?? EVERY)}</ColumnHead>
         {found.length === 0 ? (
@@ -96,6 +114,7 @@ function AnswersColumn({ records, part, compact }: { records: readonly DecisionR
         )}
         {found.length > most ? <QuietPress onClick={() => setMost(most + DRAWN_AT_ONCE)}>Show {Math.min(DRAWN_AT_ONCE, found.length - most)} more</QuietPress> : null}
       </ColumnBody>
+      {wait > 0 ? <ColumnFoot><QuietPress onClick={showNew}>Show {count(wait, "new answer")}</QuietPress></ColumnFoot> : null}
       <SearchBox label={`Search ${count(all, "answer")}...`} value={query} onType={(value) => { setQuery(value); setMost(DRAWN_AT_ONCE); }} />
     </>
   );
@@ -174,7 +193,7 @@ export function DecisionsPage({ subPath }: PluginNavPanelProps) {
     <PageRoom>
       {compact ? null : <PageWord><TellPress aria-pressed={side} onClick={() => (side ? back(DECISIONS_PATH) : navigate.toPluginPanel(DECISIONS_PATH, { subPath: recordPath() }))}>{EVERY}</TellPress></PageWord>}
       <div ref={place} className="min-h-0 flex-1">
-        <TaskFrame label="The answers" side={side} wide={false} column={<AnswersColumn records={records} part={part} compact={compact} />}>
+        <TaskFrame label="The answers" side={side} wide={false} column={<AnswersColumn records={records} part={part} side={side} compact={compact} />}>
           <KindsSheet records={records} compact={compact} />
         </TaskFrame>
       </div>

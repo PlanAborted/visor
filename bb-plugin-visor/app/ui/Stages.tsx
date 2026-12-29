@@ -1,7 +1,7 @@
 // What stands around a task's sheet, from the mockup the user approved: its facts, its stages, the small presses under
 // them, and the box that tells Claude something. A stage is one mark, its name and one short line; the stage on the
 // sheet is on the chosen ground. The small rows under the stage in hand have the same marks, at the same size.
-import { useEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { Icon } from "@/components/ui/icon";
 import { DIM_LATE, motion } from "@/components/ui/motion";
 import { cn } from "@/lib/utils";
@@ -253,8 +253,13 @@ export function TaskFrame({ label = "About the task", side, wide, column, childr
   );
 }
 
-export function ColumnBody({ children }: { children: ReactNode }) {
-  return <div className="min-h-0 flex-1 overflow-y-auto p-2 [scrollbar-width:none] max-md:p-4">{children}</div>;
+export function ColumnBody({ children, ref }: { children: ReactNode; ref?: Ref<HTMLDivElement> }) {
+  return <div ref={ref} className="min-h-0 flex-1 overflow-y-auto p-2 [scrollbar-width:none] max-md:p-4">{children}</div>;
+}
+
+/** A line under the column's list that stays in view while the list scrolls. */
+export function ColumnFoot({ children }: { children: ReactNode }) {
+  return <div className={cn("shrink-0 px-2 pt-2 max-md:px-4 max-md:pt-0", sheetType.aside)}>{children}</div>;
 }
 
 export function ColumnHead({ children, side = null }: { children: string; side?: ReactNode }) {

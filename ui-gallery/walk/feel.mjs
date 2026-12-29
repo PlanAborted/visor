@@ -1,6 +1,8 @@
 // How the pages feel under the hand: text that stands still while a page loads, a switch and a put-off that show before
 // bb answers and come back when it refuses, one short movement after an answer, a Back that leads where the user came
-// from, and the place they left in a page.
+// from, the place they left in a page, and a list of answers that stands still when a new one lands.
+import { record } from './chief.mjs';
+
 const OVERVIEW = '/plugins/visor/overview';
 const DECISIONS = '/plugins/visor/decisions';
 const REGION = '[data-bb-plugin="visor"]';
@@ -40,6 +42,33 @@ const keepsFirst = (page, read) => {
     await route.fulfill(answer).catch(() => {});
   });
 };
+
+/** More answers than a screen of either width shows. */
+const MANY = 30;
+/** Some five answers down, in px. */
+const WHEELED = 500;
+/**
+ * Gives the page many answers, and of the new ones only those of one thread: the tests beside it answer questions meanwhile.
+ * hold() keeps each read back until the function it gives is called, as a slow bb does.
+ */
+async function readsAnswersOf(page, threadId) {
+  const many = Array.from({ length: MANY }, (_, index) => record(index));
+  let stood = null;
+  let held = Promise.resolve();
+  await page.route((url) => url.pathname.endsWith('/plugins/visor/rpc/records_all'), async (route) => {
+    await held;
+    const response = await route.fetch();
+    const { result, ...rest } = await response.json();
+    stood ??= new Set(result.map(({ id }) => id));
+    const json = { ...rest, result: [...many, ...result.filter((each) => stood.has(each.id) || each.threadId === threadId)] };
+    // A page that closed takes no answer.
+    await route.fulfill({ response, json }).catch(() => {});
+  });
+  // Chrome keeps a scrolled list in place by itself, which not every browser does.
+  await page.addInitScript(() => addEventListener('DOMContentLoaded', () => document.head.append(Object.assign(document.createElement('style'), { textContent: '* { overflow-anchor: none !important }' }))));
+  await page.reload();
+  return { hold: () => { let lets; held = new Promise((done) => { lets = done; }); return lets; } };
+}
 
 /** Goes to a path as bb's own links do, with what the window read before. */
 const goes = (page, to) => page.evaluate((there) => {
@@ -110,6 +139,115 @@ export const screens = {
           for (const jump of await jumps()) fault(`jumps: ${jump}`);
         }, { holds });
       }
+
+      const list = phone ? `${DECISIONS}/record` : DECISIONS;
+      /** Answers the sample's question, with a note that tells this answer from those of other runs. */
+      const answers = async (note = `Walked at ${Date.now()}`) => {
+        const threadId = thread(QUESTION);
+        const [{ id }] = (await rpc('task_get', { threadId })).decisions;
+        await rpc('decision_answer', { threadId, id, choice: 0, note });
+        return note;
+      };
+      const alone = { holds: [thread(QUESTION), 'records'], set: async () => { await fresh(QUESTION); return null; } };
+      const row = (page, text) => visible(page.locator(`${PAGE} [data-answer]`).filter({ hasText: text }));
+      const first = (page) => visible(page.locator(`${PAGE} [data-answer]`));
+      const newest = async (page) => ((await first(page).count()) > 0 ? first(page).innerText() : '');
+      const search = (page) => visible(page.locator(PAGE).getByRole('searchbox'));
+      /** Whether the new answer stands first, with no line that asks for a press. */
+      const standsFirst = (page, answered) => until(async () => (await newest(page)).includes(answered) && !(await more(page).isVisible()));
+      const more = (page) => visible(page.locator(PAGE).getByRole('button', { name: 'Show 1 new answer', exact: true }));
+      const top = async (thing) => (await thing.boundingBox()).y;
+
+      trial('an answer that lands as the decisions open moves nothing, and a press shows it on top', list, async (page, fault) => {
+        page.setDefaultTimeout(STEP_MS);
+        const { hold: holdReads } = await readsAnswersOf(page, thread(QUESTION));
+        await settled(page);
+        await goes(page, OVERVIEW);
+        await settled(page);
+        const lets = holdReads();
+        const answered = await answers();
+        await goes(page, list);
+        const read = row(page, 'Which brush for wall 0?');
+        await read.waitFor();
+        const stood = await top(read);
+        lets();
+        if (!(await until(() => more(page).isVisible()))) fault('no line says that a new answer came');
+        if ((await top(read)) !== stood) fault(`the first answer moves from ${stood} to ${await top(read)}`);
+        if ((await newest(page)).includes(answered)) return fault('the new answer is in the list before the press');
+        await hit(more(page));
+        if (!(await standsFirst(page, answered))) fault('the press does not put the new answer on top');
+      }, alone);
+
+      trial('an answer that lands while the list is scrolled moves nothing, and a press leads to the top, also for Back', list, async (page, fault) => {
+        page.setDefaultTimeout(STEP_MS);
+        await readsAnswersOf(page, thread(QUESTION));
+        await settled(page);
+        const start = await top(first(page));
+        const read = row(page, 'Which brush for wall 9?');
+        await read.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        const stood = await top(read);
+        const answered = await answers();
+        if (!(await until(() => more(page).isVisible()))) return fault('no line says that a new answer came');
+        if ((await top(read)) !== stood) fault(`the answer under the eye moves from ${stood} to ${await top(read)}`);
+        await hit(more(page));
+        if (!(await standsFirst(page, answered))) fault('the press does not put the new answer on top');
+        if (!(await until(async () => (await top(first(page))) === start))) fault(`the press leaves the first answer at ${await top(first(page))}, not ${start}`);
+        await goes(page, task('built'));
+        await settled(page);
+        await page.goBack();
+        await settled(page);
+        if ((await top(first(page))) !== start) fault(`Back opens the list with its first answer at ${await top(first(page))}, not ${start}`);
+      }, alone);
+
+      trial('another search shows an answer that waits, and one that lands in an empty list needs no press', list, async (page, fault) => {
+        page.setDefaultTimeout(STEP_MS);
+        await readsAnswersOf(page, thread(QUESTION));
+        await settled(page);
+        const answered = await answers();
+        if (!(await until(() => more(page).isVisible()))) fault('no line says that a new answer came');
+        await search(page).fill('which');
+        if (!(await standsFirst(page, answered))) fault('the search leaves the new answer behind the line');
+        await fresh(QUESTION);
+        const next = `Walked at ${Date.now()}`;
+        await search(page).fill(next);
+        await visible(page.locator(PAGE).getByText('Nothing matches.')).waitFor();
+        await answers(next);
+        if (!(await standsFirst(page, next))) fault('an answer that lands in an empty list waits for a press');
+      }, alone);
+
+      trial('after hours away the list of answers holds what came meanwhile', list, async (page, fault) => {
+        page.setDefaultTimeout(STEP_MS);
+        await readsAnswersOf(page, thread(QUESTION));
+        await settled(page);
+        await page.evaluate(turnsView, 0);
+        const answered = await answers();
+        await page.evaluate(turnsView, HOURS_MS);
+        if (!(await standsFirst(page, answered))) return fault('the new answer waits for a press');
+        // A finger's scroll begins with a touch, which the page hears. A wheel's does not.
+        if (phone) return;
+        await fresh(QUESTION);
+        const read = row(page, 'Which brush for wall 9?');
+        const { x, y, width: wide } = await first(page).boundingBox();
+        await page.mouse.move(x + wide / 2, y);
+        await page.mouse.wheel(0, WHEELED);
+        if (!(await until(async () => (await top(first(page))) === y - WHEELED))) return fault('the wheel does not scroll the list');
+        const stood = await top(read);
+        await answers();
+        if (!(await until(() => more(page).isVisible()))) fault('an answer that lands after a scroll does not wait for a press');
+        if ((await top(read)) !== stood) fault(`the answer under the eye moves from ${stood} to ${await top(read)}`);
+      }, alone);
+
+      if (phone) trial('an answer that lands before the list is opened stands on top of it', DECISIONS, async (page, fault) => {
+        page.setDefaultTimeout(STEP_MS);
+        await readsAnswersOf(page, thread(QUESTION));
+        await settled(page);
+        const read = page.waitForResponse((response) => response.url().endsWith('/rpc/records_all'));
+        const answered = await answers();
+        await read;
+        await settled(page);
+        await hit(visible(page.locator(PAGE).getByRole('button', { name: /Your last answers/ })));
+        if (!(await standsFirst(page, answered))) fault('the new answer waits for a press');
+      }, alone);
 
       for (const refuse of [false, true]) {
         const ends = refuse ? 'and comes back when bb refuses it' : 'before bb answers';
