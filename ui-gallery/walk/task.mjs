@@ -949,7 +949,8 @@ export const screens = {
       () => chatFromOf(tools, 'every step done, no report'),
       () => sends(tools, { name: 'tell Claude', on: 'every step done, no report', steps: async (page) => { await around(page, tools); await tellBox(page).fill('Use the blue one'); }, press: (page) => page.locator(COLUMN).getByRole('button', { name: 'Send', exact: true }).filter({ visible: true }).first(), says: 'Use the blue one' }),
       () => quietOf(tools, 'day-tips'),
-      () => storyIn(tools, 'accepted, no draft yet'),
+      // It gives the session a turn, so on a sample whose page may show one: 'accepted, no draft yet' must stay at rest.
+      () => storyIn(tools, 'every step done, no report'),
       () => tabsOf(tools, 'accepted, no draft yet'),
       () => wholeOf(tools, 'day-tips'),
       () => showOf(tools, 'the answer is not written'),

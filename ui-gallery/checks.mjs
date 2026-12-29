@@ -43,7 +43,7 @@
 // - room: at a phone's two real heights, an ask's sheet leaves its decision under 75 percent of the screen (64 for a one-way act, whose bar holds the row to tick), bb's bar
 //   counted and a task's way back at the top (app/TaskWay.tsx) counted as the decision's, or more than 12 px empty under its lowest press. A bar that holds a field the user types in is left out.
 // - nested: on a sheet, a fold stands in a fold: every part opens one level deep.
-// - twice: a sheet says the same words, 15 letters or more, in two places.
+// - twice: a sheet says the same words, 15 letters or more, in two places, but for the state of two rows of one list, or of the task list.
 // - edge: on a phone, words on a sheet start off the one words' edge, or a sign off its own edge before it. What a fold
 //   holds has its edge FOLD_INSET further in, and nothing between the two is an edge. A box, a
 //   drawing, a table and bb's own renderers have edges of their own.
@@ -294,8 +294,9 @@ export function craftOf(page, phone) {
       for (const [block, words] of blocks) {
         if (words.length < 15) continue;
         const before = seen.get(words), list = block.closest('[data-proof], [data-letters], [data-row-state]') && block.closest('ul');
-        // Two rows of one list can stand the same way: that is their state, and no line of its own.
-        if (before && !(list && before.closest('[data-proof], [data-letters], [data-row-state]') && before.closest('ul') === list)) add('twice', 'says the same twice', words.slice(0, 60));
+        const [task, other] = [block, before].map((each) => each?.closest('[data-row-say], [data-row-fact]')?.closest('[data-task-row]'));
+        // Two rows of one list, or of the task list, can stand the same way: that is their state, and no line of its own.
+        if (before && !(task && other && task !== other) && !(list && before.closest('[data-proof], [data-letters], [data-row-state]') && before.closest('ul') === list)) add('twice', 'says the same twice', words.slice(0, 60));
         seen.set(words, block);
       }
       const overlaps = (a, b) => a.top < b.bottom - 2 && a.bottom > b.top + 2;
