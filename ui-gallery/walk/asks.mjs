@@ -35,11 +35,14 @@ const askChanges = (label) => writeIn(label, /^Ask for changes/);
 const inTurn = (...steps) => async (page) => { for (const step of steps) await step(page); };
 const unlessThere = (name, step) => async (page) => { if ((await named(page, 'button', name).count()) === 0) await step(page); };
 
-/** Sets another record on a sample, for an ask no sample of the practice bb holds, and draws its page again: an open page keeps the sheet the user is on. */
+/** Sets another record on a sample, for an ask no sample of the practice bb holds, and opens its page again as a press does: an open page, and a reload of it, keep the sheet the user is on. */
 const holding = ({ set, rpc, settled, thread }, on, record, shows, keys = []) => async (page) => {
   await set(on, record);
-  await rpc('seen_set', { threadId: thread(on), keys, waits: [] }); // A page opens on the first ask the user has not seen.
-  await page.reload();
+  await rpc('seen_set', { threadId: thread(on), keys, waits: [] });
+  // Chrome reloads an address that is already open, which goes on with the visit.
+  const at = page.url();
+  await page.goto('about:blank');
+  await page.goto(at);
   await settled(page);
   await seen(page.getByText(shows)).waitFor(STEP);
 };
@@ -265,10 +268,9 @@ export const screens = {
       );
       // On a sample of its own, as the sessions of the others still take up what the presses before told them.
       const both = 'it rests on someone no link ends';
-      // The open page says to the plugin and to this device that the question was in front of the user, and would then open on the message.
+      // The open page says to the plugin that the question was in front of the user.
       const tellsNothingSeen = async (page) => {
         await page.route('**/rpc/seen_set', (route) => route.fulfill({ json: { ok: true, result: null } }));
-        await page.addInitScript((key) => localStorage.removeItem(key), `work:task-page:${thread(both)}:asks`);
       };
       press(
         { name: 'go on to what else the task asks', on: both, steps: inTurn(tellsNothingSeen, holding(tools, both, { ...task(on), outgoing: MESSAGE }, 'Which rate holds on a refund?', ['outgoing:1']), takeUp), press: /^Next/ },

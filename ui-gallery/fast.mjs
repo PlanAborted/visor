@@ -434,7 +434,7 @@ async function taskPage(page, kind, name) {
   await show(page, 'page', 'task', id);
   await shoot(page, kind, 'task', name, 'page');
   const shown = () => page.locator(SHOWN_VIEW).getAttribute('data-task-page-shows', { timeout: ANCHOR_WAIT_MS }).catch(() => 'no sheet');
-  // A page opens on what waits on the user, once: a second visit keeps the stage they chose.
+  // A page opens where the work stands on every visit, also after one that left it on another stage.
   const opens = PAGE_OPENS[name];
   if (opens) {
     const first = await shown();
@@ -442,7 +442,7 @@ async function taskPage(page, kind, name) {
     await pressRow(page, kind, name, `[data-opens="${other}"]`);
     await show(page, 'page', 'task', id);
     const second = await shown();
-    if (first !== opens || second !== other) await fail(page, `${at}: opens on ${first}, then on ${second} (${opens}, then the ${other} the user chose)`);
+    if (first !== opens || second !== opens) await fail(page, `${at}: opens on ${first}, then on ${second} once it was left on ${other} (${opens} each time)`);
   }
   // A closed task's session refuses every message: its page draws nothing that sends to it.
   const refused = await refusedOn(page, name);

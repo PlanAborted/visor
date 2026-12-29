@@ -1,14 +1,13 @@
 // What waits on the user, one sheet at a time: the chief's page steps through all of it, and the Overview shows the
 // first. Once decided, a sheet stays until the user goes on, as on a task's page.
 import { useEffect, useState, type ReactNode } from "react";
-import { useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { TAKEN_BACK, type Task } from "../model";
 import type { AskKind } from "../read/asks";
 import { awaitsAgreement, provenLines } from "../read/interview";
 import { notReadSince } from "../read/blind";
 import { BesideKind, isBeside, type Beside } from "../read/beside";
 import { CARD_IN_THREAD, threadStateOf } from "../read/move";
-import { pageAsks, pagePath, TASK_PAGE_PATH } from "../read/page";
+import { pageAsks } from "../read/page";
 import { ACTS, placeIn } from "../read/queue";
 import { reviewPath } from "../read/reviewsheets";
 import { tabOfPane } from "../read/workflow";
@@ -21,12 +20,11 @@ import { CardSheet } from "./CardSheet";
 import { useBeside, useBlocks, useFirstBecause, type QueueItem, type WaitsEntry } from "./chief";
 import { useMinute, useParts, useStands, useTask } from "./data";
 import { StageOpener } from "./panel";
-import { useReturn } from "./route";
+import { useOpenAtStage, useReturn } from "./route";
 import { useMarkSeen } from "./seen";
 import { useShowOnHome } from "./shown";
 import { StageSheet } from "./StageSheet";
 import { useDiffPart } from "./TaskDiff";
-import { openOnStage } from "./TaskPage";
 import { Blocks, ClaimRow, Claims, FirstBecause, NextPress, Pager, SheetAround, SheetLink, type Around, type FoldPart } from "./ui";
 
 /** The acts whose own sheet does not hold the task's diff. */
@@ -72,7 +70,7 @@ function CardItem({ entry, live, around, onGone }: { entry: QueueItem; live: boo
 /** One item on its sheet. `live`: it still waits. `onGone` once it does not, and the user did not decide it here. */
 function ItemSheet({ entry, live, around, next, onGone }: { entry: QueueItem; live: boolean; around: Around; next: ReactNode; onGone: () => void }) {
   const { thread, item, kind } = entry;
-  const navigate = useBbNavigate();
+  const openAt = useOpenAtStage();
   const read = useTask(thread.id);
   const blocks = useBlocks(thread.id);
   const task = (live ? entry.task : read) ?? entry.task!;
@@ -93,7 +91,7 @@ function ItemSheet({ entry, live, around, next, onGone }: { entry: QueueItem; li
   const brief = holdsBrief ? null : briefPart(task);
   const whole: Around = { ...around, behind: [kind !== null && ACTS.has(kind) ? linesPart(task) : null, brief] };
   return (
-    <StageOpener.Provider value={(stage) => { openOnStage(thread.id, stage); navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(thread.id) }); }}>
+    <StageOpener.Provider value={(stage) => openAt(thread.id, stage)}>
     <Blocks.Provider value={blocks}>
       <NextPlace.Provider value={next}>
         {task.kind === "change" && NO_DIFF.has(kind) ? <WithDiff threadId={thread.id} around={whole}>{sheet}</WithDiff> : <SheetAround.Provider value={whole}>{sheet}</SheetAround.Provider>}

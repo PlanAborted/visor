@@ -2,8 +2,9 @@
 // the task stands at the start (ListTab.tsx): what it is for, its stages, and the box that tells Claude something. The
 // sheet of one stage stands beside it (StageSheet.tsx). The address opens the chat in the place of the first,
 // /<thread id>/chat, bb's own with its composer. In a narrow place one shows at a time, and /<thread id>/about shows what is
-// around the task. The page keeps the stage shown per task, and opens on what waits on the user, once for each new ask
-// (read/page.ts, openingOf). bb's side panel on the page holds the task's terminals, Info, Diff and Messages (PageTabs.tsx).
+// around the task. A press on a task opens the stage where its work stands (read/page.ts, stageNow), and the page keeps the
+// stage it shows for that visit alone (route.ts, useVisit). bb's side panel on the page holds the task's terminals, Info,
+// Diff and Messages (PageTabs.tsx).
 import { useEffect, useRef, useState } from "react";
 import { experimental_useSidebarThreads as useSidebarThreads, ThreadChat, useBbNavigate, type ExperimentalPageTitle, type PluginNavPanelProps } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
@@ -11,12 +12,13 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { notReadSince } from "../read/blind";
 import { isDeferredHold } from "../read/move";
-import { fileOfPage, openingOf, pageAsks, PagePart, pagePath, partOfPage, readsReplaced, rowOfPage, rowPath, TASK_PAGE_PATH, threadOfPage, viewOf, type ChangeFile } from "../read/page";
+import { fileOfPage, pageAsks, PagePart, pagePath, partOfPage, readsReplaced, rowOfPage, rowPath, stageNow, TASK_PAGE_PATH, threadOfPage, viewOf, type ChangeFile } from "../read/page";
 import { ownSheetOf } from "../read/parts";
 import { titleKeysOf } from "../read/tickets";
+import type { Visit } from "../read/trail";
 import { showsFromTop, type ListTab as ListTabId } from "../read/workflow";
 import { LIFECYCLES, useBlocks, useFirstBecause } from "./chief";
-import { useKeptPlace, useReturn, useWayBack } from "./route";
+import { useKeptPlace, useReturn, useVisit, useVisitStage, useWayBack } from "./route";
 import { useMarkSeen } from "./seen";
 import { useAllTasks, useMinute, useParts, useSay, useStands, useTask, useTaskClosed, useThreadState } from "./data";
 import { FirstRead, WithAsOf } from "./frame";
@@ -36,29 +38,22 @@ const FLASH_MS = 700;
 /** A person who asked their device for less movement sees the mark alone: STILL_CSS reaches no movement a script starts. */
 const LESS_MOTION = "(prefers-reduced-motion: reduce)";
 
-/** Where the page keeps each task's stage, so a task with no new ask shows what the user left open when they come back. */
-const viewKey = (threadId: string) => `work:task-page:${threadId}`;
-export const openOnStage = (threadId: string, stage: ListTabId): void => window.localStorage.setItem(viewKey(threadId), stage);
-/** Where the page keeps the asks of each task the user has had in front of them: a report hidden while the session works comes back as one of them. */
-const seenKey = (threadId: string) => `${viewKey(threadId)}:asks`;
-const seenAsks = (threadId: string): Set<string> => new Set(JSON.parse(window.localStorage.getItem(seenKey(threadId)) ?? "[]") as string[]);
-
-
 export function TaskPage({ subPath }: PluginNavPanelProps) {
   const threadId = threadOfPage(subPath);
   const compact = useIsCompactViewport();
+  const visit = useVisit(subPath);
   if (!threadId) return <Text as="p" className={space.m[6]}>No thread in the address.</Text>;
-  // bb keeps the page mounted from one task to the next: each task reads its own view.
+  // bb keeps the page mounted from one press to the next: each visit has its own view.
   return (
     <div className="flex h-full min-h-0 flex-col">
       {compact ? <TaskWay subPath={subPath} /> : null}
-      <div className="min-h-0 flex-1"><TaskOnPage key={threadId} threadId={threadId} part={partOfPage(subPath)} file={fileOfPage(subPath)} row={rowOfPage(subPath)} /></div>
+      <div className="min-h-0 flex-1"><TaskOnPage key={`${threadId} ${visit.id}`} threadId={threadId} visit={visit} part={partOfPage(subPath)} file={fileOfPage(subPath)} row={rowOfPage(subPath)} /></div>
     </div>
   );
 }
 
 /** `row`: the small row whose own sheet the address names. A phone has a page for each, so its way back leads to the stage. */
-function TaskOnPage({ threadId, part, file, row }: { threadId: string; part: PagePart | null; file: ChangeFile | null; row: string | null }) {
+function TaskOnPage({ threadId, visit, part, file, row }: { threadId: string; visit: Visit; part: PagePart | null; file: ChangeFile | null; row: string | null }) {
   const task = useTask(threadId);
   const thread = useThreadState(threadId);
   const closed = useTaskClosed(threadId);
@@ -67,7 +62,7 @@ function TaskOnPage({ threadId, part, file, row }: { threadId: string; part: Pag
   const terminalsFailed = useThreadTerminals(threadId, task);
   const because = useFirstBecause(threadId);
   const blocks = useBlocks(threadId);
-  const [kept, setKept] = useState(() => window.localStorage.getItem(viewKey(threadId)));
+  const [held, setHeld] = useVisitStage(visit);
   const [selected, setSelected] = useState<string | null>(null);
   // Each press counts: a second press on the same row scrolls to its item again.
   const [presses, setPresses] = useState(0);
@@ -78,8 +73,6 @@ function TaskOnPage({ threadId, part, file, row }: { threadId: string; part: Pag
   const pressedKey = useRef<string | null>(null);
   // The window's copy of the task when the page came, until the read the arrival starts replaces it with a new one.
   const copyOnArrival = useRef(task);
-  // Whether the arrival is over: the page opened, or the user touched it first.
-  const arrived = useRef(false);
   // A first read that failed is no task that does not exist, and a page bb no longer answers says so over its sheet.
   const { failedOf, retry, readClosed } = useAllTasks();
   const unread = failedOf(threadId);
@@ -90,12 +83,8 @@ function TaskOnPage({ threadId, part, file, row }: { threadId: string; part: Pag
   const back = useWayBack();
   const shut = () => back(TASK_PAGE_PATH, pagePath(threadId));
   const go = (to: PagePart | null) => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, to) });
-  const holdStage = (stage: ListTabId) => {
-    openOnStage(threadId, stage);
-    setKept(stage);
-  };
   const keep = (stage: ListTabId) => {
-    holdStage(stage);
+    setHeld(stage);
     setSelected(null);
     setMoves((count) => count + 1);
   };
@@ -106,7 +95,7 @@ function TaskOnPage({ threadId, part, file, row }: { threadId: string; part: Pag
     const sheet = compact && task ? ownSheetOf(task, parts, key) : null;
     if (sheet) {
       // The way back from it leads to the stage the row stands in.
-      holdStage(sheet.stage);
+      setHeld(sheet.stage);
       setSelected(null);
       navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: rowPath(threadId, key), replace: part === PagePart.about });
       return true;
@@ -121,47 +110,38 @@ function TaskOnPage({ threadId, part, file, row }: { threadId: string; part: Pag
     const opened = key !== undefined && select(key);
     if (!opened && (part === PagePart.about || row !== null)) shut();
   };
-  const inHand = parts.find((each) => each.mark === "stop") ?? parts.find((each) => !["past", "todo"].includes(each.mark)) ?? parts.filter((each) => each.mark === "past").at(-1) ?? parts[0];
   const waitsMessage = !closed && task?.outgoing?.status === "waiting" && !isDeferredHold(task.hold);
   const stages: ListTabId[] = [...parts.map((each) => each.opens), ...(waitsMessage ? (["message"] as const) : []), ...(readsReplaced(task) ? (["answer"] as const) : [])];
   const own = task && row !== null ? ownSheetOf(task, parts, row) : null;
   // The page of the change covers the sheet at every width, and on a phone what is around the task, the chat and a small row's own sheet do too.
   const sheetInView = (part === null && own === null) || (!compact && part !== PagePart.change);
-  const view = own?.stage ?? viewOf(kept, stages, inHand?.opens ?? "intent");
+  const view = own?.stage ?? viewOf(held, stages, task ? stageNow(task, thread) : "intent");
   // The row the sheet belongs to: the small one pressed, else its stage's own, which for a drafted message is the stage that lists it, or its own on a mechanic task.
   const chosen = selected ?? (own ? row : null) ?? parts.find((each) => each.opens === view || each.subs.some((sub) => sub.opens === view))?.key ?? view;
-  // On arrival the page takes the press of a new ask itself, once: when the read the arrival starts has landed, as
-  // the window's copy may be old, and unless the user touched the page before. It never moves under a reader after that.
   const { status } = useSidebarThreads();
-  const touched = () => {
-    arrived.current = true;
+  // The page holds the stage it shows once the read its arrival started has landed, as the window's copy may be old, or
+  // once the user touches the sheet before that. The work goes on and the stage stays, but for a drafted message's, which
+  // is gone once the message is decided.
+  const hold = () => {
+    if (sheetInView && held !== view) setHeld(view);
   };
   useEffect(() => {
     // Before the sidebar is read, whether the session works is not known, and with it what waits.
-    if (!task || task === copyOnArrival.current || status !== "ready") return;
-    const asks = pageAsks(task, thread);
-    const seen = seenAsks(threadId);
-    const opening = arrived.current || part !== null || own ? null : openingOf(asks, seen);
-    arrived.current = true;
-    if (opening) keep(opening.opens);
-    const inFront = sheetInView ? (opening?.opens ?? view) : null;
-    // An ask in front of the user keeps its stage: once they decide it, its sheet stays, wherever the work goes on.
-    if (kept !== view && inFront === view && asks.some((ask) => ask.opens === view)) holdStage(view);
-    const fresh = asks.filter((ask) => ask.opens === inFront && !seen.has(ask.key)).map((ask) => ask.key);
-    if (fresh.length > 0) window.localStorage.setItem(seenKey(threadId), JSON.stringify([...seen, ...fresh]));
+    if (task && task !== copyOnArrival.current && status === "ready") hold();
   });
   const waiting = task && status === "ready" ? pageAsks(task, thread) : [];
   useMarkSeen(threadId, sheetInView ? waiting.filter((ask) => ask.opens === view).map((ask) => ask.key) : [], waiting.map((ask) => ask.key));
-  // Away for hours, the user comes back to a new visit: to what waits now, with no sheet of what they decided before.
+  // Away for hours, the user comes back to where the work stands now, with no sheet of what they decided before.
   useReturn(() => {
-    arrived.current = false;
     copyOnArrival.current = task;
+    setHeld(null);
+    setSelected(null);
     readAgain();
   });
   useReturn(() => setMoves((count) => count + 1), !waiting.some((ask) => ask.opens === view));
   // A row the user pressed is brought into view itself, and bb keeps the place in a chat.
   const keepsPlace = part === null || part === PagePart.about;
-  const place = useKeptPlace(reads || !task || !keepsPlace ? null : `${TASK_PAGE_PATH}/${threadId}/${part ?? row ?? ""}/${view}`, waiting.filter((ask) => ask.opens === view).map((ask) => ask.key).join(), selected === null);
+  const place = useKeptPlace(reads || !task || !keepsPlace ? null : `${TASK_PAGE_PATH}/${threadId}/${visit.id}/${part ?? row ?? ""}/${view}`, waiting.filter((ask) => ask.opens === view).map((ask) => ask.key).join(), selected === null);
   // The sheet draws its items as their data arrives: each render marks the selected one, and scrolls to it once a press.
   useEffect(() => {
     const root = openRef.current;
@@ -204,7 +184,7 @@ function TaskOnPage({ threadId, part, file, row }: { threadId: string; part: Pag
       <RowSelector.Provider value={{ selected: chosen, select }}>
         <FirstBecause.Provider value={because}>
           <Blocks.Provider value={blocks}>
-          <div className={cn("relative flex h-full min-h-0 flex-col", frame.letters)} onPointerDownCapture={touched} onKeyDownCapture={touched}>
+          <div className={cn("relative flex h-full min-h-0 flex-col", frame.letters)} onPointerDownCapture={hold} onKeyDownCapture={hold}>
             {/* The task's page stays under its change, so the way back finds it where the user left it. */}
             {onChange ? <div className="absolute inset-0 z-20"><ChangePage threadId={threadId} file={file} /></div> : null}
             {/* On a phone the row at its top and bb's own bar hold these two; a narrow page at a desk has them here. */}

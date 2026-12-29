@@ -3,8 +3,8 @@ import { itemKey, threadWaits, type DecidedKind, type Task } from "../model/inde
 import { asksOf, mergeable, type AskKind } from "./asks.js";
 import { runningGo } from "./goes.js";
 import { waitingDecisions } from "./held.js";
-import { hasLanded, isDeferredHold, moveKey, progressOf, promptKey, shownPane, stageInHand, type ThreadState } from "./move.js";
-import { MESSAGE_KEY, stepKey, tabOfPane, waitingRow, workflowOf, type ListTab } from "./workflow.js";
+import { CARD_IN_THREAD, hasLanded, isDeferredHold, moveKey, moveOf, progressOf, promptKey, shownPane, stageInHand, type ThreadState } from "./move.js";
+import { MESSAGE_KEY, stepKey, tabOfPane, waitingRow, workflowOf, type ListTab, type StepRow } from "./workflow.js";
 
 /** The page's path under the plugin's panels: the thread's id follows it. */
 export const TASK_PAGE_PATH = "task";
@@ -106,6 +106,14 @@ export interface PageAsk {
   row: string;
 }
 
+/** The row of the stage in hand and the view it opens, before the stage holds anything too: Claude writes the plan on the Build stage. */
+function stageInHandOf(task: Task, rows: readonly StepRow[], archived: boolean): { row: string; opens: ListTab } {
+  const stages = rows.filter((row) => row.key !== MESSAGE_KEY);
+  const row = stages[Math.min(stageInHand(task, archived), stages.length - 1)]!;
+  // A mechanic task has no stages: all of it shows on the sheet of its work.
+  return { row: row.key, opens: row.opens ?? (task.kind === "mechanic" ? "build" : (row.key as ListTab)) };
+}
+
 /** The artifact each kind of ask decides, whose version names the ask. */
 const DECIDES: Partial<Record<AskKind, DecidedKind>> = { plan: "plan", built: "built", agree: "answer", open: "pulls", post: "replies", send: "outgoing" };
 
@@ -146,13 +154,17 @@ export function pageAsks(task: Task, thread: ThreadState): PageAsk[] {
   const step = waitingRow(rows.find((row) => row.key === "build")?.rows ?? [], "build")?.key;
   if (next?.step.owner === "you" && step === stepKey(next.number - 1)) beside.push({ key: itemKey("move", `${step}: ${next.step.title}`), opens: "build", row: step });
   // A terminal that asks for input stops until it has it, so it comes first, on the stage in hand, whose sheet holds the command.
-  const stages = rows.filter((row) => row.key !== MESSAGE_KEY);
-  const hand = stages[Math.min(stageInHand(task, false), stages.length - 1)];
-  const prompt: PageAsk[] = hand && runningGo(task)?.goAsks ? [{ key: promptKey(task), opens: hand.opens ?? "build", row: hand.key }] : [];
+  const hand = stageInHandOf(task, rows, false);
+  const prompt: PageAsk[] = runningGo(task)?.goAsks ? [{ key: promptKey(task), ...hand }] : [];
   return [...prompt, ...asks, ...beside];
 }
 
-/** The ask the page opens on: the first one the user has not had in front of them yet, or null to leave the view as it is. */
-export function openingOf(asks: readonly PageAsk[], seen: ReadonlySet<string>): PageAsk | null {
-  return asks.find((ask) => !seen.has(ask.key)) ?? null;
+/**
+ * The view a press on a task opens: where its work stands now. It is the view of the first thing that waits on the user,
+ * as their part comes first, and else the stage in hand. A card of bb's own is answered in the chat, whatever else waits:
+ * the task's row says the card, and the stage in hand shows it.
+ */
+export function stageNow(task: Task, thread: ThreadState): ListTab {
+  const first = moveOf(task, thread).text === CARD_IN_THREAD ? undefined : pageAsks(task, thread)[0];
+  return first?.opens ?? stageInHandOf(task, workflowOf(task, thread), thread.archived ?? false).opens;
 }

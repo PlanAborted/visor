@@ -312,6 +312,86 @@ const changeOf = (tools, on) => trial(tools, 'the change, its files and its note
   return [`/plugins/visor/task/${thread}/change`, `/plugins/visor/task/${thread}`];
 });
 
+const LIST = '/plugins/visor/overview';
+/** A task's row in the list: a desk has it in bb's sidebar on every page, a phone on the Overview alone. */
+const rowOf = (page, { phone, thread }, on) => page.locator(`${phone ? '[data-list-flat]' : ':is([data-list-live], [data-dock])'} a[data-sidebar-thread-id="${thread(on)}"]`).filter({ visible: true }).first();
+/** The view the page shows, null while it shows none. */
+const viewOn = async (page) => {
+  const sheet = page.locator('[data-task-page-shows]').filter({ visible: true });
+  return (await sheet.count()) > 0 ? sheet.first().getAttribute('data-task-page-shows') : null;
+};
+
+/**
+ * A press on a task opens where its work stands, whatever stage the user left it on: from another task's page, from its own
+ * page left open, and from its chat. Back and a reload show the stage they left.
+ */
+const visitOf = (tools, on, other) => trial(tools, 'a press opens the step in hand, whatever was left open', on, async (page, fault) => {
+  const { hit, settled, phone, thread } = tools;
+  const at = (name) => pathOf(page).endsWith(`/task/${thread(name)}`);
+  const shows = async (stage, when) => {
+    if (!(await until(async () => at(on) && (await viewOn(page)) === stage))) fault(`${when}: ${pathOf(page)} shows ${await viewOn(page)}, not ${stage}`);
+    await settled(page);
+  };
+  const pressRow = async (name) => {
+    if (phone && !pathOf(page).endsWith(LIST)) await hit(back(page, 'Overview'));
+    await hit(rowOf(page, tools, name));
+  };
+  const leaveOnIntent = async (when) => {
+    await around(page, tools);
+    await hit(page.locator('aside ol button[data-opens="intent"]:not([data-small-row]):visible').first());
+    await shows('intent', when);
+  };
+  await pressRow(on);
+  await shows('build', 'the first press');
+  await leaveOnIntent('a press on the Intent');
+  await page.reload();
+  await shows('intent', 'a reload');
+  if (phone) {
+    await hit(back(page, 'Overview'));
+    if (!(await until(() => pathOf(page).endsWith(LIST)))) fault(`the row leads to ${pathOf(page)}`);
+    await settled(page);
+    await page.goForward();
+    await shows('intent', 'the browser back on the page');
+  }
+  await pressRow(other);
+  if (!(await until(() => at(other)))) fault(`the other row leads to ${pathOf(page)}`);
+  await settled(page);
+  if (!phone) {
+    await page.goBack();
+    await shows('intent', 'Back');
+    await page.goForward();
+    await settled(page);
+  }
+  await pressRow(on);
+  await shows('build', 'a press after another task');
+  if (phone) return;
+  await leaveOnIntent('the Intent again');
+  await pressRow(on);
+  await shows('build', 'a press on the task already open');
+  await leaveOnIntent('the Intent a third time');
+  const overChat = async () => { await hit(button(page, /^Chat$/)); await settled(page); };
+  await overChat();
+  await overChat();
+  await shows('intent', 'the way out of the chat');
+  await overChat();
+  if (!pathOf(page).endsWith('/chat')) fault(`Chat leads to ${pathOf(page)}`);
+  await pressRow(on);
+  await shows('build', 'a press from its chat');
+}, async () => [LIST]);
+
+/** A page left open stays on its stage when the work goes on to the next one. */
+const staysOf = (tools, on, next) => trial(tools, 'the work goes on under an open page', on, async (page, fault) => {
+  if (!(await until(async () => (await viewOn(page)) === 'build'))) return fault('it does not open on the build');
+  await tools.settled(page);
+  await tools.set(on, tools.task(next));
+  await around(page, tools);
+  if (!(await until(async () => (await page.locator('aside ol button[data-opens="built"]:visible').first().innerText()).includes('Finished')))) fault('the report does not come');
+  if (pathOf(page).endsWith('/about')) await page.goBack();
+  if (!(await until(async () => (await viewOn(page)) !== null))) fault('no sheet shows');
+  await tools.settled(page);
+  if ((await viewOn(page)) !== 'build') fault(`the page moved to ${await viewOn(page)} by itself`);
+});
+
 /** A swarm on the page of its lead: each part opens its own page, and Back leads to the lead. */
 const swarmOf = (tools, on, parts) => trial(tools, `a swarm and its parts: ${on}`, on, async (page, fault) => {
   const { hit, settled } = tools;
@@ -791,6 +871,13 @@ export const screens = {
         ...bare.map((on) => () => tools.reads(on, 'This thread carries no task.')),
       ]);
     },
+  },
+  'task-visits': {
+    reaches: inPlugin('app/TaskPage.tsx', 'app/route.ts', 'app/entries.ts', 'read/page.ts', 'read/trail.ts'),
+    walk: (tools) => each([
+      () => visitOf(tools, 'at work on step 1', 'ask: the plan'),
+      () => staysOf(tools, 'the next step is in doing, the session rests', 'ask: the report, lands on main'),
+    ]),
   },
   'task-parts': {
     reaches: inPlugin('app/StageSheet.tsx', 'app/record.tsx', 'app/frame.tsx', 'app/ChangePage.tsx', 'app/ui/Fold.tsx'),

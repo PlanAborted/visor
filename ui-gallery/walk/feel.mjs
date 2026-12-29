@@ -189,25 +189,45 @@ export const screens = {
         if (!(await until(async () => (await page.getByRole('menu').count()) === 0))) fault('the menu stands over the page Back leads to');
       }, { set: () => [`${task('the next step is to start')}/about`, OVERVIEW] });
 
-      trial('a page opens where the user left it, and at its top after hours away', task('built'), async (page, fault) => {
-        const body = scrollOf(page);
-        await body.evaluate((box) => { box.scrollTop = 400; });
-        const left = await body.evaluate((box) => box.scrollTop);
-        if (left === 0) return fault('the sheet is too short to scroll');
-        const again = async () => {
+      trial('Back finds a page where the user left it, and at its top after hours away or from a press', task('built'), async (page, fault) => {
+        const top = () => scrollOf(page).evaluate((box) => box.scrollTop);
+        const leave = async () => {
+          await scrollOf(page).evaluate((box) => { box.scrollTop = 400; });
+          const left = await top();
           await goes(page, DECISIONS);
           await settled(page);
-          await goes(page, task('built'));
-          await settled(page);
-          return scrollOf(page).evaluate((box) => box.scrollTop);
+          return left;
         };
-        const came = await again();
-        if (Math.abs(came - left) > 1) fault(`left at ${left}, opens at ${came}`);
+        const comesBack = async () => {
+          await page.goBack();
+          await settled(page);
+          return top();
+        };
+        const left = await leave();
+        if (left === 0) return fault('the sheet is too short to scroll');
+        const came = await comesBack();
+        if (Math.abs(came - left) > 1) fault(`left at ${left}, Back opens it at ${came}`);
+        await leave();
+        await goes(page, task('built'));
+        await settled(page);
+        if ((await top()) !== 0) fault(`a press opens it at ${await top()}`);
+        await leave();
         // A phone that slept: out of view, then in view hours later by its own clock.
         await page.evaluate(turnsView, 0);
         await page.evaluate(turnsView, HOURS_MS);
-        const later = await again();
+        const later = await comesBack();
         if (later !== 0) fault(`after hours it opens at ${later}`);
+      }, { holds: [thread('built')] });
+
+      trial('a page left on another stage shows where the work stands after hours away', task('built'), async (page, fault) => {
+        const shows = (stage) => until(() => visible(page.locator(`[data-task-page-shows="${stage}"]`)).isVisible());
+        const intent = page.locator('aside ol button[data-opens="intent"]:not([data-small-row])').filter({ visible: true }).first();
+        if ((await intent.count()) === 0) await hit(visible(page.locator(REGION).getByRole('button', { name: 'About this task' })));
+        await hit(intent);
+        if (!(await shows('intent'))) return fault('the Intent does not show');
+        await page.evaluate(turnsView, 0);
+        await page.evaluate(turnsView, HOURS_MS);
+        if (!(await shows('built'))) fault('it stays on the Intent');
       }, { holds: [thread('built')] });
       if (phone) {
         for (const [name, at, label] of [['a task', task('built'), 'Chat'], ['the Overview', OVERVIEW, 'The last 7 days']]) {

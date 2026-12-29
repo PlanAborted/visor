@@ -1,11 +1,12 @@
 // How the user goes from page to page, and what a page keeps for their return. Every way into a task lands on its page (read/page.ts): a sidebar row links to the page, and bb's thread view of
 // a task sends itself on to the page (a link from the chief's pane, a notification, a thread mention), unless it opens
 // at a message: the chat inside the page cannot open at one.
-import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useBbContext, useBbNavigate } from "@get-bb/plugin-sdk/app";
 import type { Task } from "../model";
-import { namesMessage, PLUGIN_PANELS, TASK_PAGE_PATH } from "../read/page";
-import { entryOf, recorded, stepsTo, type Trail } from "../read/trail";
+import { namesMessage, PLUGIN_PANELS, TASK_PAGE_PATH, taskPageHref, threadOfPage } from "../read/page";
+import { entryOf, PlaceKind, placeOf, recorded, stepsTo, visitAt, type Trail, type Visit } from "../read/trail";
+import type { ListTab } from "../read/workflow";
 
 /**
  * Runs in every thread view, and sends a task's thread on to its page, in place of the thread view in the history so
@@ -47,6 +48,55 @@ export function useWayBack(): (panel: string, subPath?: string) => void {
     if (by) window.history.go(-by);
     else navigate.toPluginPanel(panel, { subPath, replace: true });
   };
+}
+
+/** What a visit to a task's page keeps in the entry of the browser's history, beside what bb's router keeps there: it goes when the entry goes, and a reload and Back find it. */
+interface KeptVisit {
+  id: string;
+  stage: ListTab | null;
+}
+const VISIT = "visorVisit";
+const stateNow = () => window.history.state as { key?: string; [VISIT]?: KeptVisit } | null;
+const keepVisit = (visit: KeptVisit) => window.history.replaceState({ ...stateNow(), [VISIT]: visit }, "");
+/** The entry of a task's page the browser is on, which can be ahead of what bb has drawn. */
+const hereOn = (threadId: string): Omit<Visit, "id"> => ({ threadId, key: stateNow()?.key ?? null, at: entryNow(), bare: window.location.pathname === taskPageHref(threadId) });
+
+/**
+ * The visit the page of a task shows now. A press on the task starts one, also while its page is open. Back, a reload and
+ * the parts of the page go on with the one they belong to.
+ */
+export function useVisit(subPath: string): Visit {
+  // bb draws this again on each change of page, also one to the address already open.
+  useBbContext();
+  const [last, setLast] = useState<Visit | null>(null);
+  const threadId = threadOfPage(subPath);
+  const shown = placeOf(decodeURIComponent(window.location.pathname));
+  // The browser is already on the page that comes next, and bb has yet to draw it.
+  if (last && !(shown.kind === PlaceKind.task && shown.threadId === threadId)) return last;
+  const visit = visitAt(last, hereOn(threadId), stateNow()?.[VISIT]?.id ?? null);
+  if (JSON.stringify(visit) !== JSON.stringify(last)) setLast(visit);
+  return visit;
+}
+
+/** Opens a task's page on one stage, for a press on one exact thing of it: the entry the press makes holds it from the start. */
+export function useOpenAtStage(): (threadId: string, stage: ListTab) => void {
+  const navigate = useBbNavigate();
+  return (threadId, stage) => {
+    navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: threadId });
+    if (window.location.pathname === taskPageHref(threadId)) keepVisit({ id: visitAt(null, hereOn(threadId), null).id, stage });
+  };
+}
+
+/** The stage a visit holds: the one its page showed when the user left it, or the one its press named. Null until the page holds one. */
+export function useVisitStage({ id, key }: Visit): [ListTab | null, (stage: ListTab | null) => void] {
+  const [stage, setStage] = useState<ListTab | null>(() => stateNow()?.[VISIT]?.stage ?? null);
+  useEffect(() => {
+    const state = stateNow();
+    const kept = state?.[VISIT];
+    if ((state?.key ?? null) !== key || (kept?.id === id && kept.stage === stage)) return;
+    keepVisit({ id, stage });
+  }, [id, key, stage]);
+  return [stage, setStage];
 }
 
 /** Shuts what stands over a page once the browser goes to another one. */

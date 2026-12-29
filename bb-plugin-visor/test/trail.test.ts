@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PLUGIN_PANELS, rowOfPage, rowPath } from "../read/page.js";
-import { entryOf, recorded, stepsTo, wayOf, type Shown, type Trail } from "../read/trail.js";
+import { entryOf, recorded, stepsTo, visitAt, type Visit, wayOf, type Shown, type Trail } from "../read/trail.js";
 
 const [OVERVIEW, LEAD, PART] = ["overview", "task/thr_lead", "task/thr_part"].map((path) => PLUGIN_PANELS + path) as [string, string, string];
 /** A window that showed these pages one after the other; undefined for one visor was not told of. */
@@ -77,4 +77,38 @@ test("an entry has a number where bb's router made it", () => {
 test("the address of a row's own sheet reads back to its key", () => {
   assert.equal(rowOfPage(rowPath("thr_part", "step-2")), "step-2");
   for (const path of ["thr_part", "thr_part/chat", "thr_part/row"]) assert.equal(rowOfPage(path), null);
+});
+
+/** The visits of a window that goes through these entries of the history: each its number, its page and, once it was shown, the visit it holds. */
+function visitsOf(...entries: { at: number; bare?: boolean; threadId?: string; kept?: string }[]): string[] {
+  let last: Visit | null = null;
+  return entries.map(({ at, bare = true, threadId = "thr_part", kept }, index) => {
+    last = visitAt(last, { threadId, key: `k${index}`, at, bare }, kept ?? null);
+    return last.id;
+  });
+}
+
+test("each press on a task starts a visit, from another page, from its open page and from its chat", () => {
+  const [first, other, back, again, chat, fromChat] = visitsOf({ at: 1 }, { at: 2, threadId: "thr_lead" }, { at: 3 }, { at: 4 }, { at: 5, bare: false }, { at: 6 });
+  assert.equal(new Set([first, other, back, again, fromChat]).size, 5);
+  assert.equal(chat, again);
+});
+
+test("the chat of another task is no part of this one's visit", () => {
+  const [first, other] = visitsOf({ at: 1 }, { at: 2, threadId: "thr_lead", bare: false });
+  assert.notEqual(other, first);
+});
+
+test("the parts of a page, and what takes the place of an entry, stay in its visit", () => {
+  const [first, about, shut, anew] = visitsOf({ at: 1, bare: false }, { at: 2, bare: false }, { at: 2 }, { at: 2 });
+  assert.deepEqual([about, shut, anew], [first, first, first]);
+});
+
+test("Back and a reload find the visit the entry holds, and drawing a page twice starts none", () => {
+  assert.deepEqual(visitsOf({ at: 4 }, { at: 2, kept: "earlier" }).at(-1), "earlier");
+  assert.deepEqual(visitsOf({ at: 2, kept: "earlier" }), ["earlier"]);
+  const here = { threadId: "thr_part", key: "k", at: 1, bare: true };
+  const kept = visitAt({ ...here, id: "earlier", key: "before", bare: false }, here, null);
+  assert.equal(kept.id, "earlier");
+  assert.equal(visitAt(kept, here, null).id, "earlier");
 });

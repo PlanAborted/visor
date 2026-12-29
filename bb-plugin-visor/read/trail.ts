@@ -16,6 +16,28 @@ export function entryOf(state: unknown): number | null {
   return typeof at === "number" ? at : null;
 }
 
+/** One visit to a task's page: from the press that opened it until another press opens a page of a task. */
+export interface Visit {
+  id: string;
+  threadId: string;
+  /** The router's name of the entry the visit stands on, and the entry's number. */
+  key: string | null;
+  at: number | null;
+  /** Whether that entry shows the task's own page, and none of its parts. */
+  bare: boolean;
+}
+
+/**
+ * The visit an entry of a task's page belongs to. `kept`: the visit the entry holds, as the user came back to it or
+ * reloaded it. A press on the task leads to its own page on a later entry, also from its open page or one of its parts.
+ * The parts of the page stay in the visit they were opened in, and so does what takes the place of an entry: the way back
+ * out of a part, or bb, which writes the address anew once the user turns to the page's pane.
+ */
+export function visitAt(last: Visit | null, here: Omit<Visit, "id">, kept: string | null): Visit {
+  const stays = last?.threadId === here.threadId && (!here.bare || (here.at ?? 0) <= (last.at ?? 0));
+  return { ...here, id: kept ?? (stays ? last.id : `${here.key ?? ""}@${here.at ?? ""}`) };
+}
+
 export const PlaceKind = { panel: "panel", task: "task", thread: "thread", other: "other" } as const;
 /** What an address shows: a panel of visor's by its path, a task or a thread of bb's by its id, or another page of bb's. */
 export type Place = { kind: "panel"; panel: string } | { kind: "task" | "thread"; threadId: string } | { kind: "other" };

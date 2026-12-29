@@ -144,7 +144,7 @@ async function inMessage({ settled }, page, line) {
 const READ_AGAIN = 'bb-plugin-visor/app/frame.tsx';
 
 const chief = {
-  reaches: ['bb-plugin-visor/app/ChiefTab.tsx', 'bb-plugin-visor/app/ChiefAsk.tsx', 'bb-plugin-visor/app/WaitsOnYou.tsx', 'bb-plugin-visor/app/asks/pick.tsx', READ_AGAIN, 'bb-plugin-visor/domains/chief/asks.ts'],
+  reaches: ['bb-plugin-visor/app/ChiefTab.tsx', 'bb-plugin-visor/app/ChiefAsk.tsx', 'bb-plugin-visor/app/WaitsOnYou.tsx', 'bb-plugin-visor/app/entries.ts', 'bb-plugin-visor/app/asks/pick.tsx', READ_AGAIN, 'bb-plugin-visor/domains/chief/asks.ts'],
   walk: (given) => {
     const tools = holding(given, Whole.asks);
     const { press, opened, shown, goTo, onCard, cards } = chiefPane(tools);
@@ -179,6 +179,16 @@ const chief = {
     press({ name: 'go to the next one', on: CHIEF, steps: after(tools, cards([CARD]), shown), press: 'Next' }, { act: null, shows: /^2 of \d+/m });
     press({ name: 'go back to the last one', on: CHIEF, steps: after(tools, cards([CARD]), shown), press: 'Previous' }, { act: null, shows: /^(\d+) of \1$/m });
     press({ name: 'open what waits by its name', on: CHIEF, steps: after(tools, cards([]), shown), press: (page) => page.locator('[data-pager] button').first() }, { act: null, at: /^\/plugins\/visor\/task\// });
+    // A plan and a drafted message wait on one task: the press on the message's leads to it, though the plan comes first there.
+    const BOTH = 'ask: the plan';
+    const message = { kind: 'outgoing', version: 1, status: 'waiting', note: null, body: { channel: 'C0SHOP', thread: null, person: null, to: 'the shop channel', text: 'The export works.' } };
+    tools.trial('the name of an ask opens that ask, not the first of its task', CHIEF, async (page, fault) => {
+      await goTo(page, () => said(page, message.body.text));
+      await tools.hit(page.locator('[data-pager] button').first());
+      const view = page.locator('[data-task-page-shows]').filter({ visible: true }).first();
+      await view.waitFor();
+      if ((await view.getAttribute('data-task-page-shows')) !== 'message') fault(`it opens ${await view.getAttribute('data-task-page-shows')}`);
+    }, { holds: [thread(BOTH)], set: async () => { await tools.set(BOTH, { ...task(BOTH), outgoing: message }); return null; } });
     press({ name: 'open what the chief decided', on: CHIEF, holds: [Whole.records], steps: after(tools, () => decided([chiefAnswer(tools).record]), shown), press: /The chief decided \d+ for you/ }, { act: null, at: `${DECISIONS}/record/chief`, shows: 'What the chief decided', kept: () => decided([]) });
     afterEach(() => forget('chief-asks'));
   },

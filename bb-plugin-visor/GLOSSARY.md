@@ -17,9 +17,10 @@ the panes use these words and define none of them again. Each term serves one li
   while it is set aside. A thread started with `/run-task` shows under *Working* while its first turn
   runs, before its record comes.
 - **Task page**: where you work a task. It holds the task's list, a box under it to tell the
-  session something, and one sheet beside it: the stage a row shows (the stage in hand at first). The Chat, bb's own chat with
-  its composer, opens in the place of the list. The page opens on what
-  waits on you in a stage, once for each new ask, and otherwise keeps the view per task. On a phone the
+  session something, and one sheet beside it: the stage a row shows. The Chat, bb's own chat with
+  its composer, opens in the place of the list. A press on
+  a task opens where its work stands: what waits on you first, else the stage in hand. A press on one ask opens that ask. The page then keeps
+  the stage you look at, and Back and a reload show it again, until you were away for hours. On a phone the
   sheet stands alone: a row at the top names the page you came from and goes back to it, and its end, About this task, opens the list. bb's side panel on the page holds the task's terminals (a Go's live
   terminal), Info, Diff and Messages, beside bb's browser and file tabs. Every way into a task opens
   its page. A thread with no task and the chief open in bb's usual screen.
