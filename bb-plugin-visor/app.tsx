@@ -11,6 +11,7 @@ import { laterAction, normalAction, urgentAction } from "./app/ranks";
 import { MessagesPage, useMessagesBadge } from "./app/MessagesPage";
 import { MessagesTab, useMessagesTabVisible } from "./app/MessagesTab";
 import { OverviewPage, OverviewPresses } from "./app/OverviewPage";
+import { KeepTrail } from "./app/route";
 import { StartOnOverview } from "./app/StartOnOverview";
 import { MarkVisit } from "./app/visit";
 import { AskDirective, OnYouDirective, TaskDirective } from "./app/StatusLine";
@@ -19,7 +20,7 @@ import { LIST_TABS, PANE_ICONS } from "./app/panel";
 import { LIST_TAB_VIEWS, ListTab, useListTabVisible } from "./app/ListTab";
 import { ReviewsPage, useReviewsBadge } from "./app/ReviewsPage";
 import { TaskList } from "./app/TaskList";
-import { TASK_PAGE_ID, TASK_PAGE_PATH } from "./read/page";
+import { OVERVIEW, PANEL_NAMES, TASK_PAGE_ID, TASK_PAGE_PATH } from "./read/page";
 import { TaskMenuOverlay } from "./app/TaskMenu";
 import { TaskPage, TaskPageTitle, useTaskPageTitle } from "./app/TaskPage";
 import { PAGE_TABS } from "./app/PageTabs";
@@ -107,15 +108,15 @@ export default definePluginApp((app) => {
   }
   app.slots.navPanel({
     id: "overview",
-    title: "Overview",
+    title: PANEL_NAMES[OVERVIEW]!,
     icon: "GridView",
-    path: "overview",
+    path: OVERVIEW,
     component: OverviewPage,
     headerContent: OverviewPresses,
   });
   app.slots.navPanel({
     id: "reviews",
-    title: "Reviews",
+    title: PANEL_NAMES["reviews"]!,
     icon: "GitPullRequestArrow",
     path: "reviews",
     component: ReviewsPage,
@@ -123,7 +124,7 @@ export default definePluginApp((app) => {
   });
   app.slots.navPanel({
     id: "messages",
-    title: "Messages",
+    title: PANEL_NAMES["messages"]!,
     icon: "MessageSquare",
     path: "messages",
     component: MessagesPage,
@@ -131,7 +132,7 @@ export default definePluginApp((app) => {
   });
   app.slots.navPanel({
     id: "decisions",
-    title: "Decisions",
+    title: PANEL_NAMES["decisions"]!,
     icon: "Brain",
     path: "decisions",
     component: DecisionsPage,
@@ -171,6 +172,8 @@ export default definePluginApp((app) => {
   app.slots.experimental_appOverlay({ id: "task-menu", component: TaskMenuOverlay });
   // bb opens on the Overview at a fresh start; a thread's link still opens its thread (app/StartOnOverview.tsx).
   app.slots.experimental_appOverlay({ id: "start-on-overview", component: StartOnOverview });
+  // The pages the window showed, so a way back leads to the one the user came from (app/route.ts).
+  app.slots.experimental_appOverlay({ id: "keep-trail", component: KeepTrail });
   // When the user last touched visor, so the Overview says what went on since they left (app/visit.ts).
   app.slots.experimental_appOverlay({ id: "mark-visit", component: MarkVisit });
   // Show what to change, in every thread's composer, on the Mac (app/ShowAction.tsx).

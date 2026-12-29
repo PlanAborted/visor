@@ -706,7 +706,8 @@ async function shootChange(page, kind, name, id, opens) {
   await page.evaluate((path) => window.route(path), `${id}/change/kit/src/bookings/nights.ts`); await drawn(page);
   if (!(await page.locator('[data-line-note]').innerText().catch(() => '')).includes('Your note on line 5')) await fail(page, `${at}: a note whose line is not drawn does not stand over its file`);
   await shoot(page, kind, 'task', name, 'page-change-file');
-  const close = page.getByRole('button', { name: 'Close the file' });
+  // The row at the top of a phone's page shuts the file and leaves the change.
+  const close = page.getByRole('button', { name: 'Close the file' }).or(page.getByRole('navigation', { name: 'Back' }).getByRole('button', { name: 'The change' }));
   if (await close.isVisible()) {
     await close.click(); await drawn(page);
     const listAfter = (await scrolled()).list;
@@ -719,7 +720,7 @@ async function shootChange(page, kind, name, id, opens) {
     });
     if (!inView) await fail(page, `${at}: the row of the open file is out of view in the list beside it`);
   }
-  await page.locator('[data-sheet="change"]').getByRole('button', { name: 'Back to the task' }).click(); await drawn(page);
+  await page.getByRole('button', { name: 'Back to the task' }).click(); await drawn(page);
   const back = (await scrolled()).report;
   if (Math.abs(back - report) > 1) await fail(page, `${at}: the report stood at ${report} px and comes back at ${back}`);
   await noteLines(page, kind, name, id, { at, changed, notes: () => notes, written });

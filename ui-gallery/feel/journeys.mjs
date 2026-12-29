@@ -46,8 +46,9 @@ const at = (selector) => ({ page }) => visible(page.locator(selector));
 const item = (name) => ({ page }) => page.getByRole('menuitem', { name, exact: true }).first();
 /** A phone draws the list on the Overview, and a desk in bb's sidebar. */
 const inList = (selector) => ({ page, phone }) => visible(page.locator(phone ? '[data-list-flat]' : `:is([data-list-live], [data-dock])`).locator(selector));
-/** What is about the task: a press on its name in a phone's title bar, and on these words at a desk. */
-const about = ({ page, phone }) => (phone ? visible(page.locator(`${REGION} button[aria-expanded]:not([data-fold-row]):has(> span.truncate)`)) : button('About this task')({ page }));
+const about = button('About this task');
+/** What leaves a phone's view of the task: the row at its top. A desk's own press shuts what it opened. */
+const backOr = (press) => (tools) => (tools.phone ? button('Back to the task')(tools) : press(tools));
 const showAbout = async (tools) => { await tools.hit(about(tools)); await at(STAGES)(tools).waitFor(); };
 const dots = button('What you can do with this task');
 const openMenu = async (tools) => { await tools.hit(dots(tools)); await item('For later')(tools).waitFor(); };
@@ -88,7 +89,7 @@ export function journeysOf(pathOf, recordOf) {
       on: built,
       presses: [
         { name: 'open the sheet about the task', thing: about, end: { on: STAGES } },
-        { name: 'close that sheet', thing: about, end: { off: STAGES } },
+        { name: 'close that sheet', thing: backOr(about), end: { off: STAGES } },
         { name: 'a stage', reach: showAbout, thing: at('aside ol button[data-opens="intent"]'), end: { on: '[data-task-page-shows="intent"] [data-sheet]' } },
       ],
     },
@@ -110,7 +111,7 @@ export function journeysOf(pathOf, recordOf) {
       ],
     },
     tab: { on: built, presses: [{ name: 'a tab', theirs: true, reach: async (tools) => { if (tools.phone) await tools.hit(at('button[aria-label^="Show right panel"]')(tools)); }, thing: at('button[aria-label="Diff"]'), end: { on: 'button[aria-label="Diff"][aria-pressed="true"]' } }] },
-    chat: { on: built, presses: [{ name: 'the chat', thing: button('Chat'), end: { at: '/chat$', on: BOX } }, { name: 'back to the task', thing: button('Chat'), end: { at: TASK, on: SHEET } }] },
+    chat: { on: built, presses: [{ name: 'the chat', thing: button('Chat'), end: { at: '/chat$', on: BOX } }, { name: 'back to the task', thing: backOr(button('Chat')), end: { at: TASK, on: SHEET } }] },
     switch: { on: DECISIONS, holds: ['automatic'], set: byChief(false), undo: byChief(false), presses: [{ name: 'a switch, on', thing: button('Let the chief decide'), end: { shows: 'Decide everything myself' } }, { name: 'a switch, off', thing: button('Decide everything myself'), end: { shows: 'Let the chief decide' } }] },
     overview: page('the Overview', OVERVIEW, { on: HOME }),
     report: page('a task with a report', built, { on: SHEET }),

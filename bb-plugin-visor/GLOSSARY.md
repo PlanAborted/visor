@@ -19,8 +19,8 @@ the panes use these words and define none of them again. Each term serves one li
 - **Task page**: where you work a task. It holds the task's list, a box under it to tell the
   session something, and one sheet beside it: the stage a row shows (the stage in hand at first). The Chat, bb's own chat with
   its composer, opens in the place of the list. The page opens on what
-  waits on you in a stage, once for each new ask, and otherwise keeps the view per task. On a phone a press on
-  the task's name swaps the list and the sheet. bb's side panel on the page holds the task's terminals (a Go's live
+  waits on you in a stage, once for each new ask, and otherwise keeps the view per task. On a phone the
+  sheet stands alone: a row at the top names the page you came from and goes back to it, and its end, About this task, opens the list. bb's side panel on the page holds the task's terminals (a Go's live
   terminal), Info, Diff and Messages, beside bb's browser and file tabs. Every way into a task opens
   its page. A thread with no task and the chief open in bb's usual screen.
 - **Change page**: the files a task changed, on a page of their own once they are more than 5: a list in

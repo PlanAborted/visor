@@ -2,7 +2,7 @@
 // stage in hand while it holds several things (the interview's questions, the steps that run, two pull requests or more).
 // The states are workflowOf's (workflow.ts). The stage in hand says where the task stands in the words of its row in the
 // task list, under the row's mark; its own few words stand only where an ask of the user's waits, and on every other stage.
-import { count, type OutgoingArtifact, type Pull, type SlackColleague, type Task } from "../model/index.js";
+import { count, type Branch, type OutgoingArtifact, type Pull, type SlackColleague, type Step, type Task } from "../model/index.js";
 import { asksOf, draftsToOpen, pullsToUpdate } from "./asks.js";
 import { didFor } from "./decider.js";
 import { heldBy, waitingDecisions } from "./held.js";
@@ -18,7 +18,7 @@ import { plainWords } from "./spoken.js";
 import { rowSaid, RowMark, type RowSaid } from "./row.js";
 import { agoAt, whenSaid } from "./time.js";
 import { landWaitOf } from "./wait.js";
-import { LEFT_KEY, MESSAGE_KEY, pullKey, workflowOf, type ListTab, type RowState, type StepRow } from "./workflow.js";
+import { LEFT_KEY, MESSAGE_KEY, pullKey, questionKey, stepKey, workflowOf, type ListTab, type RowState, type StepRow } from "./workflow.js";
 
 /** How a stage or a small row stands, by the name of its mark (app/ui/Mark.tsx). */
 export type PartMark = "past" | "you" | "stop" | "work" | "wait" | "todo" | "here" | "aside" | "bad";
@@ -235,4 +235,18 @@ export function partsOf(task: Task, state: ThreadState, now: number = Date.now()
   if (messageAt < 0 || !task.outgoing) return parts;
   const message: Part = { key: MESSAGE_KEY, name: every[messageAt]!.title, mark: "you", say: messageSays(task, task.outgoing), opens: MESSAGE_KEY, subs: [] };
   return [...parts.slice(0, messageAt), message, ...parts.slice(messageAt)];
+}
+
+/** A small row that has a sheet of its own, in place of its stage's: a step that is not the one in hand, or a question to come. */
+export type OwnSheet = { stage: "build"; index: number; step: Step } | { stage: "intent"; branch: Branch };
+
+/** The own sheet of the row of this key; null for a row that its stage's sheet holds. */
+export function ownSheetOf(task: Task, parts: readonly Part[], key: string): OwnSheet | null {
+  const index = task.steps.findIndex((_, at) => stepKey(at) === key);
+  const step = task.steps[index];
+  const row = parts.flatMap((each) => each.subs).flatMap((each) => [each, ...(each.folded ?? [])]).find((each) => each.key === key);
+  // The step in hand is on its stage's own sheet: a press on it shows that one. The next step, not begun, has its own.
+  if (step) return progressOf(task.steps, hasLanded(task)).next?.number !== index + 1 || row?.mark === "todo" ? { stage: "build", index, step } : null;
+  const branch = task.interview?.branches.find((each) => questionKey(each.id) === key && each.state === "open" && each.id !== currentOf(task.interview)?.id);
+  return branch ? { stage: "intent", branch } : null;
 }

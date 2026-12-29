@@ -24,7 +24,7 @@ export { ClaimRow, Claims, Blocks, DecidedSheet, DidBar, FirstBecause, NextPress
 export { DockedList, FlatList, PageRow, type DockGroup } from "./Dock";
 export { ColumnBody, ColumnHead, ColumnNote, ColumnRow, FactLine, PageRoom, MenuPress, MenuSheet, PageName, PageWord, PartActs, PartLine, PartMenu, PartMenuPress, Purpose, QUIET_LINK, QuietIcon, QuietPress, ROW_LINK, RowPress, Stages, SwitchWord, TaskFrame, TellBox, TellLine, TellPress } from "./Stages";
 export { ChiefLine, GroupHead, RowCover, TaskRow, type RowShape } from "./TaskRow";
-export { BackRow, Pager, SheetRoom } from "./Queue";
+export { BackBar, BackRow, Pager, SheetRoom } from "./Queue";
 export { DayLine, DayOver, Hero, HeroCalm, HomeFrame, HomeScroll, HomeSheet, ListNote, ListUnder, NextUp, Stale } from "./Home";
 export { DayStacks, UsualMark, type ChipParts } from "./Landed";
 export { Drawing, LaneTapes, Legend, LIVE_ROOM, OpenTape, TapeName, TapeRow, TimeAxis, useWidth, type LaneTape, type LiveTone, type TapeSpan, type TapeTone } from "./Timeline";

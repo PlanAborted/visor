@@ -27,7 +27,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
-import { LAG_DRAW_MS, MIN_TARGET, PAGE_NAME, SIDEWAYS_WIDTH, collect, collectSideways, findings, guarded, measurePress, openDisclosures, showGroup, writeReport } from './checks.mjs';
+import { LAG_DRAW_MS, MIN_TARGET, SIDEWAYS_WIDTH, collect, collectSideways, findings, guarded, measurePress, openDisclosures, showGroup, writeReport } from './checks.mjs';
 import { PICTURES } from './docs.mjs';
 import { pictureAt } from './pictures.mjs';
 import { openScenes } from './scenes.mjs';
@@ -335,14 +335,14 @@ const stageRow = (page, surface = null) => page.locator(`[data-bb-plugin="visor"
 
 /**
  * Shows a pane on the task's page, as the user does, and waits until it shows; false when it never does. The list is
- * always in view at a desk, and behind the task's name in bb's title bar where the page is narrow; a stage shows on a
+ * always in view at a desk, and behind a press of its own over the sheet where the page is narrow; a stage shows on a
  * press of its row.
  */
 async function openPane(page, surface) {
   // Script clicks, as a press of bb's strip was: the full captures open every fold, bb's navigation drawer among them,
   // which would hold a pointer's press.
-  const name = page.locator(`${PAGE_NAME}[aria-expanded="false"]`);
-  if (await name.count()) await name.evaluate((button) => button.click());
+  const about = page.locator('[data-bb-plugin="visor"]').getByRole('button', { name: 'About this task', pressed: false }).filter({ visible: true }).first();
+  if (await about.count()) await about.evaluate((button) => button.click());
   if (surface === 'task') return attached(stageRow(page));
   const row = stageRow(page, surface);
   if (!(await attached(row))) return false;

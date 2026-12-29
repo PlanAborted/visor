@@ -279,15 +279,9 @@ export function PageWord({ children }: { children: ReactNode }) {
   return <div className="@container shrink-0"><div className="flex gap-3 px-6 pb-1 @2xl:hidden">{children}</div></div>;
 }
 
-/** The name of what a page shows, in bb's title bar: with `press`, a press that opens what is around it. */
-export function PageName({ press, open = false, children }: { press?: () => void; open?: boolean; children: string }) {
-  if (!press) return <span className={cn("truncate font-semibold", frame.letters, sheetType.body, sheetInk[1])}>{children}</span>;
-  return (
-    <button type="button" aria-expanded={open} onClick={press} className={cn("flex h-11 min-w-0 cursor-pointer items-center gap-1 text-[15px] leading-5 font-semibold", frame.letters, control.focus, sheetInk[1])}>
-      <span className="truncate">{children}</span>
-      <Icon name={open ? "ChevronUp" : "ChevronDown"} aria-hidden="true" className="size-4 shrink-0" />
-    </button>
-  );
+/** The name of what a page shows, in bb's title bar. */
+export function PageName({ children }: { children: string }) {
+  return <span className={cn("truncate font-semibold", frame.letters, sheetType.body, sheetInk[1])}>{children}</span>;
 }
 
 export function SwitchWord({ on, children, ...props }: ComponentProps<"button"> & { on: boolean }) {

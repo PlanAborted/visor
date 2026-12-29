@@ -255,7 +255,7 @@ function Change({ threadId, task, repos, file }: { threadId: string; task: Task 
       list={
         <>
           <div>
-            <BackRow onClick={() => back(TASK_PAGE_PATH, pagePath(threadId))}>Back to the task</BackRow>
+            {compact ? null : <BackRow onClick={() => back(TASK_PAGE_PATH, pagePath(threadId))}>Back to the task</BackRow>}
             <ChangeTitle size={sizeSaid(files, new Set(files.map((each) => each.root)).size)} says={task?.built?.body.outcome ?? null} />
           </div>
           {files.length === 0 && repos.every((each) => each.changes) ? <EmptyState>This task changed no file.</EmptyState> : null}
@@ -272,7 +272,7 @@ function Change({ threadId, task, repos, file }: { threadId: string; task: Task 
             counts={countsOf(open.patch)}
             wrap={wrap}
             onWrap={() => setWrap(!wrap)}
-            onClose={() => back(TASK_PAGE_PATH, changePath(threadId))}
+            onClose={compact ? null : () => back(TASK_PAGE_PATH, changePath(threadId))}
             foot={line ? <NoteFoot key={`${name} ${line.side} ${line.line}`} threadId={threadId} file={open} line={line} onEnd={() => setWriting(null)} /> : <ChangeSteps before={files[at - 1]?.path ?? null} after={files[at + 1]?.path ?? null} at={at + 1} of={files.length} onStep={(by) => show(files[at + by]!, file !== null)} />}
           >
             <Lines key={name} threadId={threadId} file={open} wrap={wrap} state={state} chosen={line} onLine={takes ? (pressed) => setWriting({ file: name, line: pressed }) : null} />

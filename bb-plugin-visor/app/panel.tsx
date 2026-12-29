@@ -167,14 +167,15 @@ export const TELL = "Tell Claude about this task...";
 
 /**
  * How the task's list opens a stage: a closable tab of the side panel in the thread view, or the view beside the list
- * on the task page, which provides it through this context (TaskPage.tsx).
+ * on the task page, which provides it through this context (TaskPage.tsx). `row`: the key of the row pressed, which the
+ * page shows in that view.
  */
-export const StageOpener = createContext<((id: ListTab) => void) | null>(null);
+export const StageOpener = createContext<((id: ListTab, row?: string) => void) | null>(null);
 
 /** The row of the list the user selected on the task page, which its stage's view scrolls to and marks (TaskPage.tsx). */
 export const RowSelector = createContext<{ selected: string | null; select: (key: string, focus?: boolean) => void } | null>(null);
 
-export function useOpenStage(kind: Task["kind"] | null = null): (id: ListTab) => void {
+export function useOpenStage(kind: Task["kind"] | null = null): (id: ListTab, row?: string) => void {
   const panel = useAppPanel();
   const provided = useContext(StageOpener);
   return provided ?? ((id) => void openListTab(panel, id, kind));

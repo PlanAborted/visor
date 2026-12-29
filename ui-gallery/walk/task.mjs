@@ -34,15 +34,15 @@ const BROKEN = /undefined|\[object|NaN|Invalid Date/;
 /** A trial of walk.mjs. set(): what the sample's record needs first; it gives back the paths to open and to come from, when they are not the task's page. */
 const trial = (tools, name, on, work, set) => tools.trial(name, on, work, { set, timeout: TRIAL_MS });
 
-/** The task's name in bb's title bar, a press on a phone alone. */
-const NAME = `${REGION} button[aria-expanded]:not([data-fold-row]):has(> span.truncate)`;
+/** The row at the top of a phone's page, which names where its press leads. */
+const back = (page, name) => page.locator(`${REGION} nav[aria-label="Back"]`).getByRole('button', { name, exact: true }).filter({ visible: true }).first();
 /** What stands around the sheet: bb's own sidebar has a box to write in as well. */
 const COLUMN = 'aside[aria-label="About the task"]';
 const ROWS = 'aside ol button[data-opens]:visible';
 /** What stands around the sheet: beside it on a wide page, else a press away, as it is at a desk with bb's side panel open. */
-async function around(page, { phone, hit }) {
+async function around(page, { hit }) {
   if ((await page.locator(ROWS).count()) > 0) return;
-  await hit(phone ? page.locator(NAME).filter({ visible: true }).first() : button(page, 'About this task'));
+  await hit(button(page, 'About this task'));
   if (!(await until(async () => (await page.locator(ROWS).count()) > 0))) throw new Error('the stages do not show');
 }
 
@@ -285,9 +285,10 @@ const changeOf = (tools, on) => trial(tools, 'the change, its files and its note
   await field.fill('Say why 15');
   await hit(button(page, 'Keep the note'));
   await see(card, 'a second note does not show');
-  // On a narrow page the file covers the list; bb's side panel makes it narrow at a desk too.
-  if ((await button(page, 'Close the file').count()) > 0) {
-    await hit(button(page, 'Close the file'));
+  // On a narrow page the file covers the list; bb's side panel makes it narrow at a desk too, and a phone's row shuts it.
+  const shut = tools.phone ? back(page, 'The change') : button(page, 'Close the file');
+  if ((await shut.count()) > 0) {
+    await hit(shut);
     await at('/change', 'a closed file');
   }
   const search = page.getByRole('searchbox', { name: 'Find a file' }).or(page.getByLabel('Find a file')).filter({ visible: true }).first();
@@ -329,10 +330,69 @@ const swarmOf = (tools, on, parts) => trial(tools, `a swarm and its parts: ${on}
     await settled(page);
     if (!(await until(async () => pathOf(page).endsWith(`/task/${thread}`) && (await part.count()) > 0))) fault(`Back from ${name} does not show the swarm`);
   }
-}, async () => {
+}, () => setSwarm(tools, on, parts));
+
+/** Makes a task the lead of a swarm, whose parts are these samples beside one that has not begun. */
+async function setSwarm(tools, on, parts) {
   const split = [...Object.keys(parts), 'Till'].map((name) => ({ name, builds: `The ${name.toLowerCase()} reads each price from one list.`, repo: null, owns: [`src/${name.toLowerCase().replace(' ', '-')}`], needs: [] }));
   await tools.set(on, ({ ...tools.task(on), swarm: { branch: 'swarm/walk', split, threads: Object.fromEntries(Object.entries(parts).map(([name, each]) => [name, tools.thread(each)])), startedAt: Date.now() - 3_600_000, landed: [], failedRuns: [] } }));
-});
+}
+
+/**
+ * A phone's way out of a swarm's part: from its sheet, scrolled to its end, from a step's own sheet, and past what is around
+ * the part. A desk has the sidebar and the stages in view, and no such row.
+ */
+const outOf = (tools, lead, part) => trial(tools, `the row back to the swarm: ${lead}`, lead, async (page, fault) => {
+  const { hit, settled } = tools;
+  const [from, to] = [tools.thread(lead), tools.thread(part)];
+  const at = async (path, when) => { if (!(await until(() => pathOf(page).endsWith(`/task/${path}`)))) fault(`${when}: it is at ${pathOf(page)}`); await settled(page); };
+  const { title } = await (await page.request.get(`${new URL(page.url()).origin}/api/v1/threads/${from}`)).json();
+  const open = page.locator('[data-task-page-shows]').getByRole('button', { name: 'Price table', exact: true }).filter({ visible: true }).first();
+  await open.waitFor();
+  if (!tools.phone) { if ((await page.locator('nav[aria-label="Back"]').count()) > 0) fault('a desk draws the row'); return; }
+  await hit(open);
+  await at(to, 'the part');
+  await around(page, tools);
+  await at(`${to}/about`, 'About this task');
+  await hit(page.locator('aside ol button[data-opens="build"]:not([data-small-row]):visible').first());
+  await at(to, 'a stage');
+  const step = page.locator('[data-task-page-shows="build"] li button').filter({ visible: true }).first();
+  const named = (await step.innerText()).trim();
+  await hit(step);
+  await at(`${to}/row/step-0`, 'a step');
+  await page.reload();
+  await settled(page);
+  if ((await page.locator('[data-task-page-shows] [data-sheet]').filter({ visible: true }).getAttribute('aria-label')) !== named) fault('the step does not show its own sheet after a reload');
+  await around(page, tools);
+  await hit(back(page, 'Back to the step'));
+  await at(`${to}/row/step-0`, 'back to the step');
+  await hit(back(page, 'What was done'));
+  await at(to, 'back from a step');
+  await page.locator('[data-task-page-shows] [data-sheet-body]').filter({ visible: true }).first().evaluate((body) => { body.scrollTop = body.scrollHeight; });
+  await hit(back(page, title));
+  await at(from, 'back from the part');
+  await hit(back(page, 'Overview'));
+  if (!(await until(() => pathOf(page).endsWith('/overview')))) fault(`the swarm's row leads to ${pathOf(page)}`);
+}, () => setSwarm(tools, lead, { 'Price table': part }));
+
+/** A part opened first in its window, as a notification opens it: a phone's row leads to its swarm, one level up. */
+const upOf = (tools, on, lead) => trial(tools, 'the row up to the swarm', on, async (page, fault) => {
+  if (!tools.phone) return;
+  const { title } = await (await page.request.get(`${new URL(page.url()).origin}/api/v1/threads/${tools.thread(lead)}`)).json();
+  await tools.hit(back(page, title));
+  if (!(await until(() => pathOf(page).endsWith(`/task/${tools.thread(lead)}`)))) fault(`the row leads to ${pathOf(page)}`);
+}, () => tools.set(on, { ...tools.task(on), part: { lead: tools.thread(lead), branch: 'swarm/walk', name: 'Receipt', repo: null, owns: ['src/receipt'], gives: [], needs: [] } }).then(() => undefined));
+
+/** A chat opened straight from another page: on a phone its row goes back there, and leads to the task the user did not see yet. */
+const chatFromOf = (tools, on) => trial(tools, 'the chat opened from the Overview', on, async (page, fault) => {
+  if (!tools.phone) return;
+  await tools.hit(back(page, 'Overview'));
+  if (!(await until(() => pathOf(page).endsWith('/overview')))) fault(`the row leads to ${pathOf(page)}`);
+  await page.goForward();
+  await tools.settled(page);
+  await tools.hit(button(page, 'The task'));
+  if (!(await until(() => pathOf(page).endsWith(`/task/${tools.thread(on)}`)))) fault(`The task leads to ${pathOf(page)}`);
+}, async () => [`/plugins/visor/task/${tools.thread(on)}/chat`, '/plugins/visor/overview']);
 
 /** The chat over a task and the way back, at each width. */
 const chatOf = (tools, on) => trial(tools, 'the chat and back', on, async (page, fault) => {
@@ -346,7 +406,7 @@ const chatOf = (tools, on) => trial(tools, 'the chat and back', on, async (page,
   await settled(page);
   if (!pathOf(page).endsWith('/chat')) fault('a reload leaves the chat');
   // The desk's narrow page has the press over it, and a wide one under the chat.
-  await hit(phone ? page.locator(NAME).filter({ visible: true }).first() : button(page, /^Task$/));
+  await hit(phone ? back(page, 'Back to the task') : button(page, /^Task$/));
   if (!(await until(async () => pathOf(page).endsWith(`/task/${tools.thread(on)}`) && (await page.locator('[data-task-page-shows]').filter({ visible: true }).count()) > 0))) fault(`the way back leads to ${pathOf(page)}`);
   await page.goBack();
   await settled(page);
@@ -358,7 +418,7 @@ const chatOf = (tools, on) => trial(tools, 'the chat and back', on, async (page,
   const over = page.locator(REGION).getByRole('button', { name: 'Chat', exact: true, pressed: true }).filter({ visible: true }).first();
   await hit(over);
   if (!(await until(() => pathOf(page).endsWith(`/task/${tools.thread(on)}`)))) fault('Chat over the page does not lead back');
-});
+}, async () => [`/plugins/visor/task/${tools.thread(on)}`, '/plugins/visor/overview']);
 
 /**
  * The whole message: no session of the practice bb says more than its sheet does, so the page's read of what the session
@@ -744,9 +804,10 @@ export const screens = {
     ]),
   },
   'task-chat': {
-    reaches: inPlugin('app/TaskPage.tsx', 'app/WholeMessage.tsx', 'app/ShowAction.tsx', 'app/PageTabs.tsx', 'app/ui/Stages.tsx'),
+    reaches: inPlugin('app/TaskPage.tsx', 'app/TaskWay.tsx', 'app/WholeMessage.tsx', 'app/ShowAction.tsx', 'app/PageTabs.tsx', 'app/ui/Stages.tsx'),
     walk: (tools) => each([
       () => chatOf(tools, 'the next step is to start'),
+      () => chatFromOf(tools, 'every step done, no report'),
       () => sends(tools, { name: 'tell Claude', on: 'every step done, no report', steps: async (page) => { await around(page, tools); await tellBox(page).fill('Use the blue one'); }, press: (page) => page.locator(COLUMN).getByRole('button', { name: 'Send', exact: true }).filter({ visible: true }).first(), says: 'Use the blue one' }),
       () => tabsOf(tools, 'accepted, no draft yet'),
       () => wholeOf(tools, 'day-tips'),
@@ -760,7 +821,11 @@ export const screens = {
     walk: (tools) => changeOf(tools, 'the next step is in doing, the session rests'),
   },
   'task-swarm': {
-    reaches: inPlugin('app/swarm.tsx', 'app/StageSheet.tsx', 'read/swarm.ts', 'read/split.ts', 'domains/swarm/'),
-    walk: (tools) => each(['at work on step 1', 'the check refused the report, the session rests'].map((on) => () => swarmOf(tools, on, { 'Price table': 'day-landed', Receipt: 'day-tips' }))),
+    reaches: inPlugin('app/swarm.tsx', 'app/TaskWay.tsx', 'app/route.ts', 'read/trail.ts', 'app/StageSheet.tsx', 'read/swarm.ts', 'read/split.ts', 'domains/swarm/'),
+    walk: (tools) => each([
+      ...['at work on step 1', 'the check refused the report, the session rests'].map((on) => () => swarmOf(tools, on, { 'Price table': 'day-landed', Receipt: 'day-tips' })),
+      () => outOf(tools, 'at work on step 1', 'day-landed'),
+      () => upOf(tools, 'the next step is in doing, the session rests', 'at work on step 1'),
+    ]),
   },
 };

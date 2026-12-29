@@ -35,7 +35,8 @@ The run-task skill (`skills/run-task/SKILL.md`) tells a session what to do at ea
 You work a task on its page (`app/TaskPage.tsx#TaskPage`): a sidebar row links to it, and a thread view of a task
 sends itself on to it (`app/route.ts#useOpenOnPage`), unless a message link or bb's search opened it at a message (`read/page.ts#namesMessage`): that message shows in the thread view. The task's stages (four on a change, three on an answer task, none on a mechanic one) stand at its start, each with one short line
 (`read/parts.ts#partsOf`), and the sheet of one stage beside them (`app/StageSheet.tsx#StageSheet`): what waits on you, or a calm
-sheet that says where the stage stands. A press of three dots, in the facts over the stages or in a phone's title bar, opens a menu: mark the task urgent, leave it for later,
+sheet that says where the stage stands. On a phone a row at the top of the page (`app/TaskWay.tsx#TaskWay`) names the page you came from, and one press goes there: a
+swarm from its part, a stage from one of its steps, else the level above (`read/trail.ts#wayOf`). Its end opens what stands around the sheet. A press of three dots, in the facts over the stages or in a phone's title bar, opens a menu: mark the task urgent, leave it for later,
    pause Claude or end the task (`app/TaskMenu.tsx#TaskMenu`). Under the stages, a task set aside says until when, with Bring it back, and
    a closed one says so (`app/TaskEnds.tsx#TaskEnds`). bb's side panel on the page holds the task's terminals, Info,
 Diff and Messages (`app/PageTabs.tsx#useThreadTerminals`).

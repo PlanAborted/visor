@@ -29,10 +29,7 @@ export function ListTab({ threadId }: ExperimentalThreadTabProps) {
   if (!task) return null;
   const purpose = headOf(task);
   // A press on a stage shows its sheet; a small row's press shows its own part of it.
-  const open = (row: { key: string; opens: ListTabId }) => {
-    openStage(row.opens);
-    selection?.select(row.key);
-  };
+  const open = (row: { key: string; opens: ListTabId }) => openStage(row.opens, row.key);
   return (
     <ColumnBody>
       <TaskFacts threadId={threadId} task={task} closed={closed} />

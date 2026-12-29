@@ -14,7 +14,7 @@ import { faultsOf, type Fault } from "../read/faults";
 import { dayOf, daySaid, endSaid, githubReadAt, nextForYou, opensSaid, questionOf, type Day } from "../read/home";
 import { sinceOf } from "../read/overview";
 import { isBeside, type BesideKind } from "../read/beside";
-import { pagePath, TASK_PAGE_PATH } from "../read/page";
+import { OVERVIEW, pagePath, TASK_PAGE_PATH } from "../read/page";
 import { RowMark, rowSaid } from "../read/row";
 import { isSeen } from "../read/seen";
 import { threadStateOf } from "../read/move";
@@ -39,7 +39,6 @@ import { useLeftAt } from "./visit";
 import { WaitsOnYou } from "./WaitsOnYou";
 import { donePart, WeekParts } from "./Week";
 
-const OVERVIEW = "overview";
 /** The pages behind the Overview, by their address under it. */
 const HomePart = { since: "since", week: "week" } as const;
 

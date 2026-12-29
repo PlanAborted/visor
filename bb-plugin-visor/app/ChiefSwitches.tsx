@@ -20,7 +20,6 @@ import { createBell } from "./bell";
 import { chiefReadSince, useChief } from "./chief";
 import { useRead } from "./data";
 import { shownAtOnce } from "./put-offs";
-import { useWayBack } from "./route";
 import { TaskMenuPress } from "./TaskMenu";
 import { Button, Failed, QuietIcon, sheetInk, sheetType, space, SwitchWord, useAct } from "./ui";
 
@@ -139,23 +138,19 @@ export function AttentionSwitches() {
  */
 export function TaskPageSwitches({ subPath }: PluginNavPanelProps) {
   const navigate = useBbNavigate();
-  const back = useWayBack();
   const compact = useIsCompactViewport();
   if (!compact) return <AttentionSwitches />;
   const threadId = threadOfPage(subPath);
+  // The row at the top of the page leads out of the chat (TaskWay.tsx).
   const inChat = partOfPage(subPath) === PagePart.chat;
   return (
     <span className="flex items-center">
-      <Button
-        kind="quiet"
-      iconOnly
-      aria-label="Chat"
-      aria-pressed={inChat}
-      onClick={() => (inChat ? back(TASK_PAGE_PATH, pagePath(threadId)) : navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, PagePart.chat) }))}
-    >
-      <Icon name="MessageSquare" aria-hidden="true" className="size-5" />
-    </Button>
-    <TaskMenuPress threadId={threadId} />
+      {inChat ? null : (
+        <Button kind="quiet" iconOnly aria-label="Chat" onClick={() => navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, PagePart.chat) })}>
+          <Icon name="MessageSquare" aria-hidden="true" className="size-5" />
+        </Button>
+      )}
+      <TaskMenuPress threadId={threadId} />
     </span>
   );
 }

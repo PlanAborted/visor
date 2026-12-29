@@ -11,7 +11,8 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { notReadSince } from "../read/blind";
 import { isDeferredHold } from "../read/move";
-import { fileOfPage, openingOf, pageAsks, PagePart, pagePath, partOfPage, readsReplaced, TASK_PAGE_PATH, threadOfPage, viewOf, type ChangeFile } from "../read/page";
+import { fileOfPage, openingOf, pageAsks, PagePart, pagePath, partOfPage, readsReplaced, rowOfPage, rowPath, TASK_PAGE_PATH, threadOfPage, viewOf, type ChangeFile } from "../read/page";
+import { ownSheetOf } from "../read/parts";
 import { titleKeysOf } from "../read/tickets";
 import { showsFromTop, type ListTab as ListTabId } from "../read/workflow";
 import { LIFECYCLES, useBlocks, useFirstBecause } from "./chief";
@@ -25,6 +26,7 @@ import { useThreadTerminals } from "./PageTabs";
 import { RowSelector, StageOpener, TELL } from "./panel";
 import { ChangePage } from "./ChangePage";
 import { StageSheet } from "./StageSheet";
+import { TaskWay } from "./TaskWay";
 import { AsOfLine, Blocks, Failed, FirstBecause, frame, mark, PageName, PageWord, space, TaskFrame, TellBox, TellPress, Text, useHeldSign } from "./ui";
 
 /** A second press's flash of the selected item's mark: it dims and comes back twice. */
@@ -44,19 +46,24 @@ const seenAsks = (threadId: string): Set<string> => new Set(JSON.parse(window.lo
 
 export function TaskPage({ subPath }: PluginNavPanelProps) {
   const threadId = threadOfPage(subPath);
+  const compact = useIsCompactViewport();
   if (!threadId) return <Text as="p" className={space.m[6]}>No thread in the address.</Text>;
   // bb keeps the page mounted from one task to the next: each task reads its own view.
-  return <TaskOnPage key={threadId} threadId={threadId} part={partOfPage(subPath)} file={fileOfPage(subPath)} />;
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      {compact ? <TaskWay subPath={subPath} /> : null}
+      <div className="min-h-0 flex-1"><TaskOnPage key={threadId} threadId={threadId} part={partOfPage(subPath)} file={fileOfPage(subPath)} row={rowOfPage(subPath)} /></div>
+    </div>
+  );
 }
 
-function TaskOnPage({ threadId, part, file }: { threadId: string; part: PagePart | null; file: ChangeFile | null }) {
+/** `row`: the small row whose own sheet the address names. A phone has a page for each, so its way back leads to the stage. */
+function TaskOnPage({ threadId, part, file, row }: { threadId: string; part: PagePart | null; file: ChangeFile | null; row: string | null }) {
   const task = useTask(threadId);
   const thread = useThreadState(threadId);
   const closed = useTaskClosed(threadId);
   const navigate = useBbNavigate();
   const compact = useIsCompactViewport();
-  // The page of the change covers the sheet at every width, and on a phone what is around the task and the chat do too.
-  const sheetInView = part === null || (!compact && part !== PagePart.change);
   const terminalsFailed = useThreadTerminals(threadId, task);
   const because = useFirstBecause(threadId);
   const blocks = useBlocks(threadId);
@@ -92,23 +99,37 @@ function TaskOnPage({ threadId, part, file }: { threadId: string; part: PagePart
     setSelected(null);
     setMoves((count) => count + 1);
   };
-  // A press on a row shows its sheet, which stands behind what is around the task in a narrow place.
-  const show = (stage: ListTabId) => {
-    keep(stage);
-    if (part === PagePart.about) go(null);
-  };
-  const select = (key: string) => {
+  const parts = useParts(threadId, task);
+  /** Shows a small row: its own sheet has an address on a phone, and any other row is marked on its stage's sheet. It gives back whether it opened an address. */
+  const select = (key: string): boolean => {
+    setMoves((count) => count + 1);
+    const sheet = compact && task ? ownSheetOf(task, parts, key) : null;
+    if (sheet) {
+      // The way back from it leads to the stage the row stands in.
+      holdStage(sheet.stage);
+      setSelected(null);
+      navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: rowPath(threadId, key), replace: part === PagePart.about });
+      return true;
+    }
     setSelected(key);
     setPresses((count) => count + 1);
-    setMoves((count) => count + 1);
+    return false;
   };
-  const parts = useParts(threadId, task);
+  // A press on a row shows its sheet, which stands behind what is around the task in a narrow place.
+  const show = (stage: ListTabId, key?: string) => {
+    keep(stage);
+    const opened = key !== undefined && select(key);
+    if (!opened && (part === PagePart.about || row !== null)) shut();
+  };
   const inHand = parts.find((each) => each.mark === "stop") ?? parts.find((each) => !["past", "todo"].includes(each.mark)) ?? parts.filter((each) => each.mark === "past").at(-1) ?? parts[0];
   const waitsMessage = !closed && task?.outgoing?.status === "waiting" && !isDeferredHold(task.hold);
   const stages: ListTabId[] = [...parts.map((each) => each.opens), ...(waitsMessage ? (["message"] as const) : []), ...(readsReplaced(task) ? (["answer"] as const) : [])];
-  const view = viewOf(kept, stages, inHand?.opens ?? "intent");
+  const own = task && row !== null ? ownSheetOf(task, parts, row) : null;
+  // The page of the change covers the sheet at every width, and on a phone what is around the task, the chat and a small row's own sheet do too.
+  const sheetInView = (part === null && own === null) || (!compact && part !== PagePart.change);
+  const view = own?.stage ?? viewOf(kept, stages, inHand?.opens ?? "intent");
   // The row the sheet belongs to: the small one pressed, else its stage's own, which for a drafted message is the stage that lists it, or its own on a mechanic task.
-  const chosen = selected ?? parts.find((each) => each.opens === view || each.subs.some((sub) => sub.opens === view))?.key ?? view;
+  const chosen = selected ?? (own ? row : null) ?? parts.find((each) => each.opens === view || each.subs.some((sub) => sub.opens === view))?.key ?? view;
   // On arrival the page takes the press of a new ask itself, once: when the read the arrival starts has landed, as
   // the window's copy may be old, and unless the user touched the page before. It never moves under a reader after that.
   const { status } = useSidebarThreads();
@@ -120,7 +141,7 @@ function TaskOnPage({ threadId, part, file }: { threadId: string; part: PagePart
     if (!task || task === copyOnArrival.current || status !== "ready") return;
     const asks = pageAsks(task, thread);
     const seen = seenAsks(threadId);
-    const opening = arrived.current || part !== null ? null : openingOf(asks, seen);
+    const opening = arrived.current || part !== null || own ? null : openingOf(asks, seen);
     arrived.current = true;
     if (opening) keep(opening.opens);
     const inFront = sheetInView ? (opening?.opens ?? view) : null;
@@ -140,7 +161,7 @@ function TaskOnPage({ threadId, part, file }: { threadId: string; part: PagePart
   useReturn(() => setMoves((count) => count + 1), !waiting.some((ask) => ask.opens === view));
   // A row the user pressed is brought into view itself, and bb keeps the place in a chat.
   const keepsPlace = part === null || part === PagePart.about;
-  const place = useKeptPlace(reads || !task || !keepsPlace ? null : `${TASK_PAGE_PATH}/${threadId}/${part ?? ""}/${view}`, waiting.filter((ask) => ask.opens === view).map((ask) => ask.key).join(), selected === null);
+  const place = useKeptPlace(reads || !task || !keepsPlace ? null : `${TASK_PAGE_PATH}/${threadId}/${part ?? row ?? ""}/${view}`, waiting.filter((ask) => ask.opens === view).map((ask) => ask.key).join(), selected === null);
   // The sheet draws its items as their data arrives: each render marks the selected one, and scrolls to it once a press.
   useEffect(() => {
     const root = openRef.current;
@@ -183,10 +204,10 @@ function TaskOnPage({ threadId, part, file }: { threadId: string; part: PagePart
       <RowSelector.Provider value={{ selected: chosen, select }}>
         <FirstBecause.Provider value={because}>
           <Blocks.Provider value={blocks}>
-          <div className={cn("relative flex h-full min-h-0 flex-col", frame.letters, frame.phoneTop)} onPointerDownCapture={touched} onKeyDownCapture={touched}>
+          <div className={cn("relative flex h-full min-h-0 flex-col", frame.letters)} onPointerDownCapture={touched} onKeyDownCapture={touched}>
             {/* The task's page stays under its change, so the way back finds it where the user left it. */}
             {onChange ? <div className="absolute inset-0 z-20"><ChangePage threadId={threadId} file={file} /></div> : null}
-            {/* On a phone bb's own bar holds these two; a narrow page at a desk has them here. */}
+            {/* On a phone the row at its top and bb's own bar hold these two; a narrow page at a desk has them here. */}
             {compact || onChange ? null : (
               <PageWord>
                 <TellPress aria-pressed={part === PagePart.about} onClick={() => (part === PagePart.about ? shut() : go(PagePart.about))}>About this task</TellPress>
@@ -257,24 +278,10 @@ export function useTaskPageTitle({ subPath }: PluginNavPanelProps): Experimental
   return title ? { title } : null;
 }
 
-/**
- * bb's title bar on the page: the task's name alone. On a phone it is a press that opens what is around the task and
- * comes back, as the sheet has the whole screen there.
- */
+/** bb's title bar on the page: the task's name alone. */
 export function TaskPageTitle({ subPath }: PluginNavPanelProps) {
   const threadId = threadOfPage(subPath);
-  const part = partOfPage(subPath);
-  const navigate = useBbNavigate();
-  const back = useWayBack();
-  const compact = useIsCompactViewport();
   const task = useTask(threadId);
   const whole = useTaskTitle(threadId) ?? "";
-  const title = task ? titleKeysOf(whole, task.keys).rest : whole;
-  if (!compact) return <PageName>{title}</PageName>;
-  const open = part !== null;
-  return (
-    <PageName press={() => (open ? back(TASK_PAGE_PATH, pagePath(threadId)) : navigate.toPluginPanel(TASK_PAGE_PATH, { subPath: pagePath(threadId, PagePart.about) }))} open={open}>
-      {title}
-    </PageName>
-  );
+  return <PageName>{task ? titleKeysOf(whole, task.keys).rest : whole}</PageName>;
 }

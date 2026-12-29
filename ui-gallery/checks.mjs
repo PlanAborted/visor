@@ -36,13 +36,12 @@
 //   draws it too small to read in place, where it must open it full screen instead.
 // - fold: a press that opens something in place (aria-expanded) is not the design system's one fold (app/ui/Fold.tsx,
 //   data-fold-row), or that fold is under 44 px tall or narrower than the place it stands in. A press that names what it
-//   opens (aria-controls: a field, a column) or opens a menu (aria-haspopup), or that stands in bb's title bar (the task's
-//   name, which swaps a narrow page's list and sheet), is no fold.
+//   opens (aria-controls: a field, a column) or opens a menu (aria-haspopup), or that stands in bb's title bar, is no fold.
 // - open fold: a text of an open fold's content is drawn as large and as bold as its title: its reader cannot tell a
 //   title from a line inside it. measureFold holds how it opens: the row and all above it stay, nothing is drawn around it,
 //   and its title stays in view on one line while its content is read.
 // - room: at a phone's two real heights, an ask's sheet leaves its decision under 75 percent of the screen (64 for a one-way act, whose bar holds the row to tick), bb's bar
-//   counted, or more than 12 px empty under its lowest press. A bar that holds a field the user types in is left out.
+//   counted and a task's way back at the top (app/TaskWay.tsx) counted as the decision's, or more than 12 px empty under its lowest press. A bar that holds a field the user types in is left out.
 // - nested: on a sheet, a fold stands in a fold: every part opens one level deep.
 // - twice: a sheet says the same words, 15 letters or more, in two places.
 // - edge: on a phone, words on a sheet start off the one words' edge, or a sign off its own edge before it. What a fold
@@ -184,7 +183,8 @@ export function measureDock(page) {
 /**
  * How much of a phone's screen the first ask's sheet leaves its decision, at each of ASK_HEIGHTS, and the empty px
  * under its lowest press. Empty when no ask is in view or its bar holds a field. The share is
- * of the whole screen, over which the fast gallery keeps the 48 px of bb's own bar empty. The frame is back to its size after.
+ * of the whole screen, over which the fast gallery keeps the 48 px of bb's own bar empty, and the row of a task's way back counts
+ * as the decision's: it stays in view by the user's ask, and its 44 px are no licence for the rest to grow. The frame is back to its size after.
  */
 export function askRooms(page) {
   return page.evaluate((heights) => {
@@ -194,10 +194,11 @@ export function askRooms(page) {
     if (!frame || !bar || bar.querySelector('textarea, input')) return [];
     const bottom = frame.style.bottom;
     // The frame is shortened, not the window: a window that changes its size leaves a phone's next picture drawn twice over.
+    const way = document.querySelector('[data-bb-plugin="visor"] nav[aria-label="Back"]')?.getBoundingClientRect().height ?? 0;
     const rooms = heights.map((height) => {
       frame.style.bottom = `${innerHeight - height}px`;
       const presses = [...bar.querySelectorAll('button, a')].map((each) => each.getBoundingClientRect()).filter((box) => box.height > 0);
-      const room = sheet.querySelector('[data-sheet-body]').getBoundingClientRect().height / height;
+      const room = (sheet.querySelector('[data-sheet-body]').getBoundingClientRect().height + way) / height;
       return { height, act: bar.querySelector('[data-target]') !== null, room: +room.toFixed(3), foot: presses.length === 0 ? 0 : Math.round(height - Math.max(...presses.map((box) => box.bottom))) };
     });
     frame.style.bottom = bottom;
@@ -205,10 +206,8 @@ export function askRooms(page) {
   }, ASK_HEIGHTS);
 }
 
-/** bb's title bar on a page. A task's name in it is a press that swaps the page's list and its sheet, and no fold. */
+/** bb's title bar on a page: what opens in it is no fold. */
 const TITLE_BAR = '[data-testid="app-page-header-content-row"]';
-/** That press, which stands there where the page is too narrow for both: a phone, and a window under 768 px wide. */
-export const PAGE_NAME = `${TITLE_BAR} [data-bb-plugin="visor"] button[aria-expanded]:not([aria-haspopup])`;
 
 /** Opens every closed disclosure inside the plugin's regions, one level deep; gives back how many it opened. */
 export function openDisclosures(page) {

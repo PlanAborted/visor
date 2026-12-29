@@ -1,9 +1,10 @@
 // The four stages as the task's page lists them: one mark and one short line each, on every seeded state.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Task } from "../model/index.js";
+import { taskSchema, type Task } from "../model/index.js";
 import type { ThreadState } from "../read/move.js";
-import { partsOf } from "../read/parts.js";
+import { ownSheetOf, partsOf } from "../read/parts.js";
+import { questionKey, stepKey } from "../read/workflow.js";
 import { SEEDS, seedTask } from "./support/seeds.js";
 
 const NOW = Date.now();
@@ -105,4 +106,14 @@ test("a closed task claims no acceptance and no landing it never had", () => {
   assert.equal(closed("answer")["answer"], "aside: Closed before you read it");
   const early = partsOf({ ...seedTask("answer"), answer: null }, { working: false, pending: false, archived: true }, NOW).find((part) => part.key === "answer")!;
   assert.deepEqual([early.mark, early.say], ["aside", "Closed before an answer"]);
+});
+
+test("a step has a sheet of its own but while it is in hand, and an open question but the one asked now", () => {
+  const step = (title: string, state: string) => ({ title, owner: "claude", state });
+  const branch = (id: string, needs: string[] = []) => ({ id, question: `Which ${id}?`, state: "open", take: "x", needs });
+  const task = taskSchema.parse({ steps: [step("One", "done"), step("Two", "doing"), step("Three", "todo")], interview: { ask: "x", branches: [branch("now"), branch("later", ["now"])], criteria: [] } });
+  const own = (key: string) => ownSheetOf(task, partsOf(task, { working: true, pending: false }, NOW), key)?.stage ?? null;
+  assert.deepEqual([stepKey(0), stepKey(1), stepKey(2)].map(own), ["build", null, "build"]);
+  assert.deepEqual([questionKey("now"), questionKey("later")].map(own), [null, "intent"]);
+  assert.equal(own("built"), null);
 });

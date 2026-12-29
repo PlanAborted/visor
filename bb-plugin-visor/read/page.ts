@@ -12,9 +12,17 @@ export const TASK_PAGE_PATH = "task";
 /** The plugin's id, as bb's routes name it: the page lives at /plugins/<id>/<path>/<thread id>. */
 const PLUGIN_ID = "visor";
 
+/** The plugin's panels as bb's routes name them. */
+export const PLUGIN_PANELS = `/plugins/${PLUGIN_ID}/`;
+
+/** The path of the page over every task. */
+export const OVERVIEW = "overview";
+/** The plugin's panels by their paths, as bb's bar and a way back to them name them. */
+export const PANEL_NAMES: Readonly<Record<string, string>> = { [OVERVIEW]: "Overview", reviews: "Reviews", messages: "Messages", decisions: "Decisions" };
+
 /** The address of a task's page, for a link that opens it in a new tab as the press opens it here. */
 export function taskPageHref(threadId: string): string {
-  return `/plugins/${PLUGIN_ID}/${TASK_PAGE_PATH}/${encodeURIComponent(threadId)}`;
+  return `${PLUGIN_PANELS}${TASK_PAGE_PATH}/${encodeURIComponent(threadId)}`;
 }
 
 /** The thread a page's address names: the first segment of its subPath, which bb keeps percent-encoded. */
@@ -31,6 +39,18 @@ export function partOfPage(subPath: string): PagePart | null {
   const part = subPath.split("/")[1];
   return Object.values(PagePart).find((each) => each === part) ?? null;
 }
+
+/** The part of the address that names one small row of a stage, whose own sheet a phone shows: /<thread id>/row/<key>. */
+const ROW_PART = "row";
+
+/** The key of the row a page's address names; null for any other view. */
+export function rowOfPage(subPath: string): string | null {
+  const [, part, key] = subPath.split("/").map(decodeURIComponent);
+  return part === ROW_PART && key ? key : null;
+}
+
+/** The subPath of one small row's own sheet. bb encodes each segment. */
+export const rowPath = (threadId: string, key: string): string => `${threadId}/${ROW_PART}/${key}`;
 
 /** A file of the task's change, by its repo's name and its path there. */
 export interface ChangeFile {

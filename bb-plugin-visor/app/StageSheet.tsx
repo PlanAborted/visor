@@ -11,7 +11,7 @@ import { currentOf, provenLines } from "../read/interview";
 import { differsToSettle } from "../read/merge";
 import { answerShown, buildSteps, CARD_IN_THREAD, claudeDoes, freeToMerge, goesOnSaid, HELD, hasLanded, isDeferredHold, LANDING_UNSET, LANDS_AFTER, lowerFirst, MoveFact, moveOf, Nobody, progressOf, SETUP_FAILED, SLOT_WAIT, shownPane, stageInHand, stepTimeOf, timedText, waitedSaid, waitsUntil, type Move, type ThreadState } from "../read/move";
 import { readsReplaced } from "../read/page";
-import { landedHow, type Part } from "../read/parts";
+import { landedHow, ownSheetOf, type Part } from "../read/parts";
 import { stepProofOf } from "../read/proof";
 import { plainWords } from "../read/spoken";
 import { reportFound, reportRows } from "../read/report";
@@ -387,7 +387,7 @@ const TO_COME: Record<Exclude<ListTab, "message" | "intent">, string> = {
   answer: "The answer comes here once Claude found it",
   land: "It lands here once you accept the work",
 };
-const OVER: Record<Exclude<ListTab, "message" | "land">, string> = {
+export const OVER: Record<Exclude<ListTab, "message" | "land">, string> = {
   intent: "What you asked for",
   build: "What was done",
   built: "What was checked",
@@ -458,14 +458,9 @@ export function StageSheet({ threadId, task, stage, moves }: { threadId: string;
   const put = useSetAside(threadId, task);
   const asked = useAsked(task, askIn(task, thread, stage), moves);
   const move = moveOf(task, thread);
-  const pressed = task.steps.findIndex((_, index) => stepKey(index) === selected);
-  const step = task.steps[pressed];
-  const { next } = progressOf(task.steps, hasLanded(task));
-  const row = parts.flatMap((each) => each.subs).flatMap((each) => [each, ...(each.folded ?? [])]).find((each) => each.key === selected);
-  // The step in hand is on its stage's own sheet: a press on it shows that one. The next step, not begun, has its own.
-  if (step && (next?.number !== pressed + 1 || row?.mark === "todo")) return <StepSheet threadId={threadId} task={task} index={pressed} step={step} />;
-  const later = task.interview?.branches.find((branch) => questionKey(branch.id) === selected && branch.state === "open" && branch.id !== currentOf(task.interview)?.id);
-  if (later) return <LaterQuestion threadId={threadId} task={task} branch={later} />;
+  const own = selected === null ? null : ownSheetOf(task, parts, selected);
+  if (own?.stage === "build") return <StepSheet threadId={threadId} task={task} index={own.index} step={own.step} />;
+  if (own) return <LaterQuestion threadId={threadId} task={task} branch={own.branch} />;
   const inHand = part.mark === "you" || part.mark === "work" || part.mark === "wait" || part.mark === "stop" || part.mark === "aside";
   // The stage its report waited on is still in hand beside the last one: both say how it ended, with the two ways on.
   if (move.nobody === Nobody.closedThread && inHand) return <UnlandedSheet threadId={threadId} task={task} stage={stage as StageId} />;

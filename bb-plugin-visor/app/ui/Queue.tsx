@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { Mark } from "./Mark";
-import { control, corner, frame, sheetInk, sheetType } from "./tokens";
+import { control, corner, frame, line, sheetInk, sheetType } from "./tokens";
 
 export function SheetRoom({ children }: { children: ReactNode }) {
   return <div className={cn("h-full min-h-0 md:p-4 md:pt-1", frame.letters, frame.phone, frame.phoneTop)}>{children}</div>;
@@ -34,11 +34,22 @@ export function Pager({ place, name, onName, onStep, why = null, stale = null }:
   );
 }
 
+/** `children` is null while the name of the page it leads to is not read: its arrow stands alone. */
 export function BackRow({ children, onClick }: { children: ReactNode; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className={cn("-ml-7 inline-flex min-h-7 cursor-pointer items-center self-start hover:text-foreground max-md:min-h-11", control.focus, sheetType.aside, sheetInk[2])}>
+    <button type="button" aria-label={children === null ? "Back" : undefined} onClick={onClick} className={cn("-ml-7 inline-flex min-h-7 min-w-0 cursor-pointer items-center self-start hover:text-foreground max-md:min-h-11", control.focus, sheetType.aside, sheetInk[2])}>
       <span className="w-7 shrink-0"><Icon name="ChevronLeft" aria-hidden="true" className="size-4 max-md:size-[18px]" /></span>
-      {children}
+      <span className="truncate">{children}</span>
     </button>
+  );
+}
+
+/** The way back over what scrolls on a phone's page, so it stays in view, on a sheet's own edges: with bb's bar it is one head, over one hairline. `children` stands at its end. */
+export function BackBar({ name, onBack, children }: { name: string | null; onBack: () => void; children: ReactNode }) {
+  return (
+    <nav aria-label="Back" className={cn("flex h-11 shrink-0 items-center justify-between gap-3 pr-4 pl-11 [&>:last-child:not(:first-child)]:-mr-1.5 [&>:last-child:not(:first-child)]:shrink-0 [&>:last-child:not(:first-child)]:pr-1.5", line.bottom, frame.letters, frame.phone)}>
+      <BackRow onClick={onBack}>{name}</BackRow>
+      {children}
+    </nav>
   );
 }

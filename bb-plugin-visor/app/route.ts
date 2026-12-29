@@ -2,9 +2,10 @@
 // a task sends itself on to the page (a link from the chief's pane, a notification, a thread mention), unless it opens
 // at a message: the chat inside the page cannot open at one.
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
-import { useBbNavigate } from "@get-bb/plugin-sdk/app";
+import { useBbContext, useBbNavigate } from "@get-bb/plugin-sdk/app";
 import type { Task } from "../model";
-import { namesMessage, TASK_PAGE_PATH } from "../read/page";
+import { namesMessage, PLUGIN_PANELS, TASK_PAGE_PATH } from "../read/page";
+import { entryOf, recorded, stepsTo, type Trail } from "../read/trail";
 
 /**
  * Runs in every thread view, and sends a task's thread on to its page, in place of the thread view in the history so
@@ -19,30 +20,31 @@ export function useOpenOnPage(threadId: string, task: Task | null | undefined): 
   }, [hasTask, threadId, navigate]);
 }
 
-/** The plugin's panels as bb's routes name them. */
-const PANELS = "/plugins/visor/";
+const TRAIL_KEY = "visor:trail";
+/** The pages this window showed (read/trail.ts): a reload keeps them, as the browser keeps its history. */
+export const trailNow = (): Trail => JSON.parse(window.sessionStorage.getItem(TRAIL_KEY) ?? "{}") as Trail;
+export const entryNow = (): number | null => entryOf(window.history.state);
 
-/** The browser's list of what this window opened, which TypeScript's own types do not hold yet. */
-interface Entries {
-  entries: () => readonly { url: string | null }[];
-  currentEntry: { index: number } | null;
-}
-/** The address the browser's own Back leads to; null where it is not known (Safari before 26.2) or is none. */
-function addressBefore(): string | null {
-  const { navigation } = window as { navigation?: Entries };
-  const index = navigation?.currentEntry?.index;
-  const url = navigation && index ? navigation.entries()[index - 1]?.url : null;
-  return url ? decodeURIComponent(new URL(url).pathname) : null;
+/** Keeps each page the window shows, from an overlay that bb draws again on each change of page. */
+export function KeepTrail(): null {
+  useBbContext();
+  useEffect(() => {
+    const at = entryNow();
+    if (at !== null) window.sessionStorage.setItem(TRAIL_KEY, JSON.stringify(recorded(trailNow(), at, decodeURIComponent(window.location.pathname))));
+  });
+  return null;
 }
 
 /**
- * The way back to a page that the user leaves another one for: it goes back where that page is the one before, and else
- * takes the place of the page they leave, so the browser's own Back never returns to what they shut.
+ * The way back to a page that the user leaves another one for: it goes back to that page where the window came from it, over
+ * pages of the same panel or task alone, and else takes the place of the page they leave, so the browser's own Back never
+ * returns to what they shut.
  */
 export function useWayBack(): (panel: string, subPath?: string) => void {
   const navigate = useBbNavigate();
   return (panel, subPath) => {
-    if (addressBefore() === PANELS + (subPath ? `${panel}/${subPath}` : panel)) window.history.back();
+    const by = stepsTo(trailNow(), entryNow(), PLUGIN_PANELS + (subPath ? `${panel}/${subPath}` : panel));
+    if (by) window.history.go(-by);
     else navigate.toPluginPanel(panel, { subPath, replace: true });
   };
 }

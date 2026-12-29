@@ -101,11 +101,11 @@ export function ChangeRow({ path, word, counts, chosen, read, notes, onOpen }: {
 const ICON_PRESS = cn("grid size-7 shrink-0 cursor-pointer place-items-center max-md:size-11", corner.row, control.focus, frame.hover, sheetInk[2]);
 
 /** One file, under its name, which stays in view: its lines scroll, and the files before and after it stand at the foot. */
-export function ChangeFile({ path, word, counts, wrap, onWrap, onClose, foot, children }: { path: string; word: string | null; counts: { added: number; removed: number }; wrap: boolean; onWrap: () => void; onClose: () => void; foot: ReactNode; children: ReactNode }) {
+export function ChangeFile({ path, word, counts, wrap, onWrap, onClose, foot, children }: { path: string; word: string | null; counts: { added: number; removed: number }; wrap: boolean; onWrap: () => void; /** Null where the way back over the page shuts the file. */ onClose: (() => void) | null; foot: ReactNode; children: ReactNode }) {
   return (
     <section data-change-file={path} aria-label={path} className="flex min-h-0 flex-1 flex-col">
-      <header className={cn("flex min-h-[52px] shrink-0 items-center gap-2 py-1 pr-2 pl-1.5 @3xl/change:pl-5", line.bottom)}>
-        <button type="button" aria-label="Close the file" onClick={onClose} className={cn(ICON_PRESS, "@3xl/change:hidden")}><Icon name="X" aria-hidden="true" className="size-[18px]" /></button>
+      <header className={cn("flex min-h-[52px] shrink-0 items-center gap-2 py-1 pr-2 @3xl/change:pl-5", onClose ? "pl-1.5" : "pl-4", line.bottom)}>
+        {onClose ? <button type="button" aria-label="Close the file" onClick={onClose} className={cn(ICON_PRESS, "@3xl/change:hidden")}><Icon name="X" aria-hidden="true" className="size-[18px]" /></button> : null}
         <h3 className={cn("min-w-0 flex-1 font-semibold [overflow-wrap:anywhere]", sheetType.aside, sheetInk[1])}>
           {nameOf(path)}{word ? <span className={cn("font-normal", sheetInk[2])}> {word}</span> : null}
           {folderOf(path) ? <span className={cn("block font-normal", sheetInk[2])}>{folderOf(path)}</span> : null}

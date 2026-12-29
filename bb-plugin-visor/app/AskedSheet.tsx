@@ -8,7 +8,7 @@ import type { DecisionRecord, Task } from "../model";
 import type { AskKind } from "../read/asks";
 import { askedItem, didOf, Pressed, readAt, recordOfPress, takesBack, wordAhead, type Did } from "../read/did";
 import { isBeside } from "../read/beside";
-import { pageAsks } from "../read/page";
+import { OVERVIEW, pageAsks } from "../read/page";
 import { clockOf } from "../read/time";
 import { askSheet } from "./asks";
 import { useWaits } from "./chief";
@@ -17,7 +17,6 @@ import { useNow, useRecords, useTaskClosed, useThreadState } from "./data";
 import { StageOpener } from "./panel";
 import { Button, DecidedSheet, DidBar, NextPress, useAct, WordAhead, type Decided, type MarkName } from "./ui";
 
-const OVERVIEW = "overview";
 const MARKS: Record<Pressed, MarkName> = { [Pressed.yes]: "ok", [Pressed.back]: "work", [Pressed.no]: "past" };
 
 /** An ask as the page last showed it live. */
