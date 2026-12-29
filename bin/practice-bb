@@ -50,8 +50,9 @@ APP="$HOME/.local/share/bb-app/node_modules/bb-app"
 [ -f "$APP/dist/bb-app.js" ] || { echo "practice-bb: no bb on this laptop (run bin/setup-bb first)" >&2; exit 1; }
 
 # The bb command of this bb's version, pointed at it instead of the daily one. BB_CLI, set in a bb session, would
-# make it re-exec to the desktop app's CLI.
-practice() { env -u BB_CLI BB_SERVER_URL="$URL" BB_HOST_DAEMON_PORT="$DAEMON_PORT" node "$APP/dist/bb.js" "$@"; }
+# make it re-exec to the desktop app's CLI. The CLI signs in with the key in this bb's data folder: a copy of a bb that
+# requires a sign-in refuses it otherwise.
+practice() { env -u BB_CLI BB_DATA_DIR="$DATA" BB_SERVER_URL="$URL" BB_HOST_DAEMON_PORT="$DAEMON_PORT" node "$APP/dist/bb.js" "$@"; }
 answers() { curl --silent --output /dev/null --max-time 3 "$URL"; }
 # bb and its daemon listen on 127.0.0.1, so a connect there tells a taken port.
 listens() { nc -z 127.0.0.1 "$1" > /dev/null 2>&1; }
@@ -80,19 +81,17 @@ prune_stale() {
 # and the visor plugin's Slack link. The visor plugin stays on to be tried: its own schedules and landing resume still
 # run, and their host calls name the daily host, which this bb never reaches.
 INERT_PLUGINS="'automations','scheduled-send','workflows','push-notifications'"
-# The SQL that records the user's choice to keep each plugin that is off, off. bb 0.52 keeps that choice in
-# user_plugin_choices; bb 0.51 keeps it in plugins, as enabled_follows_default = 0. A copy that holds neither is a
-# schema this script does not know, and nothing would keep its plugins off, so it fails.
+# The SQL that records the user's choice to keep each plugin that is off, off. bb keeps that choice in
+# user_plugin_choices. A copy without that table is a schema this script does not know, and nothing would keep its
+# plugins off, so it fails.
 keep_off() {
     local db="$DATA/bb.db"
     if [ "$(sqlite3 "$db" "select count(*) from sqlite_master where type = 'table' and name = 'user_plugin_choices'")" = 1 ]; then
         echo "insert into user_plugin_choices (plugin_id, removed_at, enabled, updated_at)
             select id, null, 0, cast(strftime('%s') as integer) * 1000 from plugins where enabled = 0
             on conflict (plugin_id) do update set enabled = 0, updated_at = excluded.updated_at;"
-    elif [ "$(sqlite3 "$db" "select count(*) from pragma_table_info('plugins') where name = 'enabled_follows_default'")" = 1 ]; then
-        echo "update plugins set enabled_follows_default = 0 where enabled = 0;"
     else
-        echo "practice-bb: the copy of $1 has neither a user_plugin_choices table nor plugins.enabled_follows_default, so nothing keeps its plugins off" >&2
+        echo "practice-bb: the copy of $1 has no user_plugin_choices table, so nothing keeps its plugins off" >&2
         return 1
     fi
 }

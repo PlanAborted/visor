@@ -25,7 +25,7 @@
   },
   "dependencies": {
     "@fontsource/inter": "5.3.0",
-    "@get-bb/plugin-sdk": "0.6.245",
+    "@get-bb/plugin-sdk": "0.6.343",
     "fontkit": "2.0.4",
     "zod": "^4.6.5"
   },

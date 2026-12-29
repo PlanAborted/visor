@@ -2,7 +2,8 @@
 # setup-bb and the plugin id's move: on a laptop that still has the plugin work, --check and the landing's own apply
 # (SETUP_BB_FROM_HOOK) only say the move waits, and a run of the user's runs bin/move-plugin-id --apply and stops when
 # the move fails. A run fails on a tool, context file or project command script the plugin's running settings name that
-# is not on the laptop.
+# is not on the laptop. Beside the desktop app, the bb of visor's checks moves to the pinned version, with no login
+# service, and waits while a practice bb runs from it.
 # bb, the desktop app and the move are stand-ins.
 # Run: bin/setup-bb.test.sh
 set -uo pipefail
@@ -12,9 +13,11 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 repo="$tmp/repo"
 # setup-bb puts ~/.bb/bin first on PATH: the stand-in bb sits there, in a home of the test's own.
-mkdir -p "$repo/bin" "$repo/settings" "$repo/bb-plugin-visor" "$tmp/app" "$tmp/home/.bb/bin"
+mkdir -p "$repo/bin" "$repo/settings" "$repo/bb-app" "$repo/bb-plugin-visor" "$tmp/app" "$tmp/home/.bb/bin"
 cp "$src" "$repo/bin/setup-bb"
 echo '{}' > "$repo/settings/default.json"
+echo '{"dependencies":{"bb-app":"2.0.0"}}' > "$repo/bb-app/package.json"
+echo '{"lock":"2.0.0"}' > "$repo/bb-app/package-lock.json"
 git -C "$repo" init -q && git -C "$repo" config core.hooksPath .githooks
 touch "$tmp/server"
 
@@ -85,6 +88,44 @@ check "it says nothing of a move" [ -z "$(grep -i 'move' "$tmp/out")" ]
 setup WORK=1 MOVED=1
 check "a move that passes says so" grep -q "Moved the plugin's records to the id visor" "$tmp/out"
 check "and goes on to find visor installed from the repo" grep -q "The visor plugin is installed from" "$tmp/out"
+
+# The bb of visor's checks beside the desktop app. The stand-in npm installs the bb its folder's lockfile names.
+cat > "$HOME/.bb/bin/npm" <<'SH'
+#!/bin/sh
+[ -n "${NPM_FAILS:-}" ] && exit 1
+mkdir -p node_modules/.bin node_modules/bb-app/dist
+cp package-lock.json node_modules/installed
+printf '#!/bin/sh\n' > node_modules/.bin/bb; chmod +x node_modules/.bin/bb
+SH
+printf '#!/bin/sh\necho "$*" >> "%s/launchd-calls"\n' "$tmp" > "$HOME/.bb/bin/launchctl"
+chmod +x "$HOME/.bb/bin/npm" "$HOME/.bb/bin/launchctl"
+pinned="$HOME/.local/share/bb-app"
+setup MOVED=1
+check "a laptop with no bb of visor's checks gets none" [ ! -e "$pinned" ]
+
+mkdir -p "$pinned/node_modules/bb-app/dist"
+echo '{"lock":"1.0.0"}' > "$pinned/package-lock.json"
+echo 'setTimeout(() => {}, 60000);' > "$pinned/node_modules/bb-app/dist/bb-app.js"
+MODE=--check setup MOVED=1
+check "--check says it would move to the pinned version" grep -q "missing: the bb of visor's checks at the pinned version 2.0.0" "$tmp/out"
+check "--check installs nothing" [ ! -e "$pinned/node_modules/installed" ]
+# A fenced practice bb runs from it through a link in its own home.
+mkdir -p "$tmp/fenced/.local/share" && ln -s "$pinned" "$tmp/fenced/.local/share/bb-app"
+node "$tmp/fenced/.local/share/bb-app/node_modules/bb-app/dist/bb-app.js" & running=$!
+until pgrep -f "$tmp/fenced/.local/share/bb-app/node_modules/bb-app/dist/bb-app.js" > /dev/null; do sleep 0.1; done
+setup MOVED=1
+check "while a practice bb runs from it, it is left as it is" [ "$(cat "$pinned/package-lock.json")" = '{"lock":"1.0.0"}' -a ! -e "$pinned/node_modules/installed" ]
+check "it says the next run moves it, and goes on" [ "$(grep -c -e "moves to 2.0.0 on the next run" -e "The visor plugin is installed from" "$tmp/out")" = 2 ]
+kill "$running"; wait "$running" 2> /dev/null
+setup MOVED=1 NPM_FAILS=1
+check "an install that fails is said, and the rest of the run goes on" [ "$(grep -c -e "npm ci failed in" -e "The visor plugin is installed from" "$tmp/out")" = 2 ]
+setup MOVED=1
+check "the run after a failed install brings it to the pinned version" cmp -s "$repo/bb-app/package-lock.json" "$pinned/node_modules/installed"
+check "with no login service" [ ! -e "$tmp/launchd-calls" -a ! -e "$HOME/Library/LaunchAgents" ]
+rm "$pinned/node_modules/installed"
+setup MOVED=1
+check "a run at the pinned version installs nothing" [ ! -e "$pinned/node_modules/installed" ]
+rm -r "$pinned" "$HOME/.bb/bin/npm" "$HOME/.bb/bin/launchctl"
 
 # The paths the plugin's running settings name: its tools and its context files, each on this laptop or named.
 pin=0123456789abcdef0123456789abcdef01234567

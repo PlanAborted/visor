@@ -2,11 +2,11 @@
 // for its end. Every view draws from this one, so all of them name one moment and turn at once. No React here.
 import { reasonOf } from "./ui/reason.js";
 
-/** A shorter outage is not said: bb replaces a socket the phone cut in 1.5 s after the return to it (bb 0.52's own wait). */
+/** A shorter outage is not said: bb replaces a socket the phone cut in 1.5 s after the return to it (bb 0.52.1's own wait). */
 const QUIET_S = 2;
 /**
  * In view this long, an outage is no longer a phone that reconnects: on a network that does not answer, three whole tries
- * of bb end in 31.5 s (10 s each, with its pauses of 0.5 and 1 s between them; read in bb 0.52's code).
+ * of bb end in 31.5 s (10 s each, with its pauses of 0.5 and 1 s between them; read in bb 0.52.1's code).
  */
 const LONG_S = 32;
 const SECOND_MS = 1000;

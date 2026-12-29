@@ -7,6 +7,11 @@
 # every package is the exact one recorded there, checked against its checksum, and nothing moves
 # to a newer version until that lockfile does. bb's own in-app updates are off there.
 #
+# visor's own checks (bin/practice-bb, bin/ui-gallery) run on that pinned bb too, beside the desktop app. A laptop with
+# the app that holds one has it brought to the pinned version, with no service. One that holds none gets none, as
+# bin/practice-bb and bin/ui-gallery take the app's bb there. bin/practice-fence needs the pinned one: make the folder
+# ~/.local/share/bb-app, and the next run fills it.
+#
 # Then, on either: build and install the plugin from this repo, apply the laptop's settings profile
 # (settings, with the private layer's and the laptop's own over it). Every step looks first and does nothing when it
 # is already done, so bin/install runs it on every run.
@@ -63,6 +68,33 @@ CHECK=false
 
 answers() { curl --silent --output /dev/null --max-time 3 "$SERVER"; }
 
+PINNED_VERSION=$(jq -r '.dependencies["bb-app"]' "$REPO/bb-app/package.json")
+# Installed means: the lockfile it was installed from is the one in visor.
+pinned_is_current() { cmp -s "$REPO/bb-app/package-lock.json" "$PINNED/package-lock.json" && [ -x "$PINNED/node_modules/.bin/bb" ]; }
+# Whether a bb runs from the folder, a fenced practice bb (bin/practice-fence) through a link in its own home included.
+runs_from_pinned() {
+    local script="/node_modules/bb-app/dist/bb-app.js" line
+    while read -r line; do
+        line="${line%%"$script"*}"
+        [ "/${line##* /}" -ef "$PINNED" ] && return 0
+    done < <(pgrep -fl -- "/bb-app$script")
+    return 1
+}
+# A failed install leaves no lockfile, so the next run tries again.
+install_pinned() {
+    todo "Installing bb $PINNED_VERSION from its lockfile..."
+    mkdir -p "$PINNED"
+    if cp "$REPO/bb-app/package.json" "$REPO/bb-app/package-lock.json" "$PINNED/" && (cd "$PINNED" && npm ci --no-audit --no-fund --silent); then
+        ok "Installed bb in $PINNED"
+    else
+        rm -f "$PINNED/package-lock.json"
+        todo "npm ci failed in $PINNED. Run it there by hand to see why."
+        return 1
+    fi
+}
+
+FAILED=0
+
 # 1. This repo's own git hooks (.githooks): one refuses a move of main from a bb session's shell, so only the
 #    visor plugin's landing, the user's Go press and the user's terminal make it.
 if [ "$(git -C "$REPO" config --get core.hooksPath)" = ".githooks" ]; then
@@ -82,6 +114,19 @@ if [ -d "$DESKTOP_APP" ]; then
         exit 1
     fi
     ok "bb (the desktop app) answers at $SERVER"
+
+    # The bb of visor's checks. A bb that runs from the folder loads files as it goes, so an install waits for its end.
+    if [ ! -d "$PINNED" ]; then
+        :
+    elif pinned_is_current; then
+        ok "The bb of visor's checks is at the pinned version ($PINNED_VERSION)"
+    elif [ "$CHECK" = true ]; then
+        todo "missing: the bb of visor's checks at the pinned version $PINNED_VERSION (would run npm ci in $PINNED)"
+    elif runs_from_pinned; then
+        todo "The bb of visor's checks moves to $PINNED_VERSION on the next run: a practice bb runs from $PINNED now."
+    else
+        install_pinned || FAILED=1
+    fi
 else
     BB=("$PINNED/node_modules/.bin/bb")
     NODE="$HOME/.local/share/fnm/aliases/default/bin/node"
@@ -91,28 +136,15 @@ else
         exit 1
     fi
 
-    # Installed means: the lockfile it was installed from is the one in visor.
-    if cmp -s "$REPO/bb-app/package-lock.json" "$PINNED/package-lock.json" && [ -x "${BB[0]}" ]; then
-        ok "bb is installed at the pinned version ($(jq -r '.dependencies["bb-app"]' "$REPO/bb-app/package.json"))"
+    if pinned_is_current; then
+        ok "bb is installed at the pinned version ($PINNED_VERSION)"
         CHANGED=false
     elif [ "$CHECK" = true ]; then
         todo "missing: bb at the pinned version (would run npm ci in $PINNED)"
         exit 0
     else
-        todo "Installing bb $(jq -r '.dependencies["bb-app"]' "$REPO/bb-app/package.json") from its lockfile..."
-        mkdir -p "$PINNED"
-        # The lockfile is copied last: a failed install is tried again on the next run.
-        cp "$REPO/bb-app/package.json" "$PINNED/package.json"
-        cp "$REPO/bb-app/package-lock.json" "$PINNED/package-lock.install"
-        if (cd "$PINNED" && cp package-lock.install package-lock.json && npm ci --no-audit --no-fund --silent); then
-            rm -f "$PINNED/package-lock.install"
-            ok "Installed bb in $PINNED"
-            CHANGED=true
-        else
-            rm -f "$PINNED/package-lock.json" "$PINNED/package-lock.install"
-            todo "npm ci failed in $PINNED. Run it there by hand to see why."
-            exit 1
-        fi
+        install_pinned || exit 1
+        CHANGED=true
     fi
 
     # The service: bb at login, restarted if it stops, never updating itself.
@@ -230,8 +262,6 @@ else
         exit 1
     fi
 fi
-
-FAILED=0
 
 # show-tell, the utility behind the visor plugin's Show press, built where the desktop app runs: it
 # records the Mac's screen and brings bb back to the front. Its source is its own public repo, cloned

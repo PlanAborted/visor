@@ -26,7 +26,7 @@ It also covers the ticket trackers, your projects in bb and the settings of each
 | What | Where | Why |
 |---|---|---|
 | Homebrew, bb, Claude Code, the tools in the [Brewfile](../Brewfile), Node with npm | Homebrew and fnm, versions in [bin/install](../bin/install) | the tools visor calls. Homebrew's own installer runs through `curl ... \| bash` only when brew is missing |
-| A pinned bb, only on a Mac where a bb already answers and the desktop app is not installed | `~/.local/share/bb-app`, run at login by a launchd service in `~/Library/LaunchAgents`, its page patched by [bb-app/patch-page.mjs](../bb-app/patch-page.mjs) | bb at the version this repo's [bb-app](../bb-app/) lockfile names, restarted when it stops |
+| A pinned bb, only on a Mac where a bb already answers and the desktop app is not installed | `~/.local/share/bb-app`, run at login by a launchd service in `~/Library/LaunchAgents`, its page patched by [bb-app/patch-page.mjs](../bb-app/patch-page.mjs) | bb at the version this repo's [bb-app](../bb-app/) lockfile names, restarted when it stops. On a Mac with the desktop app, a folder already there is brought to that version for visor's own checks, with no service |
 | The `bb` command | on your PATH, linked by bb | the plugin's and the guards' calls to bb |
 | The visor plugin | installed in bb from [bb-plugin-visor/](../bb-plugin-visor/), built with `npm ci` from its lockfile, with the install scripts npm allows | tasks, the chief, the panes |
 | The plugin's settings | in bb, from [settings/default.json](../settings/default.json), your layer and `settings/local.json` | set at the first install, and again when one of those files changes |

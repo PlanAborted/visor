@@ -1,6 +1,7 @@
 # What bb's plugin kit lets visor draw and do
 
-Read on 23 December 2026: the plugin kit's own references and types (`@get-bb/plugin-sdk` 0.6.245, bb 0.52.0) and visor's code. Fact unless the line says ours.
+Read on 23 December 2026: the plugin kit's own references and types (`@get-bb/plugin-sdk` 0.6.245, bb 0.52.0) and visor's code.
+Read again on 29 December 2026 in the source of bb 0.52.1 (`@get-bb/plugin-sdk` 0.6.343): every name below is still there, and the new parts that visor could use are named. Fact unless the line says ours.
 
 ## What it means for visor
 
@@ -23,12 +24,14 @@ Read on 23 December 2026: the plugin kit's own references and types (`@get-bb/pl
 | The sidebar's list | `experimental_threadList` | Every row and group. Not the navigation nor the footer | Yes |
 | The sidebar on one page only | `experimental_sidebar` | A list of the page's own in place of the threads | No |
 | The rail | `experimental_sidebarNavigation` | Its rows | Yes, to leave out New thread |
-| The side panel | `experimental_tab`, `experimental_useAppPanel` | Tabs of its own, opened and shut from the page | Yes |
+| The side panel | `experimental_tab`, `experimental_useAppPanel` | Tabs of its own, opened and shut from the page. Since bb 0.52.1 an open tab can change its title, status and icon (`usePresentation`), act when it is closed (`onClose`), and stand in every side panel bb shows (`context: { kind: "panel" }`) | Yes, none of the three new parts |
 | A line in the chat | `messageDirective` | A component in place of a line the agent writes | The task's line, the chief's line |
+| A tool call's row in the chat | `experimental_timelineRenderer` with `ownsTool` (bb 0.52.1) | What a press on the row unfolds, for visor's own tools only and whichever agent runs the thread (`callId` names the call). The line above it stays bb's, and so does the whole row in bb's phone app | No |
 | The chat itself | `ThreadChat` | bb's whole chat inside the page: full, compact, or the text alone | Yes, in the task page |
 | The box to write | `composer.customize`, `experimental_registerCommand` | A press and a command in bb's box | Show, /show |
 | Over the app | `experimental_appOverlay` | A dialog, or work with no view | The date to defer to, the start on the Overview |
 | A menu or a press on a thread | `experimental_threadAction` | A row in its menu, a press in its header | Defer, Hold, the three priorities, the switches |
+| Tools that differ per thread | `experimental_registerToolSource` (bb 0.52.1) | A list of tools worked out for each thread as its session starts, beside `registerTool`, which gives the same tools to all | No |
 | A notification | `notifications.send` | Title (80 letters), body (180), the thread it opens | Yes |
 
 A page is drawn at any width and told when it is on a phone. Dialogs become a sheet from the bottom there by themselves. Live reads refresh when the server says a record
@@ -38,6 +41,9 @@ changed, and a write can show its result before the server answers, then take it
 
 - Put a press inside a notification, or have it open anything but a thread.
 - Draw in bb's own bars beyond the places above: the rail's width, the side panel's frame, the strip of tabs, the phone's sheet for the sidebar.
+- Name its tools in the chat of a Claude thread. A tool's `presentation` gives a label, and bb's Claude provider drops it on the way
+  (`plugins/provider-claude-code/src/session-params.ts#buildInternalSessionParams`, the same in 0.52.0 and 0.52.1), so the row's header says the tool's raw name.
+- Close an open menu on Back: bb's menus add no step to the page's history.
 - Set a colour or a font of its own.
 - Know that a person looked away. It knows which page is open, and when a thread was last read (`lastReadAt`).
 - Run while bb is shut: notifications come from bb's server on the laptop.

@@ -8,7 +8,7 @@ set -uo pipefail
 
 here="$(cd "$(dirname "$0")/.." && pwd)"
 fence="$here/bin/practice-fence"
-[ -f "$HOME/.local/share/bb-app/node_modules/bb-app/dist/bb-app.js" ] || { echo "practice-fence.test: no pinned bb on this laptop (run bin/setup-bb), so the fence is not proven" >&2; exit 1; }
+[ -f "$HOME/.local/share/bb-app/node_modules/bb-app/dist/bb-app.js" ] || { echo "practice-fence.test: no pinned bb on this laptop (make the folder ~/.local/share/bb-app, then run bin/setup-bb), so the fence is not proven" >&2; exit 1; }
 tmp=$(mktemp -d)
 port=""
 trap '[ -z "$port" ] || "$fence" close "$port" 2> /dev/null; rm -rf "$tmp"' EXIT

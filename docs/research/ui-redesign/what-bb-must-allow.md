@@ -1,7 +1,7 @@
 # What each change needs: the plugin's screens, its rules, its sessions, or bb
 
 Every change of the redesign, with the part of visor it stands on today and what is missing. Read on 23 December 2026 in visor's code and in bb's plugin kit
-(`@get-bb/plugin-sdk` 0.6.245, bb 0.52.0). A file is named as `file#symbol`, from the plugin's folder. A script checked that each one exists.
+(`@get-bb/plugin-sdk` 0.6.245, bb 0.52.0). Section 5 and the wishes were read again on 29 December 2026 in the source of bb 0.52.1 (`@get-bb/plugin-sdk` 0.6.343): it takes nothing away. A file is named as `file#symbol`, from the plugin's folder. A script checked that each one exists.
 
 ## What it means for visor
 
@@ -9,7 +9,7 @@ Every change of the redesign, with the part of visor it stands on today and what
 2. **A third of the changes are screens and words only.** The facts are stored and read today. They stand in the wrong place, or are said in the plugin's words.
 3. **The rest is visor's own work:** ten changes need a new reading of what is stored, twelve change a rule of the state machine, and six ask a session to write something it does not write today.
 4. **The six for the sessions decide how good it reads.** A sheet can only show one short reason and one seen value if a session writes them as such. This is the part that a mockup hides best.
-5. **Two wishes would need bb. The redesign asks for neither:** an answer inside a notification, and a notification that opens one ask among several of the same task.
+5. **Two wishes would need bb. The redesign asks for neither:** an answer inside a notification, and a notification that opens one ask among several of the same task. bb 0.52.1 brings neither.
 
 ## 1. Screens and words only
 
@@ -92,6 +92,7 @@ What it needs: a field of a tool, its description, and the run-task skill. The p
 | The sidebar's list | Named experimental | The rows. If bb takes it away, the Overview holds the same list |
 | The title bar's controls | Yes | The two switches |
 | The side panel's tabs | Named experimental | The chief's sheet beside its chat. The same sheet stands on the Overview |
+| The body of a tool call's row in the chat (since bb 0.52.1) | Named experimental | Nothing yet. It could show a task's card in place of a tool's raw answer |
 | Notifications | Yes | A title of 80 letters, a body of 180, the thread it opens |
 | Colours | The theme's variables only | Four inks and five signal colours, all taken from the theme |
 

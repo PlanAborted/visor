@@ -226,12 +226,10 @@ const PROVISIONING = "provisioning";
 /** The environment status under which bb's status message says why the setup failed and how to recover it. */
 const ENVIRONMENT_ERROR = "error";
 
-type SetupThread = { id: string; environmentId: string | null; runtime?: object };
-/** An environment's status message: bb 0.51 sends it, and the SDK's type does not name it yet. */
-type EnvironmentMessage = { status: string; statusMessage?: string | null };
+type Thread = Awaited<ReturnType<BbPluginApi["sdk"]["threads"]["get"]>>;
+type SetupThread = Pick<Thread, "id" | "environmentId" | "runtime">;
 
-/** Whether bb could not set up a thread's workspace. bb 0.51 sends runtime.failure, and the SDK's type does not name it yet. */
-const setupFailedOn = (thread: SetupThread): boolean => (thread.runtime as { failure?: string | null } | undefined)?.failure === PROVISIONING;
+const setupFailedOn = (thread: Pick<Thread, "runtime">): boolean => thread.runtime.failure === PROVISIONING;
 
 export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
   const { notice, readTask, updateTask } = deps;
@@ -506,7 +504,7 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
       return false;
     }
     if (task.setupFailed?.told) return true;
-    const environment: EnvironmentMessage | null = thread.environmentId ? await bb.sdk.environments.get({ environmentId: thread.environmentId }) : null;
+    const environment = thread.environmentId ? await bb.sdk.environments.get({ environmentId: thread.environmentId }) : null;
     const reason = (environment?.status === ENVIRONMENT_ERROR ? environment.statusMessage : null) || error || "bb gave no reason.";
     // The write claims the notice, so two reads at once tell the chief once.
     let claimed = false;

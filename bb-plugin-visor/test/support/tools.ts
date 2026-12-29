@@ -81,11 +81,13 @@ export const WORK_PLUGIN_THREAD = "thr_work_plugin";
 
 /**
  * A test's fake bb SDK over what every plugin start needs: bb's personal project and the Visor plugin thread, which
- * the kernel sends each notice from, and a thread's storage on this machine. The test's own stubs come first.
+ * the kernel sends each notice from, and a thread's storage on this machine. The test's own stubs come first. bb sends a
+ * runtime with every thread it gives, so a test's thread without one gets one that did not fail.
  */
 export function fakeSdk(given: CreateFakePluginHostOptions["sdk"] = {}): never {
   const sdk = given as { threads?: Record<string, unknown>; plugins?: Record<string, unknown>; projects?: { list?: (args?: { includePersonal?: boolean }) => Promise<unknown[]> } };
   const listed = sdk.projects?.list;
+  const get = sdk.threads?.get as ((args: unknown) => Promise<object>) | undefined;
   return {
     ...sdk,
     plugins: { ...INSTALLED_HERE, ...sdk.plugins },
@@ -103,6 +105,7 @@ export function fakeSdk(given: CreateFakePluginHostOptions["sdk"] = {}): never {
       update: async ({ threadId, title }: { threadId: string; title: string }) => ({ id: threadId, title }),
       queuedMessages: { list: async () => [] },
       ...sdk.threads,
+      ...(get ? { get: async (args: unknown) => ({ runtime: { failure: null }, ...(await get(args)) }) } : {}),
     },
   } as never;
 }
