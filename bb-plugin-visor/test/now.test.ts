@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import { NOW_CHANGED, taskSchema } from "../model/index.js";
-import { countedNow, foldEvent, longNowOf, nowAt, nowOf, runsSaid, startFold, type ThreadEvent } from "../read/now.js";
+import { countedNow, foldEvent, longNowOf, nowAt, nowOf, runsSaid, startFold, type ThreadEvent, liveLineOf } from "../read/now.js";
 import type { Move } from "../read/move.js";
 import { atStep } from "../read/row.js";
 import { createNow } from "../domains/sessions/now.js";
@@ -328,4 +328,41 @@ test("between two acts of a turn no background command is said to hold Claude, a
   assert.deepEqual(said(events), [["The nightly test run on main", null, "This command still runs, for 12 min"]]);
   const helper: ThreadEvent = { seq: 4, type: "item/started", createdAt: 4, data: { item: { type: "delegation", id: "d1", label: "Prior art" } } };
   assert.equal(said([...events, helper])[0]?.[2], "Claude waits for this helper, for 12 min");
+});
+
+const M = 60_000;
+/** A turn from 0 on, whose events the test gives. */
+const inTurn = (...events: ThreadEvent[]) => nowAt([{ seq: 1, type: "turn/started", createdAt: 0 }, ...events], 60 * M);
+const runs = (seq: number, at: number): ThreadEvent => ({ seq, type: "item/started", createdAt: at, data: { item: { type: "commandExecution", id: `c${seq}`, command: "npm test" } } });
+const background = (seq: number, description: string, taskType = "local_bash"): ThreadEvent => ({ seq, type: "item/started", createdAt: seq * M, data: { item: { type: "backgroundTask", id: `b${seq}`, description, taskType } } });
+const ended = (seq: number): ThreadEvent => ({ seq, type: "turn/completed", createdAt: seq * M });
+
+test("a chat's line says the turn's latest thought with the turn's clock, and never one it cannot tell", () => {
+  const thinking = (text: string) => ({ waits: false, text, notYours: false, since: 0 });
+  assert.deepEqual(liveLineOf(inTurn(), null, M), thinking("Thinking"));
+  assert.deepEqual(liveLineOf(inTurn(thinks(2, ["Next is the total."])), null, M), thinking("Next is the total."));
+  assert.deepEqual(liveLineOf(inTurn(thinks(2, ["Next is the total."]), thinks(3, ["Then the tips."])), null, M), thinking("Then the tips."));
+  assert.deepEqual(liveLineOf(inTurn(thinks(2, ["Next is the total."]), thinks(3, ["I read src/Total.tsx."])), null, M), thinking("Thinking"));
+});
+
+test("a chat's line says what Claude waits for: one long command, its background work after the reply, then nothing", () => {
+  const long = inTurn(thinks(2, ["I run the tests."]), runs(3, M));
+  assert.equal(liveLineOf(long, null, 2 * M)?.text, "I run the tests.");
+  assert.deepEqual(liveLineOf(long, null, 3 * M), { waits: true, text: "Waiting for a command to end", notYours: true, since: M });
+  assert.deepEqual(liveLineOf(inTurn(background(2, "Measure both pages"), ended(3)), null, 4 * M), { waits: true, text: "Waiting for a command: Measure both pages", notYours: true, since: 2 * M });
+  assert.equal(liveLineOf(inTurn(background(2, "Read the docs", "local_agent"), background(3, "Measure both pages"), ended(4)), null, 5 * M)?.text, "Waiting for a helper agent: Read the docs, and 1 more");
+  // Its own words can hold what the line never shows.
+  assert.equal(liveLineOf(inTurn(background(2, "Run app/walk.ts"), ended(3)), null, 4 * M)?.text, "Waiting for a command to end");
+  assert.equal(liveLineOf(inTurn(background(2, "npm test | tail"), ended(3)), null, 4 * M)?.text, "Waiting for a command to end");
+  assert.equal(liveLineOf(inTurn(ended(3)), null, 4 * M), null);
+  // A turn that runs and does nothing itself waits on its helper, whatever it thought last.
+  assert.equal(liveLineOf(inTurn(thinks(2, ["I wait for the review."]), { seq: 3, type: "item/started", createdAt: 3 * M, data: { item: { type: "delegation", id: "d3", label: "Read the docs" } } }), null, 4 * M)?.text, "Waiting for a helper agent: Read the docs");
+});
+
+test("a chat's line says what waits on the user once the turn is over, and at once for a card in the chat", () => {
+  const asks = { text: "Approve the plan", card: false, since: null };
+  assert.deepEqual(liveLineOf(inTurn(ended(3)), asks, 4 * M), { waits: true, text: "Waiting for you: Approve the plan", notYours: false, since: 3 * M });
+  assert.equal(liveLineOf(inTurn(ended(3)), { ...asks, since: M }, 4 * M)?.since, M);
+  assert.equal(liveLineOf(inTurn(), asks, 4 * M)?.waits, false);
+  assert.equal(liveLineOf(inTurn(), { ...asks, card: true }, 4 * M)?.waits, true);
 });

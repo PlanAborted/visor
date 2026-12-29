@@ -171,3 +171,24 @@ export function spokenOf(message: string): { text: string; whole: boolean } {
   const line = shortOf(block.text);
   return { text: line.replace(/\s*:$/, "."), whole: !more && blocks.length === 1 && line === block.text };
 }
+
+/** The words that name a secret: the sentence beside one can hold it, so the whole thought goes. */
+const NAMES_SECRET = /\b(?:password|passwd|passphrase|passcode|secret|token|credential|bearer|api key)s?\b|\b(?:key|pin|code)\b\s*(?:is|was|:|=)/i;
+/** What a line under the user's eyes never holds: a key, a path or a file, a command, a name in code, someone's words. Text lost to a wide pattern costs a sentence. */
+const UNTELLABLE: readonly RegExp[] = [
+  // A key or a token: a known start, a long run that mixes letters and digits, or the words that give one away.
+  /\b(?:sk|pk|rk|gh[a-z]|xox[a-z]|AKIA|ASIA|eyJ)[-_]?\w{6,}|\b(?=[\w+=-]*\d)(?=[\w+=-]*[a-z])[\w+=-]{6,}/i,
+  /\b[a-z]{24,}\b|\b\d{4,8}\b|\b(?:key|pin|pass|code)\b.*\d/i,
+  /[\w.~*@-]*\/[\w.*@~-]+|[\w.*-]*\w\.[a-z][a-z\d]{0,4}\b|(?:^|\s)\.\w+|\S@\S/i,
+  /\b(?:npm|npx|pnpm|yarn|git|acli|trelly|psql|kubectl|terraform|varlock|sqlite3?|chmod|mkdir|curl|ssh|sudo|systemctl|pip3?|cargo)\b|\b(?:runs?|then) (?:make|go|node|bun|ls|cd|cat|op|sed|grep|rm)\b/i,
+  /[|$<>=`{}\\#]|&&|--\w|(?:^|\s)-[a-z]|\b(?:bun|node|deno|tsc|gh|aws|cdk|op|sed|awk|grep|rg|wget|python3?|rm|cp|mv|ls|cd|cat|scp|rsync|docker|brew|kill|pkill) [a-z]|\bbb (?:thread|visor|plugin|settings|terminal|guide)\b/,
+  /\w_\w|\b[a-z]\w*[a-z][A-Z]|\w\(|::/,
+  /["“”«»]|(?<!\b(?:user|I) )\b(?:wrote|writes|says|said|told|asks|asked|replied|mentioned)\b|\baccording to\b/i,
+];
+
+/** The sentences of plain words a chat can show, as one short line, or null when none can: Claude's thoughts are notes to itself. No pattern knows a colleague's words told with neither quotes nor a verb that names them. */
+export function tellable(words: string): string | null {
+  if (NAMES_SECRET.test(words)) return null;
+  const told = words.split(SENTENCE_END).filter((sentence) => !UNTELLABLE.some((each) => each.test(sentence)));
+  return told.length > 0 ? shortOf(told.join(" ")) : null;
+}

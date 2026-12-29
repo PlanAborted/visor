@@ -1,4 +1,4 @@
-// The words of the user's two attention switches in the chief thread's header (app/ChiefSwitches.tsx): which thread
+// The words of the user's switches in the chief thread's header (app/ChiefSwitches.tsx): which thread
 // shows them, and what each says of its state.
 
 /** A switch as the header draws it: on is its state, null for a bell bb could not read (then disabled). */
@@ -21,4 +21,11 @@ export function bellItemOf(threadId: string, chiefId: string | null, bell: { on:
   return bell.on
     ? { label: "Notifications: on", detail: "A press turns phone, desktop and web off", on: true }
     : { label: "Notifications: off", detail: "A press turns phone, desktop and web on", on: false };
+}
+
+export function toolCallsItemOf(threadId: string, chiefId: string | null, shown: boolean): SwitchItem | null {
+  if (chiefId === null || threadId !== chiefId) return null;
+  return shown
+    ? { label: "Tool calls: shown", detail: "A press folds them in every chat", on: true }
+    : { label: "Tool calls: folded", detail: "A press keeps them shown in every chat", on: false };
 }

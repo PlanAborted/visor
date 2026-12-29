@@ -1,7 +1,7 @@
 // The visor plugin's frontend: the task list in the sidebar, the task page a task opens on (its list, its stages, its
 // chat, and bb's side panel with the task's tabs), and in a thread's right panel the task's list and closable tabs.
 import { definePluginApp, type ExperimentalSidebarNavigationProps } from "@get-bb/plugin-sdk/app";
-import { automaticHeaderAction, notificationsHeaderAction, TaskPageSwitches } from "./app/ChiefSwitches";
+import { automaticHeaderAction, notificationsHeaderAction, TaskPageSwitches, toolCallsHeaderAction } from "./app/ChiefSwitches";
 import { ChiefTab, useChiefTabVisible } from "./app/ChiefTab";
 import { DecisionsPage } from "./app/DecisionsPage";
 import { DeferDialog } from "./app/DeferDialog";
@@ -11,6 +11,8 @@ import { laterAction, normalAction, urgentAction } from "./app/ranks";
 import { MessagesPage, useMessagesBadge } from "./app/MessagesPage";
 import { MessagesTab, useMessagesTabVisible } from "./app/MessagesTab";
 import { OverviewPage, OverviewPresses } from "./app/OverviewPage";
+import { HowIGotHere } from "./app/HowIGotHere";
+import { QuietChat } from "./app/QuietChat";
 import { KeepTrail } from "./app/route";
 import { StartOnOverview } from "./app/StartOnOverview";
 import { MarkVisit } from "./app/visit";
@@ -20,6 +22,7 @@ import { LIST_TABS, PANE_ICONS } from "./app/panel";
 import { LIST_TAB_VIEWS, ListTab, useListTabVisible } from "./app/ListTab";
 import { ReviewsPage, useReviewsBadge } from "./app/ReviewsPage";
 import { TaskList } from "./app/TaskList";
+import { STORY_LANGUAGE } from "./read/story";
 import { OVERVIEW, PANEL_NAMES, TASK_PAGE_ID, TASK_PAGE_PATH } from "./read/page";
 import { TaskMenuOverlay } from "./app/TaskMenu";
 import { TaskPage, TaskPageTitle, useTaskPageTitle } from "./app/TaskPage";
@@ -58,6 +61,8 @@ export default definePluginApp((app) => {
   app.slots.messageDirective({ id: "task", component: TaskDirective });
   app.slots.messageDirective({ id: "on-you", component: OnYouDirective });
   app.slots.messageDirective({ id: "ask", component: AskDirective });
+  // How Claude got to a longer turn's reply, folded under it (app/HowIGotHere.tsx).
+  app.slots.experimental_codeFenceRenderer({ id: "how-i-got-here", languages: [STORY_LANGUAGE], component: HowIGotHere });
   // The task's own tab: its list. Each row opens a closable tab of the task (app/ListTab.tsx).
   app.slots.experimental_tab({
     context: { kind: "thread" },
@@ -163,6 +168,7 @@ export default definePluginApp((app) => {
   });
   app.slots.experimental_threadAction(automaticHeaderAction);
   app.slots.experimental_threadAction(notificationsHeaderAction);
+  app.slots.experimental_threadAction(toolCallsHeaderAction);
   app.slots.experimental_threadAction(deferAction);
   app.slots.experimental_threadAction(holdAction);
   app.slots.experimental_threadAction(urgentAction);
@@ -176,6 +182,8 @@ export default definePluginApp((app) => {
   app.slots.experimental_appOverlay({ id: "keep-trail", component: KeepTrail });
   // When the user last touched visor, so the Overview says what went on since they left (app/visit.ts).
   app.slots.experimental_appOverlay({ id: "mark-visit", component: MarkVisit });
+  // No tool call in a chat while its turn runs (app/QuietChat.tsx).
+  app.slots.experimental_appOverlay({ id: "quiet-chat", component: QuietChat });
   // Show what to change, in every thread's composer, on the Mac (app/ShowAction.tsx).
   app.slots.experimental_appOverlay({ id: "show-context", component: ShowContext });
   app.composer.customize({ id: "show", scopes: ["thread"], actions: [{ id: "show", component: ShowAction }] });

@@ -3,7 +3,7 @@
 // (domains/sessions/now.ts); nowOf reads what it holds.
 import { RunningWhat, TurnState, type Now, type Running, type SaidLine, type Task, type Thought } from "../model/index.js";
 import { hasLanded, MoveFact, progressOf, type Move } from "./move.js";
-import { plainWords, spokenOf, thoughtOf } from "./spoken.js";
+import { plainWords, spokenOf, tellable, thoughtOf } from "./spoken.js";
 import { lastedFor } from "./time.js";
 
 /** The fields of a stored thread event the fold reads. */
@@ -58,6 +58,8 @@ export interface Fold {
   turn: TurnState;
   /** The event the last turn started at. */
   turnFrom: number;
+  /** When the turn last started or ended; null while no event read says so. */
+  turnAt: number | null;
   /** The last line said and the ones before it, oldest first. */
   said: SaidLine[];
   /** The turn's latest thought that ended. bb gets no word of a thought before that. */
@@ -71,15 +73,18 @@ export interface Fold {
 }
 
 export function startFold(): Fold {
-  return { seq: 0, turn: TurnState.resting, turnFrom: 0, said: [], thought: null, inTurn: new Map(), jobs: new Map(), quietSince: 0 };
+  return { seq: 0, turn: TurnState.resting, turnFrom: 0, turnAt: null, said: [], thought: null, inTurn: new Map(), jobs: new Map(), quietSince: 0 };
 }
+
+/** What a run is called when its session gave it no words. */
+const NoName = { runs: "Runs a command", command: "A command", helper: "A helper agent" } as const;
 
 function runningOf(item: Item, since: number): Running {
   const run = { id: item.id, background: false, code: null, since };
-  if (item.type === ItemType.command) return { ...run, what: RunningWhat.command, label: "Runs a command", code: item.command ?? null };
+  if (item.type === ItemType.command) return { ...run, what: RunningWhat.command, label: NoName.runs, code: item.command ?? null };
   if (item.type === ItemType.reasoning) return { ...run, what: RunningWhat.thinking, label: "Thinks" };
   if (item.type === ItemType.message) return { ...run, what: RunningWhat.writing, label: "Writes its next line" };
-  if (item.type === ItemType.delegation) return { ...run, what: RunningWhat.helper, label: plainWords(item.label ?? item.presentation?.title ?? item.description ?? "A helper agent") };
+  if (item.type === ItemType.delegation) return { ...run, what: RunningWhat.helper, label: plainWords(item.label ?? item.presentation?.title ?? item.description ?? NoName.helper) };
   if (item.type === ItemType.tool) return { ...run, what: RunningWhat.tool, label: "Calls a tool", code: item.tool ?? null };
   const said = item.presentation?.label?.pending ?? "Works";
   const title = item.presentation?.title ?? item.path ?? null;
@@ -89,8 +94,8 @@ function runningOf(item: Item, since: number): Running {
 function jobOf(item: Item, since: number): Running {
   const described = (item.description ?? "").trim();
   const run = { id: item.id, background: true, code: null, since };
-  if (item.taskType === HELPER_TASK) return { ...run, what: RunningWhat.helper, label: plainWords(described) || "A helper agent" };
-  return LOOKS_LIKE_CODE.test(described) ? { ...run, what: RunningWhat.command, label: "A command", code: described } : { ...run, what: RunningWhat.command, label: plainWords(described) || "A command" };
+  if (item.taskType === HELPER_TASK) return { ...run, what: RunningWhat.helper, label: plainWords(described) || NoName.helper };
+  return LOOKS_LIKE_CODE.test(described) ? { ...run, what: RunningWhat.command, label: NoName.command, code: described } : { ...run, what: RunningWhat.command, label: plainWords(described) || NoName.command };
 }
 
 /** Fold one event, in seq order, into what the fold holds. */
@@ -102,6 +107,7 @@ export function foldEvent(fold: Fold, event: ThreadEvent): void {
     if (event.type === EventType.turnStarted) fold.turnFrom = event.seq;
     // bb folds a finished turn's messages away but its last one, and a link to a folded message finds nothing.
     else fold.said = fold.said.map((line, index) => (index < fold.said.length - 1 && (line.messageSeq ?? 0) > fold.turnFrom ? { ...line, messageSeq: null } : line));
+    fold.turnAt = event.createdAt;
     fold.thought = null;
     fold.inTurn.clear();
     fold.quietSince = event.createdAt;
@@ -144,6 +150,7 @@ export function nowOf(fold: Fold): Now {
   const saidLast = fold.said.at(-1)?.at === fold.quietSince;
   return {
     turn: fold.turn,
+    since: fold.turnAt,
     said: fold.said.at(-1) ?? null,
     // A turn with nothing of its own in flight thinks, unless it waits: on a helper it sent, or on its background work
     // once its last act was to say a line, as "I continue when they report".
@@ -219,4 +226,38 @@ export function longNowOf(move: Move, task: Task | undefined, now: Now | undefin
   if (doing.what !== RunningWhat.command || at - doing.since < LONG_COMMAND_MS) return move;
   const { next } = progressOf(task.steps, hasLanded(task));
   return { ...move, text: next ? `Claude runs a command on step ${next.number}` : "Claude runs a command", since: doing.since, timed: null };
+}
+
+/** What a chat says at its end while the user waits: what Claude thinks, or what it waits for, and since when. */
+export interface LiveLine {
+  waits: boolean;
+  text: string;
+  /** Whether the wait asks nothing of the user, which the line then says. */
+  notYours: boolean;
+  since: number | null;
+}
+
+const NO_THOUGHT = "Thinking";
+
+const NO_NAME: ReadonlySet<string> = new Set(Object.values(NoName));
+
+function waitForRun([job, ...others]: readonly Running[]): LiveLine {
+  const what = job!.what === RunningWhat.helper ? "a helper agent" : "a command";
+  const named = NO_NAME.has(job!.label) ? null : tellable(job!.label);
+  const says = named ? `Waiting for ${what}: ${named}` : `Waiting for ${what} to end`;
+  return { waits: true, text: others.length > 0 ? `${says}, and ${others.length} more` : says, notYours: true, since: job!.since };
+}
+
+/**
+ * The line at a chat's end, null when nothing runs and nothing waits on the user. A turn thinks, unless it waits on its
+ * background work, or runs one command for LONG_COMMAND_MS. asks is what the thread asks of the user, and card whether
+ * that is a card in the chat, which holds a turn that runs. Claude's thoughts and the names of its runs go through tellable; what is
+ * asked stands as the user reads it on the task's row.
+ */
+export function liveLineOf(now: Now, asks: { text: string; card: boolean; since: number | null } | null, at: number): LiveLine | null {
+  const runs = now.turn === TurnState.running;
+  if (asks && (asks.card || !runs)) return { waits: true, text: `Waiting for you: ${asks.text}`, notYours: false, since: asks.since ?? now.since };
+  if (!runs || (now.doing === null && now.jobs.length > 0)) return now.jobs.length > 0 ? waitForRun(now.jobs) : null;
+  if (now.doing?.what === RunningWhat.command && at - now.doing.since >= LONG_COMMAND_MS) return waitForRun([now.doing]);
+  return { waits: false, text: (now.thought && tellable(now.thought.text)) ?? NO_THOUGHT, notYours: false, since: now.since };
 }

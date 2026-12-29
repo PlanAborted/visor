@@ -696,9 +696,18 @@ same line. Only the total is kept, and no word of a session. What this rests on 
 your answer (`app/DecisionsPage.tsx`, `read/decided.ts#guessedOf`). Beside it stands every answer you and the chief gave,
 newest first, with a search.
 
-**Two switches** stand at the end of a page's title bar at a desk, and in the header of the chief's thread
-(`app/ChiefSwitches.tsx#AttentionSwitches`, `read/switches.ts#automaticItemOf`, `#bellItemOf`). One is Automatic: whether the chief
-takes the decisions a revert undoes. The other is a bell, which turns bb's phone, desktop and web notifications on or off.
+**Three switches** stand at the end of a page's title bar at a desk, and in the header of the chief's thread
+(`app/ChiefSwitches.tsx#AttentionSwitches`, `read/switches.ts#automaticItemOf`, `#bellItemOf`, `#toolCallsItemOf`). One is Automatic: whether the chief
+takes the decisions a revert undoes. Another is a bell, which turns bb's phone, desktop and web notifications on or off. The third is an eye, which keeps
+the tool calls shown in every chat (the `showToolCalls` setting). It is off by default: a chat then hides the tool calls of a
+turn that runs, with the lines Claude said between them (`app/QuietChat.tsx#QuietChat`), and bb folds a finished turn into one row, whose press opens them
+(`domains/settings/tool-calls.ts#foldTurns`). In the place of bb's *Working* stands one line (`app/LiveLine.tsx#LiveLines`,
+`read/now.ts#liveLineOf`): Claude's latest thought and how long the turn runs, or what it waits for. After the reply it
+stays only while a command or a helper still runs, or while the task waits on you. It leaves out each sentence that holds
+a key, a path, a common command or a name in code (`read/spoken.ts#tellable`). It also leaves out a quoted passage and a sentence that says who said what. A colleague's words told in any other way can still show.
+Claude ends the reply to longer work with a short block (`read/story.ts#STORY_RULE`), which the chat draws folded as *How I got here*
+(`app/HowIGotHere.tsx#HowIGotHere`): what it found, tried, gave up and decided. A wrong turn, or what it gave up, shows in
+yellow with no press. A quick question gets no block.
 
 **A peer review** of a colleague's pull request is drafted from the Reviews page in a hidden
 session (`domains/reviews/index.ts#draft`). The session reads its own worktree of the repo, on a local

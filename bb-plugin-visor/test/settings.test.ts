@@ -3,8 +3,9 @@
 // bb is the SDK's fake host, with the settings domain alone, two project folders and a push plugin.
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { CONNECTORS_ENV, createSettings } from "../domains/settings/index.js";
+import { CONNECTORS_ENV, createSettings, FOLD_SERVICE } from "../domains/settings/index.js";
 import { workHost } from "./support/host.js";
+import { until } from "./support/until.js";
 import { CRUNCH_ENV } from "../model/index.js";
 
 const QUIET = "/code/quiet";
@@ -113,4 +114,62 @@ test("a new repo with no GitHub gets its own entry that lands on main, with ever
   const holding = createSettings(held.bb, { folderOf: async () => undefined, keepProject: async () => false });
   await assert.rejects(holding.landOnMain("/code/held"), /holds an entry for \/code\/held already/);
   assert.equal((await holding.projectAt("/code/held"))?.landing, "pull-request");
+});
+
+/** bb's own fold of finished turns, as the plugin reads and writes it. */
+async function folding(t: TestContext, before: Record<string, string>, refuses = false, kept = true) {
+  const general = { providerCompletedTurnDisplay: before, streamerMode: true };
+  const written: (typeof general)[] = [];
+  const { bb, harness } = workHost(t, {
+    sdk: {
+      providers: { list: async () => [{ id: "claude-code" }, { id: "codex" }] },
+      system: {
+        config: async () => ({ generalSettings: general }),
+        updateGeneralSettings: async (next: typeof general) => {
+          if (refuses) throw new Error("bb refused it");
+          written.push(next);
+          Object.assign(general, next);
+          return next;
+        },
+      },
+    } as never,
+  });
+  if (!kept) {
+    const define = bb.settings.define.bind(bb.settings);
+    t.mock.method(bb.settings, "define", ((of: never) => ({ ...(define(of) as object), experimental_set: async () => assert.fail("not kept") })) as never);
+  }
+  return { harness, written, settings: createSettings(bb, { folderOf: async () => undefined, keepProject: async () => assert.fail("no new repo in this test") }) };
+}
+
+test("the tool calls switch has bb keep every provider's finished turns flat, then fold them, and leaves bb's other settings", async (t) => {
+  const { settings, written } = await folding(t, { gone: "flat", codex: "collapse" });
+  await settings.handlers.tool_calls_set({ shown: true });
+  assert.equal((await settings.get()).showToolCalls, true);
+  await settings.handlers.tool_calls_set({ shown: false });
+  assert.equal((await settings.get()).showToolCalls, false);
+  assert.deepEqual(written, [
+    { providerCompletedTurnDisplay: { gone: "flat", "claude-code": "flat", codex: "flat" }, streamerMode: true },
+    { providerCompletedTurnDisplay: { gone: "flat", "claude-code": "collapse", codex: "collapse" }, streamerMode: true },
+  ]);
+});
+
+test("bb's fold follows the setting from the load on, and when another page changes it", async (t) => {
+  const { harness, written } = await folding(t, { "claude-code": "flat", codex: "flat" });
+  harness.runService(FOLD_SERVICE);
+  await until(() => written.length, (count) => count === 1, "the fold at the load");
+  await harness.setSettings({ showToolCalls: true });
+  await until(() => written.length, (count) => count === 2, "the fold after the change");
+  assert.deepEqual(written.map((each) => each.providerCompletedTurnDisplay.codex), ["collapse", "flat"]);
+});
+
+test("a setting that cannot be kept fails the press and folds bb's turns again", async (t) => {
+  const { settings, written } = await folding(t, { "claude-code": "collapse", codex: "collapse" }, false, false);
+  await assert.rejects(settings.handlers.tool_calls_set({ shown: true }), /not kept/);
+  assert.equal(written.at(-1)?.providerCompletedTurnDisplay.codex, "collapse");
+});
+
+test("a fold bb refuses fails the press and leaves the switch as it was", async (t) => {
+  const { settings } = await folding(t, {}, true);
+  await assert.rejects(settings.handlers.tool_calls_set({ shown: true }), /bb refused it/);
+  assert.equal((await settings.get()).showToolCalls, false);
 });

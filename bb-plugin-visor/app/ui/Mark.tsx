@@ -48,6 +48,17 @@ const MARK = {
       </>
     ),
   },
+  thinks: {
+    label: "",
+    ink: tone.claude,
+    draw: (
+      <>
+        <circle cx="8" cy="8" r="7" fill="currentColor" opacity="0.25" />
+        <circle cx="8" cy="8" r="3.8" fill="currentColor" />
+      </>
+    ),
+  },
+  waits: { label: "", ink: tone.warn, draw: <circle cx="8" cy="8" r="3.6" fill="none" stroke="currentColor" strokeWidth="1.8" /> },
   ok: { label: "Checked", ink: tone.ok, draw: <g strokeWidth="2">{TICK}</g> },
   bad: { label: "Not met", ink: tone.bad, draw: <path d="M4.4 4.4l7.2 7.2M11.6 4.4l-7.2 7.2" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /> },
   gap: { label: "Not checked", ink: sheetInk[1], draw: <Ring line={1.5} dashes="2.4 1.8" /> },

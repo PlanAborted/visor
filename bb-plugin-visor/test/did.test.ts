@@ -91,7 +91,7 @@ test("the record of the press is the user's last one that still stands", () => {
 });
 
 test("Claude read the press at its first line or act after it, and what ran before proves nothing", () => {
-  const now = (more: object) => nowSchema.parse({ turn: "running", said: null, doing: null, thought: null, jobs: [], earlier: [], ...more });
+  const now = (more: object) => nowSchema.parse({ turn: "running", since: null, said: null, doing: null, thought: null, jobs: [], earlier: [], ...more });
   const runs = (since: number) => ({ id: "c1", background: false, what: "command", label: "Tests", code: null, since });
   assert.equal(readAt(now({ doing: runs(5) }), 10), null);
   assert.deepEqual(readAt(now({ said: { text: "On it", at: 30, messageSeq: null }, earlier: [{ text: "I read it", at: 12, messageSeq: null }, { text: "Before", at: 8, messageSeq: null }] }), 10), { at: 12, works: true });

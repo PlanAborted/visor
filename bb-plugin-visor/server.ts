@@ -445,6 +445,7 @@ export default async function plugin(bb: BbPluginApi) {
     ...overview.handlers,
     ...tokens.handlers,
     ...now.handlers,
+    ...settings.handlers,
     ...sessions.turnHandlers,
     ...show.handlers,
     // An ask sent back, an Intent answer and a card's answer can carry a show: its words join theirs, its frames go with the message.

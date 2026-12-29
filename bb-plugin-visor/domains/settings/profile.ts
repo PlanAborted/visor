@@ -20,7 +20,7 @@ interface JsonShape {
 
 const folderMap = (value: z.ZodType): JsonShape => ({ schema: z.record(z.string(), value) });
 
-/** Each JSON setting's shape, as its reader reads it: a new string setting without one fails the type check. */
+/** Each JSON setting's shape, as its reader reads it: a new string or boolean setting without one fails the type check. */
 const JSON_SHAPES: Record<Exclude<SettingName, NumberSetting>, JsonShape> = {
   ghCommands: folderMap(z.string()),
   ghLogins: folderMap(z.string()),
@@ -31,6 +31,7 @@ const JSON_SHAPES: Record<Exclude<SettingName, NumberSetting>, JsonShape> = {
   slack: { schema: slackSettingSchema, retired: SLACK_RETIRED },
   projects: folderMap(projectSchema),
   tools: { schema: toolsSchema },
+  showToolCalls: { schema: z.boolean() },
 };
 type NumberSetting = { [Name in SettingName]: (typeof SETTING_DEFINITIONS)[Name]["type"] extends "number" ? Name : never }[SettingName];
 

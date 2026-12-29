@@ -3,8 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chiefAskSchema, listedReviewSchema, REVIEW_STATE, slackTalkRowSchema, taskSchema, type ChiefState } from "../model/index.js";
 import { accessAnswer, answered, cardSaid, cardsWaiting, questionsAnswer, type BbCard } from "../read/bbcard.js";
-import { besideOf, isBeside } from "../read/beside.js";
-import { moveOf } from "../read/move.js";
+import { besideOf, chatAsksOf, isBeside } from "../read/beside.js";
+import { moveOf, Nobody } from "../read/move.js";
 import { withBeside } from "../read/order.js";
 import { queueOf, type QueueRow } from "../read/queue.js";
 
@@ -79,4 +79,15 @@ test("a question card is answered by its options, the user's words or both, and 
   assert.deepEqual(questionsAnswer(asked, picked), { kind: "user_answer", answers: { a: { selected: ["1"], freeText: "near the door" }, b: { selected: [] } } });
   assert.deepEqual(cardSaid(card({ kind: "plugin", title: "Pick a color", data: null })), { kind: "chat", question: "Pick a color" });
   assert.deepEqual(cardsWaiting([card({}, { id: "new", createdAt: 9 }), card({}, { id: "done", status: "resolved" }), card({}, { id: "old", createdAt: 2 })]).map((each) => each.id), ["old", "new"]);
+});
+
+test("a chat waits on its task's move, worded as its row where nobody is on it, and the chief's chat on its own open card", () => {
+  const ask = (id: string, status: string, askedAt: number) => chiefAskSchema.parse({ id, question: "Which city?", short: `Pick **${id}**`, options: [{ label: "A", effect: "a" }, { label: "B", effect: "b" }], reversible: true, status, askedAt });
+  const chief = { ...CHIEF, asks: [ask("Lyon", "answered", 1), ask("Paris", "waiting", 2)] };
+  const rests = { group: "resting", text: "Done", since: 9 } as const;
+  assert.deepEqual(chatAsksOf("thr_chief", rests, null, chief), { text: "Pick Paris", since: 2 });
+  assert.equal(chatAsksOf("thr_task", rests, null, chief), null);
+  const yours = { group: "needs-you", text: "Approve the plan", since: 5 } as const;
+  assert.deepEqual(chatAsksOf("thr_task", yours, "Its row", chief), { text: "Approve the plan", since: 5 });
+  assert.equal(chatAsksOf("thr_task", { ...yours, nobody: Nobody.unasked }, "Who reviews it?", chief)?.text, "Who reviews it?");
 });

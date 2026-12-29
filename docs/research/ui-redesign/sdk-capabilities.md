@@ -19,7 +19,7 @@ Read again on 29 December 2026 in the source of bb 0.52.1 (`@get-bb/plugin-sdk` 
 | Part of bb | The kit's name | What visor may do there | visor uses it |
 |---|---|---|---|
 | A whole page | `navPanel` | All of the page's body, its address (`subPath`), its search, its history | Overview, Reviews, Messages, Decisions, Task |
-| The title bar of a page | `headerContent`, `experimental_headerTitle`, `experimental_usePageTitle` | Controls at the right, and the title itself as a component | The two switches, and the title as text |
+| The title bar of a page | `headerContent`, `experimental_headerTitle`, `experimental_usePageTitle` | Controls at the right, and the title itself as a component | The three switches, and the title as text |
 | The rail's mark on a page | `experimental_useBadge` | One count, or a dot, in three tones that bb colours | Reviews, Messages |
 | The sidebar's list | `experimental_threadList` | Every row and group. Not the navigation nor the footer | Yes |
 | The sidebar on one page only | `experimental_sidebar` | A list of the page's own in place of the threads | No |

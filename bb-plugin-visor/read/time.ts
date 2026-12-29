@@ -4,6 +4,7 @@ const SECOND_MS = 1000;
 const MINUTE_MS = 60_000;
 const HOUR_MINUTES = 60;
 const DAY_HOURS = 24;
+const MINUTE_SECONDS = 60;
 /** Under two days a span is counted in hours. */
 const HOURS_SHOWN = 48;
 
@@ -21,6 +22,14 @@ export function agoAt(at: number, now: number): string {
 
 export function lastedFor(ms: number): string {
   return ms < MINUTE_MS ? `${Math.max(0, Math.round(ms / SECOND_MS))} s` : agoAt(0, ms);
+}
+
+/** The same to the second within the hour, for a clock the user watches: 8 min 3 s. */
+export function clockedFor(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / SECOND_MS));
+  const rest = seconds % MINUTE_SECONDS;
+  if (seconds < MINUTE_SECONDS) return `${seconds} s`;
+  return seconds >= HOUR_MINUTES * MINUTE_SECONDS ? lastedFor(ms) : `${Math.floor(seconds / MINUTE_SECONDS)} min${rest ? ` ${rest} s` : ""}`;
 }
 
 /** The days back a weekday's name still says which day it was. */

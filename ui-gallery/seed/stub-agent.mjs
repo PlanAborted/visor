@@ -24,8 +24,11 @@ let playing = new AbortController();
 /** What waits for bb's answer to a request of ours, by the request's id. */
 const asked = new Map();
 
-/** One act of a scene: a line, a command shown for its seconds, a card, or a pause. */
-async function act(sessionId, { say: line, command, seconds, asks }, signal) {
+const think = (sessionId, text) => send({ method: "session/update", params: { sessionId, update: { sessionUpdate: "agent_thought_chunk", content: { type: "text", text } } } });
+
+/** One act of a scene: a thought, a line, a command shown for its seconds, a card, or a pause. */
+async function act(sessionId, { thinks, say: line, command, seconds, asks }, signal) {
+  if (thinks) think(sessionId, thinks);
   if (line) say(sessionId, `${line}\n\n`);
   const toolCallId = `call-${randomUUID()}`;
   const call = (update) => send({ method: "session/update", params: { sessionId, update: { toolCallId, ...update } } });

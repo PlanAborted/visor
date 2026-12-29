@@ -3,6 +3,7 @@
 // window.failed when it cannot load; window.show(kind, id, thread) then draws a slot in bb's frame for it (#frame), and
 // window.probe() sets window.visible to the panes each seeded thread shows.
 import * as React from 'react';
+import * as reactDom from 'react-dom';
 import * as jsxRuntime from 'react/jsx-runtime';
 import * as clsx from 'clsx';
 import * as classVarianceAuthority from 'class-variance-authority';
@@ -81,7 +82,7 @@ Object.defineProperty(globalThis, '__bbPluginRuntime', {
   get: () => runtime,
   set: (given) => { runtime = given.pluginSdkApp ? { ...given, pluginSdkApp: bbTitled(given.pluginSdkApp) } : given; },
 });
-globalThis.__bbPluginRuntime = { react: React, jsxRuntime, clsx, classVarianceAuthority, tailwindMerge, zod };
+globalThis.__bbPluginRuntime = { react: React, reactDom, jsxRuntime, clsx, classVarianceAuthority, tailwindMerge, zod };
 installTestPluginRuntime();
 
 /**

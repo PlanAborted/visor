@@ -1,6 +1,7 @@
 // What the chief is told, and the tools its thread gets: its instructions hold from its first turn,
 // with the notes it kept and the last messages of its talk with the user before its last reset.
 import { Speaker, type TalkLine } from "../../kernel/said.js";
+import { STORY_RULE } from "../../read/story.js";
 
 export const CHIEF_TOOLS = [
   "visor_chief_tasks",
@@ -255,7 +256,9 @@ bb draws where a task stands from its record when the user reads your message, s
   the landing, a hold or a deferral. Not from \`visor_chief_tasks\`, a note, a wake or memory: each ages, and the
   line bb draws does not.
 
-Stop hooks send back a wrong \`::task\` line and a question with no card, and log a task named, or its state said, in prose.`;
+Stop hooks send back a wrong \`::task\` line and a question with no card, and log a task named, or its state said, in prose.
+
+${STORY_RULE}`;
 
 /** Notes as the chief reads them: numbered from 1, the number it drops a note by. */
 export const numbered = (notes: readonly string[]) => notes.map((note, index) => `${index + 1}. ${note}`);
@@ -272,7 +275,7 @@ export const BB_INSTRUCTIONS_LIMIT = 32_768;
  * the tool with ToolSearch, and cuts it at 4,096 characters with its tool search off (2.1.346, tried on 2026-12-23), so
  * the chief's instructions send it to ToolSearch.
  */
-export const CHIEF_INSTRUCTIONS_BUDGET = 18_000;
+export const CHIEF_INSTRUCTIONS_BUDGET = 19_300;
 
 const ALWAYS_HEADING = "# The user's standing principles";
 

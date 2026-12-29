@@ -2,10 +2,11 @@
 // folder (its tracker, landing, check, permission mode, connectors, takeTicket, work, reviewers) and each GitHub folder.
 import type { BbPluginApi, PluginSettingDescriptors } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { FOLDER_REVIEWERS_MAX, githubLogin, landingSchema, landTitleRuleSchema, permissionModeSchema, SLACK_RETIRED, slackSettingSchema, trackerSchema, type PermissionMode, type SlackSetting } from "../../model/index.js";
-import { messageOf, push } from "../../kernel/index.js";
+import { FOLDER_REVIEWERS_MAX, githubLogin, landingSchema, landTitleRuleSchema, permissionModeSchema, SLACK_RETIRED, slackSettingSchema, trackerSchema, type PermissionMode, type RpcInput, type SlackSetting } from "../../model/index.js";
+import { messageOf, push, untilAborted } from "../../kernel/index.js";
 import { readSetting } from "../../read/setting.js";
 import { connectorsOff, providerEnv } from "./env.js";
+import { foldTurns } from "./tool-calls.js";
 
 export { CONNECTORS_ENV, providerEnv } from "./env.js";
 
@@ -24,6 +25,9 @@ const RESET_SHARE = 40;
 
 /** The tokens at which the chief's context is cleared by default: the same 400k basis as RESET_SHARE. */
 const CHIEF_RESET_TOKENS = 400_000;
+
+/** The background service that has bb fold finished turns by the setting at load. */
+export const FOLD_SERVICE = "fold-turns";
 
 /** Where the plugin finds the setup's own tools on each machine, "~" for the home folder there. */
 export const toolsSchema = z
@@ -195,6 +199,13 @@ export const SETTING_DEFINITIONS = {
       'JSON: the model and the reasoning level each kind of session runs on, such as {"chief":{"model":"claude-opus-5-6","reasoningLevel":"high"}}. The kinds are "chief", "lead" (the session that leads a swarm, whatever its tier), "light", "medium" and "heavy" (a change task by its tier, light until it has one, and a quick one on light\'s), and "answer" (an answer or mechanic task). A task takes its kind\'s values when it starts, unless the user named a model or effort for it, which it keeps, and again from its next turn when its tier rises or an answer task becomes a change task. A model or effort the user picks for a thread in bb stays on it: the plugin never writes over it, and a change of this setting reaches only the threads still on the plugin\'s values. A kind the setting does not name keeps what bb gives it.',
     default: "{}",
   },
+  showToolCalls: {
+    type: "boolean",
+    label: "Always show tool calls",
+    description:
+      "Off, a chat hides the tool calls while a turn runs, with what Claude said between them, and bb folds them into one row once it is over: a press on that row opens them. On, every tool call stays shown. The plugin sets bb's own setting for finished turns to match, for every provider.",
+    default: false,
+  },
   slack: {
     type: "string",
     label: "Slack",
@@ -267,6 +278,34 @@ export function createSettings(bb: BbPluginApi, deps: SettingsDeps) {
       .catch((cause) => bb.log.warn(`${text} (not told: ${String(cause)})`));
   };
 
+  // bb folds a finished turn by its own setting, which follows the plugin's from the load on, whichever page changed it.
+  // bb refuses SDK calls while the factory runs, so the first match runs as a service.
+  const matchFold = async (): Promise<void> => foldTurns(bb, (await settings.get()).showToolCalls);
+  settings.onChange((next, prev) => {
+    if (next.showToolCalls !== prev.showToolCalls) void matchFold().catch(foldFailed);
+  });
+  const foldFailed = (cause: unknown) => bb.log.warn(`bb's fold of finished turns does not follow showToolCalls: ${messageOf(cause)}`);
+  bb.background.service(FOLD_SERVICE, {
+    start: (signal) => {
+      void matchFold().catch(foldFailed);
+      return untilAborted(signal);
+    },
+  });
+
+  const handlers = {
+    /** The user's press on the tool calls switch. It ends once bb folds by it, and a fold bb refuses leaves the switch as it was. */
+    tool_calls_set: async ({ shown }: RpcInput<"tool_calls_set">) => {
+      await foldTurns(bb, shown);
+      try {
+        await settings.experimental_set({ showToolCalls: shown });
+      } catch (cause) {
+        await matchFold();
+        throw cause;
+      }
+      return { shown };
+    },
+  };
+
   /** The projects setting's fault the user was last told of, so a broken value notifies once. */
   let noticed: string | null = null;
   /** Tell the user, once per fault, that the projects setting fails and sessions load no connector. */
@@ -335,7 +374,7 @@ export function createSettings(bb: BbPluginApi, deps: SettingsDeps) {
     await settings.experimental_set({ projects: JSON.stringify({ ...JSON.parse((await settings.get()).projects), [folder]: entry }) });
   }
 
-  return { get: () => settings.get(), onChange: (listener: () => void) => settings.onChange(() => listener()), slack, legacyPeople, ignored, projectOf, projectAt, crunchFolders, modeOf, loginFor, ghFor, tools, landOnMain };
+  return { handlers, get: () => settings.get(), onChange: (listener: () => void) => settings.onChange(() => listener()), slack, legacyPeople, ignored, projectOf, projectAt, crunchFolders, modeOf, loginFor, ghFor, tools, landOnMain };
 }
 
 export type Settings = ReturnType<typeof createSettings>;

@@ -1,8 +1,8 @@
-// The Automatic switch and the bell in the chief thread's header (read/switches.ts): which thread shows them, and
+// The Automatic switch, the bell and the tool calls switch in the chief thread's header (read/switches.ts): which thread shows them, and
 // what each says of its state.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { automaticItemOf, bellItemOf } from "../read/switches.js";
+import { automaticItemOf, bellItemOf, toolCallsItemOf } from "../read/switches.js";
 
 const CHIEF = "thr_chief";
 const TASK = "thr_task";
@@ -39,5 +39,12 @@ test("the bell shows on the chief's thread only, says its state, and once its re
       null,
       null,
     ],
+  );
+});
+
+test("the tool calls switch shows on the chief's thread only, and says its state", () => {
+  assert.deepEqual(
+    [toolCallsItemOf(CHIEF, CHIEF, true)?.label, toolCallsItemOf(CHIEF, CHIEF, false)?.label, toolCallsItemOf(TASK, CHIEF, true), toolCallsItemOf(CHIEF, null, true)],
+    ["Tool calls: shown", "Tool calls: folded", null, null],
   );
 });

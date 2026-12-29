@@ -28,6 +28,8 @@ const button = (page, name) => page.locator(REGION).getByRole('button', { name }
 /** Whether a press is there and takes one: a sheet can still draw its press shut. */
 // Read in one go: a press can leave the page between two questions, and a locator then waits for it to come back.
 const takes = (thing) => thing.evaluateAll(([each]) => Boolean(each) && !each.matches(':disabled, [aria-disabled="true"]') && each.closest('[inert]') === null);
+/** The most until a scene that starts again has run two commands: its first one takes 15 s with the pause after it (seed/scenes.json). */
+const SCENE_MS = 40_000;
 /** Words no page may show: a value nobody filled in. */
 const BROKEN = /undefined|\[object|NaN|Invalid Date/;
 
@@ -421,6 +423,56 @@ const chatOf = (tools, on) => trial(tools, 'the chat and back', on, async (page,
 }, async () => [`/plugins/visor/task/${tools.thread(on)}`, '/plugins/visor/overview']);
 
 /**
+ * A chat of a session at work, then stopped. A turn that runs shows none of its tool calls, and one that is over shows a
+ * row a press opens; the switch, which chief.mjs walks at its places, brings each call back.
+ */
+const quietOf = (tools, on) => tools.trial('the tool calls of a chat', on, async (page, fault) => {
+  const { bb, hit, rpc, thread } = tools;
+  const rows = page.locator('[data-timeline-row-list="top-level"] > [data-timeline-items] > [data-timeline-row-id]');
+  // The turn that runs alone: one stopped before it, as by the walk of the other width, keeps its last call in view.
+  const calls = rows.and(page.locator('[data-timeline-row-id*=":command:"]:not(:has(~ [data-timeline-row-id*=":user-seed:"]))'));
+  const seen = (which) => which.filter({ visible: true }).count();
+  const inFold = page.locator('[data-timeline-row-id*=":turn"] [data-timeline-row-id*=":command:"]').filter({ visible: true });
+  const fold = page.getByText(/^Worked for/).filter({ visible: true });
+  if (!(await until(async () => (await calls.count()) > 1, SCENE_MS))) fault('the running turn holds no tool call to hide');
+  if ((await seen(calls)) > 0) fault('a running turn shows a tool call');
+  if ((await seen(rows)) === 0) fault("the user's own message is hidden too");
+  // The scene's second thought holds a key and a path beside one plain sentence.
+  const line = page.locator('[data-visor-live]');
+  if (!(await until(async () => /^The four choices need one more line under the total\.\n\d+ (s|min)/.test(await line.innerText()), SCENE_MS))) fault(`the line says ${await line.innerText()}`);
+  if ((await page.getByText(/^(Working|Thinking)\.\.\./).filter({ visible: true }).count()) > 0) fault("bb's own sign stands beside the line");
+  await rpc('tool_calls_set', { shown: true });
+  if (!(await until(async () => (await seen(calls)) > 0))) fault('the switch brings no tool call back');
+  if ((await line.count()) === 0 || !(await line.innerText())) fault('the switch takes the line away');
+  await rpc('tool_calls_set', { shown: false });
+  if (!(await until(async () => (await seen(calls)) === 0))) fault('the switch leaves a tool call shown');
+  const before = await fold.count();
+  await bb('thread', 'stop', thread(on));
+  if (!(await until(async () => (await fold.count()) > before))) return fault('a turn that is over is not folded');
+  if (!(await until(async () => !/four choices need/.test(await line.innerText())))) fault('the thought stays once the turn is over');
+  await hit(fold.last());
+  if (!(await until(async () => (await inFold.count()) > 0))) fault('a press on the folded turn opens no tool call');
+}, { holds: ['calls'], timeout: TRIAL_MS, set: async () => [`/plugins/visor/task/${tools.thread(on)}/chat`] });
+
+/** A reply with the block of how Claude got there: folded under it, with the wrong turn in view, and a reply with none. */
+const storyIn = (tools, on) => tools.trial('how Claude got to a reply', on, async (page, fault) => {
+  const { bb, hit, thread } = tools;
+  const ASK = 'Say why the two pages open at different speeds.';
+  const story = () => page.locator(REGION).getByRole('button', { name: /^How I got here/ }).filter({ visible: true });
+  const line = (text) => page.getByText(text).filter({ visible: true });
+  // The other width asks in the same thread, so a block can stand there already.
+  const before = await story().count();
+  if ((await page.locator('[data-timeline-row-id]').filter({ hasText: 'The work is done.' }).filter({ has: story() }).count()) > 0) fault('a reply with no block draws one');
+  await bb('thread', 'tell', thread(on), ASK);
+  if (!(await until(async () => (await story().count()) > before, SCENE_MS))) return fault('the block draws no fold');
+  if ((await line('Wrong turn: the guard refused my direct call.').count()) <= before) fault('the wrong turn is not in view');
+  if ((await line('to ask once and keep the answer.').count()) > 0) fault('the story stands open');
+  await hit(story().last());
+  if (!(await until(async () => (await line('to ask once and keep the answer.').count()) > 0))) fault('a press opens no story');
+  if ((await line('how-i-got-here').count()) > 0) fault("the block's own language shows");
+}, { timeout: TRIAL_MS, set: async () => [`/plugins/visor/task/${tools.thread(on)}/chat`] });
+
+/**
  * The whole message: no session of the practice bb says more than its sheet does, so the page's read of what the session
  * said is given the place of a real message of its chat, as a long one would have. The press ends at that message.
  */
@@ -804,11 +856,13 @@ export const screens = {
     ]),
   },
   'task-chat': {
-    reaches: inPlugin('app/TaskPage.tsx', 'app/TaskWay.tsx', 'app/WholeMessage.tsx', 'app/ShowAction.tsx', 'app/PageTabs.tsx', 'app/ui/Stages.tsx'),
+    reaches: inPlugin('app/TaskPage.tsx', 'app/TaskWay.tsx', 'app/QuietChat.tsx', 'app/LiveLine.tsx', 'app/HowIGotHere.tsx', 'app/tool-calls.ts', 'read/now.ts', 'read/story.ts', 'domains/settings/', 'app/WholeMessage.tsx', 'app/ShowAction.tsx', 'app/PageTabs.tsx', 'app/ui/Stages.tsx'),
     walk: (tools) => each([
       () => chatOf(tools, 'the next step is to start'),
       () => chatFromOf(tools, 'every step done, no report'),
       () => sends(tools, { name: 'tell Claude', on: 'every step done, no report', steps: async (page) => { await around(page, tools); await tellBox(page).fill('Use the blue one'); }, press: (page) => page.locator(COLUMN).getByRole('button', { name: 'Send', exact: true }).filter({ visible: true }).first(), says: 'Use the blue one' }),
+      () => quietOf(tools, 'day-tips'),
+      () => storyIn(tools, 'accepted, no draft yet'),
       () => tabsOf(tools, 'accepted, no draft yet'),
       () => wholeOf(tools, 'day-tips'),
       () => showOf(tools, 'the answer is not written'),

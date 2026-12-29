@@ -557,7 +557,7 @@ async function sendBack(page, kind, name) {
   const task = await host.rpc('task_get', { threadId: id });
   const record = { id: 'gallery-press', at: Date.now(), threadId: id, task: name, keys: [], kind: 'built', question: 'The report', options: [], choice: 'Sent back', recommended: false, note: NOTE, reversible: null, by: 'user', precedent: null, reason: null, guess: null, overruled: false, item: `built:${task.built.version}`, source: null };
   let now = task;
-  const said = { turn: 'running', said: { text: 'I draw the second day.', at: record.at + 60_000, messageSeq: null }, doing: null, jobs: [], earlier: [] };
+  const said = { turn: 'running', since: record.at, said: { text: 'I draw the second day.', at: record.at + 60_000, messageSeq: null }, doing: null, jobs: [], earlier: [] };
   const answers = {
     built_decide: () => (now = { ...task, built: { ...task.built, status: 'sent-back', by: 'user', note: NOTE } }),
     decision_take_back: () => { now = task; record.overruled = true; return { ok: true }; },

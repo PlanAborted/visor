@@ -37,7 +37,7 @@ const decided = (records) => inStore('plugins/visor/data.db', (db) => {
 });
 
 /** What the whole bb holds once: a test that writes one of them holds it, beside its sample. */
-const Whole = { asks: 'chief-asks', records: 'records', reviews: 'reviews', slack: 'slack', automatic: 'automatic', bell: 'bell' };
+const Whole = { asks: 'chief-asks', records: 'records', reviews: 'reviews', slack: 'slack', automatic: 'automatic', bell: 'bell', calls: 'calls' };
 /** The tools, with a press and a trial that hold these too. */
 const holding = (tools, ...names) => ({
   ...tools,
@@ -184,12 +184,13 @@ const chief = {
   },
 };
 
-// The two switches
+// The switches
 
 /** Turning on a switch that is already on is a second act, not the same one again, so a switch has a check of its own. */
 const SWITCH = {
   automatic: { act: 'chief_automatic', is: async (rpc) => (await rpc('chief_get', null)).automatic, set: (rpc, on) => rpc('chief_automatic', { on }) },
   bell: { act: 'notifications_set', is: async (rpc) => (await rpc('notifications_get', null)).on, set: (rpc, on) => rpc('notifications_set', { on }) },
+  calls: { act: 'tool_calls_set', is: async (_rpc, bb) => JSON.parse(await bb('plugin', 'config', 'visor', '--json')).values.showToolCalls, set: (rpc, on) => rpc('tool_calls_set', { shown: on }) },
 };
 
 /**
@@ -198,7 +199,7 @@ const SWITCH = {
  */
 function turned(tools, of, { name, on, words, menu = null, press = null, place = (page) => page.locator(REGION) }) {
   const { act, is, set } = SWITCH[of];
-  const { rpc, hit, until, trial: held } = holding(tools, of);
+  const { rpc, bb, hit, until, trial: held } = holding(tools, of);
   /** A trial that leaves the switch as the practice bb has it: other tests read it. */
   const trial = (title, before, work) => held(title, on, async (page, fault) => {
     try { await work(page, fault); } finally { await set(rpc, of === 'bell'); }
@@ -210,7 +211,7 @@ function turned(tools, of, { name, on, words, menu = null, press = null, place =
     trial(`${name}, ${next}`, state, async (page, fault) => {
       await menu?.(page);
       await hit(thing(page, state));
-      if (!(await until(async () => (await is(rpc)) === (next === 'on')))) fault(`the server reads ${state}`);
+      if (!(await until(async () => (await is(rpc, bb)) === (next === 'on')))) fault(`the server reads ${state}`);
       if (!(await shows(page, words[next]))) fault(`does not show ${words[next]}`);
     });
   }
@@ -219,18 +220,20 @@ function turned(tools, of, { name, on, words, menu = null, press = null, place =
     await menu?.(page);
     await hit(thing(page, 'off'));
     if (!(await until(async () => /The walk made this fail|did not switch/.test(await page.locator('body').innerText())))) fault('the page says nothing');
-    if (await is(rpc)) fault('it switched');
+    if (await is(rpc, bb)) fault('it switched');
   });
 }
 
 const switches = {
-  reaches: ['bb-plugin-visor/app/ChiefSwitches.tsx', 'bb-plugin-visor/app/DecisionsPage.tsx', 'bb-plugin-visor/read/switches.ts', 'bb-plugin-visor/domains/chief/index.ts', 'bb-plugin-visor/domains/tasks/index.ts'],
+  reaches: ['bb-plugin-visor/app/ChiefSwitches.tsx', 'bb-plugin-visor/app/tool-calls.ts', 'bb-plugin-visor/app/DecisionsPage.tsx', 'bb-plugin-visor/read/switches.ts', 'bb-plugin-visor/domains/chief/index.ts', 'bb-plugin-visor/domains/tasks/index.ts'],
   walk(tools) {
     const { phone, thread, press } = tools;
     const CHIEF = chiefPath();
     const task = `/plugins/visor/task/${thread(QUESTION)}`;
     const says = { off: 'You decide everything', on: 'The chief decides some things for you' };
     const bell = { off: 'Notifications off', on: 'Notifications on' };
+    const calls = { off: 'Tool calls folded', on: 'Tool calls shown' };
+    const callsRow = { off: 'Tool calls: folded', on: 'Tool calls: shown' };
     const [header, bellRow] = [{ off: 'Automatic: off', on: 'Automatic: on' }, { off: 'Notifications: off', on: 'Notifications: on' }];
     const body = (page) => page.locator('body');
     /** bb opens a menu at a desk and a dialog on a phone. */
@@ -247,11 +250,14 @@ const switches = {
     if (phone) {
       turned(tools, 'automatic', { name: "let the chief decide, in the chief's menu", on: CHIEF, words: header, place: body, menu: menu('Thread actions'), press: row(header) });
       turned(tools, 'bell', { name: "turn the notifications, in the chief's menu", on: CHIEF, words: bellRow, place: body, menu: menu('Thread actions'), press: row(bellRow) });
+      turned(tools, 'calls', { name: "keep the tool calls shown, in the chief's menu", on: CHIEF, words: callsRow, place: body, menu: menu('Thread actions'), press: row(callsRow) });
       press({ name: 'open the chat of a task', on: QUESTION, press: /^Chat$/ }, { act: null, at: `${task}/chat` });
       return;
     }
     turned(tools, 'automatic', { name: "let the chief decide, on a task's page", on: task, words: says, press: (page, state) => named(page, says[state], 'switch') });
     turned(tools, 'bell', { name: "turn the notifications, on a task's page", on: task, words: bell });
+    turned(tools, 'calls', { name: "keep the tool calls shown, on a task's page", on: task, words: calls });
+    turned(tools, 'calls', { name: "keep the tool calls shown, in the chief's header", on: CHIEF, words: callsRow, place: body, menu: menu('More actions'), press: row(callsRow) });
     turned(tools, 'automatic', { name: "let the chief decide, in the chief's header", on: CHIEF, words: header, place: body });
     turned(tools, 'bell', { name: "turn the notifications, in the chief's header", on: CHIEF, words: bellRow, place: body, menu: menu('More actions'), press: row(bellRow) });
   },

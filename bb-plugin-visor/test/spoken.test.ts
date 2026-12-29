@@ -1,7 +1,7 @@
 // A session's Markdown as plain words (read/spoken.ts): each shape of it, and honest text that only looks like it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { NO_WORDS_SAID, plainWords, spokenOf } from "../read/spoken.js";
+import { NO_WORDS_SAID, plainWords, spokenOf, tellable } from "../read/spoken.js";
 
 test("each mark goes and its words stay", () => {
   for (const [written, plain] of [
@@ -95,4 +95,52 @@ test("a message made to be slow is read at once", () => {
   const from = performance.now();
   for (const text of [`[a](${"<x>".repeat(long)} b`, `[a](${"(b)".repeat(long)} c d`, "[".repeat(long), "<b>".repeat(long) + "</b>".repeat(long), "**a ".repeat(long / 4), "_a".repeat(long)]) spokenOf(text);
   assert.ok(performance.now() - from < 2000, `${performance.now() - from} ms`);
+});
+
+test("a line under the user's eyes leaves out each sentence with a key, a path, a command or a name in code", () => {
+  for (const hidden of [
+    "I log in with sk_live_51Hx9dK2eZv.",
+    "The run is 9f2c4e7ab81d03e6f5a1.",
+    "The password is hunter2.",
+    "I read app/LiveLine.tsx again.",
+    "The change is in now.ts alone.",
+    "It keeps its data in ~/visor.",
+    "I ask ana@shop.test about it.",
+    "I run npm test once more.",
+    "Next is git status on the branch.",
+    "The walk takes --keep here.",
+    "I set BB_CRUNCH=1 for this run.",
+    "It counts what comes | in.",
+    "So liveLineOf gives null.",
+    "The key plugin_kv holds it.",
+    "It reads BB_DATA_DIR first.",
+    "It took \"--help\" as a suite.",
+    "The password hunter2 works on staging.",
+    "I try the token abc123def456 now.",
+    "The key is Zx81kQpL2m.",
+    "The login takes Zx81kQpL2m.",
+    "I run yarn build next.",
+    "Git push comes next.",
+    "I run make now.",
+    "Then sudo reboot.",
+    "I have the password. It is hunter2.",
+    "The login takes hunter2.",
+    "The key for staging is abc12.",
+    "The pass is cat9.",
+    "The code 482913 works.",
+    "According to Marc, the client is unhappy.",
+    "The passcode came by mail.",
+    "Zk goes in as abcdefghijklmnopqrstuvwxyz.",
+    "I run node on the walk.",
+    "I run varlock run for it.",
+    "I run kubectl get pods.",
+    "Ana wrote \"the client leaves us on Friday\" on Slack.",
+    "Ana said the client leaves us on Friday.",
+  ]) assert.equal(tellable(hidden), null, hidden);
+  assert.equal(tellable("I read the total. The file is Total.tsx. One more line fits under it."), "I read the total. One more line fits under it.");
+});
+
+test("honest words stay in that line, and a long one is cut", () => {
+  for (const kept of ["The user asked for one line, so I keep one.", "The rule allows practice bb ports, so I'll write the port out.", "Step 2 of 8 took 12.5 s, 3 times less.", "I'm checking whether the phone's page still jumps: it moved 9 px."]) assert.equal(tellable(kept), kept);
+  assert.match(tellable(`${"The page moves again and ".repeat(12)}stops.`)!, /…$/);
 });

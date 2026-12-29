@@ -194,6 +194,8 @@ export const rpcContract = defineRpcContract({
   notifications_get: { input: z.null(), output: z.object({ on: z.boolean() }) },
   /** The user's press on the notifications switch, beside Automatic: every channel off, or every channel on. */
   notifications_set: { input: z.object({ on: z.boolean() }), output: z.object({ on: z.boolean() }) },
+  /** The user's press on the tool calls switch: every chat keeps its tool calls shown, or folds them. */
+  tool_calls_set: { input: z.object({ shown: z.boolean() }), output: z.object({ shown: z.boolean() }) },
   reviews_list: {
     input: z.object({ refresh: z.boolean() }),
     output: z.object({ reviews: z.array(listedReviewSchema), problems: z.array(z.string()) }),

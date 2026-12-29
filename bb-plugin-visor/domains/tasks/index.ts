@@ -23,6 +23,7 @@ import { MECHANIC_RUNS, mechanicRefusal } from "../../read/mechanic.js";
 import { writeAgain } from "../../read/withdraw.js";
 import { isAutomationRun } from "../../read/sidebar.js";
 import { PLAIN_RULE } from "../../read/plain.js";
+import { STORY_RULE } from "../../read/story.js";
 
 export { createNameCheck, NAME_RULE } from "./name.js";
 export { onYouItem } from "./notify.js";
@@ -59,6 +60,7 @@ function waitingSince(step: Step, state: StepState): number | null {
 export const SESSION_INSTRUCTIONS = [
   "When this thread carries a task (visor_show answers with one), the task's record is your memory. Call visor_show first whenever you do not know where the task stands, as after your context was cleared: it holds the intent, the plan, the steps with their proof, the decisions, what the chief told you, your carry-over notes, and after a reset the user's last messages and where to read your earlier replies.",
   `A task runs on the ${TASK_COMMAND} skill. When the thread's first message starts with the command ${OLD_TASK_COMMANDS.join(" or ")} followed by a space, an older name of that skill, it is a task's ask: run the ${TASK_COMMAND} skill on the words after the command.`,
+  STORY_RULE,
 ].join("\n\n");
 
 function stepReply(kind: TaskKind, number: number, state: StepState, written: Task): string {

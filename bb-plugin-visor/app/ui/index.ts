@@ -8,7 +8,7 @@ export { AsOf, AsOfLine } from "./AsOf";
 export { Card } from "./Card";
 export { Box, Chip, EmptyState, Line, Text } from "./Box";
 export { ExternalLink, INLINE_LINK, LINK, Tag, TextLink, TicketKey } from "./Choice";
-export { Behind, Fold, GoRow, Hung, type FoldPart } from "./Fold";
+export { Behind, Fold, FoldDepth, GoRow, Hung, type FoldPart } from "./Fold";
 export { ChangeAside, ChangeFile, ChangeFoot, ChangeFrame, ChangeRepo, ChangeRow, ChangeSteps, ChangeTitle, Counts } from "./Change";
 export { LinedDiff, NoteCard } from "./LinedDiff";
 export type { DiffLine } from "./lines";

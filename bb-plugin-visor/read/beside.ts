@@ -2,6 +2,7 @@
 // chief's own. Each stands in the one list of what needs them, in its order, and opens where it is answered. Nothing here is sent or posted.
 import { CHIEF_NAME } from "../model/index.js";
 import type { ChiefState, ListedReview, SlackColleague, SlackTalkRow } from "../model/index.js";
+import type { Move } from "./move.js";
 import { nameOf } from "./people.js";
 import type { Queued, QueueRow } from "./queue.js";
 import { isYourMove } from "./review.js";
@@ -38,6 +39,13 @@ export const chiefAsksOf = (chief: Pick<ChiefState, "threadId" | "asks"> | null)
     panel: "chat",
     subPath: chief!.threadId ?? "",
   }));
+
+/** What a chat waits on the user for, at its end: its task's own move, or the first open card of the chief's own, as the chief has no task. `said` words a wait that nobody is on, as the task's row does. */
+export function chatAsksOf(threadId: string, move: Pick<Move, "group" | "text" | "nobody" | "since">, said: string | null, chief: Pick<ChiefState, "threadId" | "asks"> | null): { text: string; since: number | null } | null {
+  if (move.group === "needs-you") return { text: move.nobody ? (said ?? move.text) : move.text, since: move.since };
+  const [own] = chief?.threadId === threadId ? chiefAsksOf(chief) : [];
+  return own ? { text: own.said.say, since: own.since } : null;
+}
 export const askKey = (id: string) => `ask:${id}`;
 
 /** The chief's own cards, the reviews that wait on the user's press, and the conversations whose last post is a colleague's they did not see. */

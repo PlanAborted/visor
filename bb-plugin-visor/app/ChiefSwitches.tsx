@@ -1,5 +1,5 @@
-// The user's two attention switches: Automatic, which lets the chief take every decision a revert undoes in their
-// place, and the bell, which says whether bb notifies them at all. They show on the right of a task page's title bar,
+// The user's switches: Automatic, which lets the chief take every decision a revert undoes in their place, the bell,
+// which says whether bb notifies them at all, and whether a chat keeps its tool calls shown. They show on the right of a task page's title bar,
 // and as header actions of the chief's thread.
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import {
@@ -14,13 +14,14 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { ChiefState } from "../model";
 import { PagePart, pagePath, partOfPage, TASK_PAGE_PATH, threadOfPage } from "../read/page";
-import { automaticItemOf, bellItemOf } from "../read/switches";
+import { automaticItemOf, bellItemOf, toolCallsItemOf } from "../read/switches";
 import type { rpcContract } from "../server";
 import { createBell } from "./bell";
 import { chiefReadSince, useChief } from "./chief";
 import { useRead } from "./data";
 import { shownAtOnce } from "./put-offs";
 import { TaskMenuPress } from "./TaskMenu";
+import { useToolCalls } from "./tool-calls";
 import { Button, Failed, QuietIcon, sheetInk, sheetType, space, SwitchWord, useAct } from "./ui";
 
 const windowBell = createBell();
@@ -96,13 +97,16 @@ export function useAutomatic(automatic: boolean) {
   return { on: automatic, pending: press.pending, turn: () => press.run(() => turnAutomatic(rpc, !automatic)) };
 }
 
-/** Who decides, as a switch that says it in words, and the bell: the end of a page's title bar at a desk. */
+/** Who decides, as a switch that says it in words, the tool calls and the bell: the end of a page's title bar at a desk. */
 export function AttentionSwitches() {
   const chief = useShownChief();
   const automatic = useAutomatic(chief?.automatic ?? false);
   // oxlint-disable-next-line design-system/act-says-failure -- bb's toast says it (shownAtOnce)
   const bellPress = useAct();
   const bell = useBell();
+  // oxlint-disable-next-line design-system/act-says-failure -- bb's toast says it (shownAtOnce)
+  const callsPress = useAct();
+  const calls = useToolCalls();
   return (
     <span className={cn("flex min-w-0 shrink-0 items-center", space.gap[3], sheetType.small, sheetInk[2])}>
       {chief === null ? null : (
@@ -115,6 +119,14 @@ export function AttentionSwitches() {
           {automatic.on ? "The chief decides some things for you" : "You decide everything"}
         </SwitchWord>
       )}
+      <QuietIcon
+        aria-label={calls.shown ? "Tool calls shown" : "Tool calls folded"}
+        title={calls.shown ? "Every chat shows its tool calls: a press folds them" : "Every chat folds its tool calls: a press keeps them shown"}
+        disabled={callsPress.pending}
+        onClick={() => callsPress.run(calls.turn)}
+      >
+        <Icon name={calls.shown ? "Eye" : "EyeOff"} aria-hidden="true" className="size-4" />
+      </QuietIcon>
       {bell.on === null ? (
         <Failed reason={bell.readFailed} className="min-w-0 max-w-48 truncate" />
       ) : (
@@ -133,7 +145,7 @@ export function AttentionSwitches() {
 }
 
 /**
- * The end of a task page's title bar. On a phone the chat and the task's menu take the switches' place, and both stay in
+ * The end of a task page's title bar. On a phone the chat and the task's menu take the switches' place, and they stay in
  * the chief thread's header.
  */
 export function TaskPageSwitches({ subPath }: PluginNavPanelProps) {
@@ -155,7 +167,7 @@ export function TaskPageSwitches({ subPath }: PluginNavPanelProps) {
   );
 }
 
-/** The chief thread's header holds both switches: bb draws them as one split button, in registration order (app.tsx). */
+/** The chief thread's header holds every switch: bb draws them as one split button, in registration order (app.tsx). */
 const HEADER_GROUP = "chief-switches";
 
 interface AutomaticData {
@@ -199,5 +211,18 @@ export const notificationsHeaderAction: PluginThreadActionRegistration<BellData>
       icon: item.on ? "push-notifications/ringing" : "push-notifications/off",
       run: bell.turn,
     };
+  },
+};
+
+export const toolCallsHeaderAction: PluginThreadActionRegistration<{ chiefId: string | null; calls: ReturnType<typeof useToolCalls> }> = {
+  id: "chief-tool-calls",
+  title: "Tool calls",
+  icon: "Eye",
+  group: HEADER_GROUP,
+  placement: "header",
+  useData: () => ({ chiefId: useChief()?.threadId ?? null, calls: useToolCalls() }),
+  item: ({ thread, data: { chiefId, calls } }) => {
+    const item = toolCallsItemOf(thread.id, chiefId, calls.shown);
+    return item && { label: item.label, detail: item.detail, icon: calls.shown ? "Eye" : "EyeOff", run: calls.turn };
   },
 };
