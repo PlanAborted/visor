@@ -587,6 +587,8 @@ const savedOf = (tools, on) => trial(tools, 'bring a saved task back', on, async
 
 /** A task whose move is the user's with no message to send: one the plugin may still send on says so in place of its date. */
 const PUT_OFF = 'accepted, no way to land named';
+/** The sample a walk pauses, and then resumes by a word. */
+const HELD = 'the next step is in doing, the session rests';
 
 /** Every state of the model, with a task and with none: the words and the presses of a sheet come from its state. bin/check reads this file's list of screens with no loader for the plugin's code, so walk.spec.mjs gives them. */
 const namesOf = (states) => { const names = (each) => each.map(({ name }) => name); return { tasks: names(states.filter(({ task }) => task)), bare: names(states.filter(({ task }) => !task)) }; };
@@ -724,7 +726,8 @@ export const screens = {
     reaches: inPlugin('app/StageSheet.tsx', 'app/StuckSheet.tsx', 'app/TaskMove.tsx', 'app/CardSheet.tsx', 'read/bbcard.ts', 'read/move.ts'),
     walk: (tools) => each([
       () => decidedOf(tools, 'ask: one question'),
-      () => sends(tools, { name: 'resume', on: 'held by the user', press: 'Resume', says: 'Go on with the task' }),
+      // On no state's own sample, as 'let claude go on' (home.mjs).
+      () => sends(tools, { name: 'resume', on: HELD, steps: () => tools.rpc('task_hold', { threadId: tools.thread(HELD) }), press: 'Resume', says: 'Go on with the task' }),
       () => sends(tools, { name: 'it came', on: 'the next step waits on someone, no link', press: 'It came, go on', says: 'waited on has come: the design team' }),
       () => sends(tools, { name: 'propose a pull request again', on: 'PR: closed without a merge', press: 'Propose it again', says: 'visor_propose_pulls' }),
       () => sends(tools, { name: 'go on at rest', on: "it rests on the user's reaction", press: 'Go on', says: 'Go on with the task' }),

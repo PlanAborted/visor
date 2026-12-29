@@ -2,10 +2,17 @@
 // a real bb, also after the window lost bb. A row's sentence is held in bb-plugin-visor/test/row.test.ts by hand: here
 // the row must say what the plugin's own reads make of the state's record and thread. PAGES holds a page's words.
 
+/** The day these tests are listed on: the one midnight a test can pass ends it. */
+const LISTED_ON = new Date().toLocaleDateString('en-GB', { weekday: 'long' });
+/** When a sample landed: as its test set it, moments before. Another day would be the record's own, which the page must not read. */
+const WHEN = String.raw`(at \d\d:\d\d|on ${LISTED_ON}\b)`;
+/** When the window lost bb: a page's clock moves once a minute, so just past midnight it can name either day. */
+const CLOCK = String.raw`(\w+day )?\d\d:\d\d`;
+const ON_MAIN = new RegExp(`On main ${WHEN}`);
 /** What each state's page says, in the words that tell it from the states beside it: a string, a RegExp, or { not }. */
 export const PAGES = {
   'thread closed, never landed': ['Closed before it landed'],
-  'thread closed, landed': ['On main at', 'thread closed, landed is on main'],
+  'thread closed, landed': [ON_MAIN, 'thread closed, landed is on main'],
   'deferred, the session still works': ['Put off by you, Claude is stopping'],
   deferred: ['Deferred', /Set aside \d+ \w+ ago/, { not: /Goes on by itself|Claude rests/ }],
   'saved for later, never begun': ['Saved 2 d ago, not started', 'Bring it back'],
@@ -57,7 +64,7 @@ export const PAGES = {
   'on main: blocked, the session rests': ['Not on main yet: tries again', 'a conflict in cart.ts'],
   'on main: stopped': ['Not merged: the check fails', 'after 3 tries', 'Let Claude fix it'],
   'on main: stopped, waits on a fix': ['Waits on Leaf icons', 'It tries again by itself once the fix lands.'],
-  'on main: landed': ['On main at', 'on main: landed is on main'],
+  'on main: landed': [ON_MAIN, 'on main: landed is on main'],
   'at work on step 1': ['Step 1 of 1', 'Build the export', 'In this step'],
   'the run waits for a slot': ['Its turn to test, after', { not: 'In this step' }],
   'the session told the plugin what it waits on': [/Waits on Leaf icons, for \d+ h/],
@@ -74,12 +81,12 @@ export const PAGES = {
   'PR: the review waits': ['Waits on the reviewer', 'The checks passed.'],
   'PR: no review asked': ['GitHub shows no approval', 'Every check passed'],
   'PR: closed without a merge': [/shop #\d+ was closed, not merged/],
-  'PR: merged': ['Merged at', 'PR: merged is merged'],
+  'PR: merged': [new RegExp(`Merged ${WHEN}`), 'PR: merged is merged'],
   'a tier above light with no plan in force': ['Goes on by itself', 'Claude drafts the plan', { not: /In this step|after this step|after step \d/ }],
   'a stored step waited on your word': ['Step 1 waits on you: your yes. Does Claude go on?'],
   'the next step waits on someone, linked': [/Waits on Leaf icons, for \d+ h/],
   'the next step waits on someone, no link': [/Nobody is on it, for \d+ h/, 'The design team: did it come?', 'It came, go on'],
-  'the next step waits for a time': [/Waits until \d+ \w+, \d\d:\d\d/, 'Claude goes on by itself at that time.'],
+  'the next step waits for a time': [/Waits until \d+ \w+( \d{4})?, \d\d:\d\d/, 'Claude goes on by itself at that time.'],
   'the next step is yours': ['Yours to do', 'Build the export', 'I did it'],
   // As the intent above: other tests give its session a turn.
   'the next step is in doing, the session rests': ['Goes on by itself', 'Build the export'],
@@ -246,11 +253,11 @@ export const screens = {
         const before = { [CUT]: 'Your reaction to round two', [STOPS]: 'Step 1 of 1' };
         await see('before the cut', { says: [/Your reaction to round two/], gone: [NOTICE], rows: before });
         await page.context().setOffline(true);
-        await see('soon after the cut', { says: [/Your reaction to round two/, /Reconnecting, as of \d\d:\d\d/], rows: before }, SAYS.reconnecting);
+        await see('soon after the cut', { says: [/Your reaction to round two/, new RegExp(`Reconnecting, as of ${CLOCK}`)], rows: before }, SAYS.reconnecting);
         await set(CUT, task(MEANWHILE));
         await bb('thread', 'stop', thread(STOPS));
         // Once it is long, the list no longer says what needs the user, and dates the rest.
-        await see('once it is long', { says: [/Your reaction to round two/, /Not read since \d\d:\d\d: visor gets no answer from bb\./], rows: { ...before, [CUT]: null } }, SAYS.lost);
+        await see('once it is long', { says: [/Your reaction to round two/, new RegExp(`Not read since ${CLOCK}: visor gets no answer from bb\\.`)], rows: { ...before, [CUT]: null } }, SAYS.lost);
         await page.context().setOffline(false);
         await see('once bb is back', { says: [/Which rate holds on a refund\?/], gone: [NOTICE, /Your reaction to round two/], rows: { [CUT]: 'Which rate holds on a refund?', [STOPS]: 'Paused by you' } }, SAYS.back);
       }, { kind: 'cut', holds: [thread(STOPS)], timeout: 2 * (SAYS.reconnecting + SAYS.lost + SAYS.back) });

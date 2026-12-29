@@ -6,8 +6,11 @@ const REGION = '[data-bb-plugin="visor"]';
 const inPlugin = (...paths) => paths.map((path) => `bb-plugin-visor/${path}`);
 const MENU = 'What you can do with this task';
 const LATER_MS = 5 * 24 * 60 * 60 * 1000;
-/** From this hour on, an hour later is tomorrow, which the page says by its day. */
-const LAST_HOUR = 23;
+/**
+ * A day that ends this soon is waited out: a task put off until the next one would come back before the walk has read it.
+ * It covers what follows the wait: two short steps at their STEP_MS, the press and its read.
+ */
+const DAY_ENDS_MS = 30_000;
 /** The most a step before a press may take: a walk on a busy laptop draws a menu in under a second. */
 const STEP_MS = 10_000;
 /** The most an answer before a press may take: 1.2 to 5.4 s beside other walks (2026-12-27). How soon it is taken, the walk of the asks judges. */
@@ -22,7 +25,10 @@ const LANDS_MS = 1200;
 const HOLD_MS = 700;
 const visible = (locator) => locator.filter({ visible: true }).first();
 const item = (name) => (page) => page.getByRole('menuitem', { name, exact: true });
-const anHourOn = () => (new Date().getHours() < LAST_HOUR ? /until \d\d:\d\d/i : /until \w{3} \d/i);
+const waitOutTheDay = async (page) => {
+  const left = new Date().setHours(24, 0, 0, 0) - Date.now();
+  if (left < DAY_ENDS_MS) await page.waitForTimeout(left);
+};
 
 /** The page around a task, where its facts and what ends it stand at every width. */
 const aboutOf = (thread, on) => `/plugins/visor/task/${thread(on)}/about`;
@@ -45,6 +51,7 @@ function menuOf({ press, rpc, thread, fresh, phone, hit }, on) {
     await open(page);
     // The page can still hold the date a walk before this one set, until its read of the dates lands.
     await visible(item('For later')(page)).waitFor({ timeout: ANSWER_MS });
+    await waitOutTheDay(page);
     await hit(visible(item('For later')(page)));
     await page.getByRole('menuitem', { name: 'Never mind', disabled: false }).first().waitFor();
   };
@@ -274,8 +281,9 @@ export const screens = {
       act('mark urgent', async (page) => { await open(page); await visible(item('Mark urgent')(page)).waitFor(); }, item('Mark urgent'), { act: 'priority_set', shows: [/^Urgent$/m], said: 'Marked urgent' });
       act('not urgent any more', async (page) => { await free(page); await rpc('priority_set', { threadId, level: 'urgent' }); await show(page); await visible(item('Not urgent any more')(page)).waitFor(); }, item('Not urgent any more'), { act: 'priority_set', gone: [/^Urgent$/m], said: 'Not urgent any more' });
       act('pause claude', open, item('Pause Claude'), { act: 'task_hold', shows: [/Paused/i], said: 'Claude is paused' });
-      const held = menuOf(tools, 'held by the user');
-      held.act('let claude go on', async (page) => { await held.free(page); await held.show(page); }, item('Let Claude go on'), { act: null, gone: [/Paused/i] });
+      // Its word lifts any hold older than it, also as a later turn ends: never pressed on a state's sample, whose hold is hours old.
+      const paused = async (page) => { await free(page); await rpc('task_hold', { threadId }); await visible(page.getByText(/Paused/i)).waitFor(); await show(page); };
+      act('let claude go on', paused, item('Let Claude go on'), { act: null, gone: [/Paused/i] });
       const over = menuOf(tools, 'every step done, no report');
       over.act('end the task', async (page) => { await over.open(page); }, item('End the task'), { act: 'task_close', shows: ['This task is closed.'], said: 'The task is ended' });
     },
@@ -296,7 +304,7 @@ export const screens = {
       }, { holds: [threadId] });
       const dialog = (page) => page.getByRole('dialog', { name: 'Defer until' });
       const picks = async (page) => { await later(page); await tools.hit(visible(item('On a day I pick')(page))); await dialog(page).waitFor(); };
-      act('put off an hour', later, item('In an hour'), { act: 'defer_set', shows: [anHourOn(), back], said: 'Put off until' });
+      act('put off an hour', later, item('In an hour'), { act: 'defer_set', shows: [/until (\w+ \d+ \w+, )?\d\d:\d\d/i, back], said: 'Put off until' });
       act('put off to monday', later, item('Monday'), { act: 'defer_set', shows: [/Until Mon \d/, back], said: 'Put off until Mon' });
       act('put off until my word', later, item('When I say so'), { act: 'task_defer', shows: ['Until you bring it back', back], said: 'Put off until you bring it back' });
       act('never mind', later, item('Never mind'), { act: null, gone: ['Never mind'] });
@@ -319,8 +327,9 @@ export const screens = {
       const aside = async (page) => { await free(page); await rpc('defer_set', { threadId, until: Date.now() + LATER_MS }); await visible(page.getByRole('button', { name: back })).waitFor(); };
       act('bring back from a date', aside, back, { act: 'defer_clear', gone: [back] });
       act('bring back from the menu', async (page) => { await aside(page); await show(page); }, item(back), { act: 'defer_clear', gone: [/Until \w{3} \d/], said: 'It is back' });
-      const word = menuOf(tools, 'deferred');
-      word.act('bring back on my word', word.free, back, { act: null, gone: [back] });
+      // On the sample of 'let claude go on', for its reason, and as the press gives the session a turn.
+      const word = menuOf(tools, 'the next step is in doing, the session rests');
+      word.act('bring back on my word', async (page) => { await word.free(page); await rpc('task_defer', { threadId: word.threadId }); }, back, { act: null, gone: [back] });
     },
   },
   'task-list': {
@@ -402,7 +411,7 @@ export const screens = {
         if ((await group.getAttribute('aria-expanded')) === 'false') await group.click();
         await visible(page.locator('[data-dock] [data-task-row]').filter({ hasText: on })).waitFor();
       };
-      const defer = async (page) => { await open()(page); await visible(entry(/^Defer/)(page)).click(); await visible(entry(/^Tomorrow/)(page)).waitFor(); };
+      const defer = async (page) => { await open()(page); await visible(entry(/^Defer/)(page)).click(); await visible(entry(/^Tomorrow/)(page)).waitFor(); await waitOutTheDay(page); };
       const act = (name, steps, thing, ends) => press({ name, on: `/plugins/visor/task/${threadId}/about`, holds: [threadId], steps, press: thing }, { act: null, ...ends });
       act('defer to tomorrow', defer, entry(/^Tomorrow/), { shows: [/Until \w{3} \d/, 'Bring it back'] });
       act('defer to next week', defer, entry(/^Next week/), { shows: [/Until Mon \d/, 'Bring it back'] });
