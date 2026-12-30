@@ -440,7 +440,7 @@ export const screens = {
     },
   },
   'asks-answer': {
-    reaches: [`${SHEETS}agree.tsx`, 'bb-plugin-visor/app/AnswerParts.tsx', 'bb-plugin-visor/domains/build/'],
+    reaches: [`${SHEETS}agree.tsx`, 'bb-plugin-visor/app/AnswerParts.tsx', 'bb-plugin-visor/app/mockup.ts', 'bb-plugin-visor/domains/build/'],
     walk(tools) {
       const { press, task } = tools;
       const on = 'ask: an answer';
@@ -459,9 +459,22 @@ export const screens = {
       );
       neverMind(tools, on, unlessThere('Never mind', button('Ask something else about it')), 'Ask something else about it');
       const mockups = [{ file: 'one.html', caption: 'A link' }, { file: 'two.html', caption: 'A code' }];
+      /** The first mockup stands in the thread's storage folder. The second does not, and its press says so. */
+      let pressedOn = null;
+      const drawnOne = async (page) => {
+        pressedOn = page;
+        const storage = path.join(process.env.PRESS_WALK_ROOT, 'data/thread-storage', tools.thread(on));
+        fs.mkdirSync(storage, { recursive: true });
+        fs.writeFileSync(path.join(storage, 'one.html'), '<h1>A link</h1>');
+        await holding(tools, on, saying({ mockups }), 'How it would look')(page);
+      };
       press(
         { name: 'look at another mockup', on, steps: holding(tools, on, saying({ mockups }), 'How it would look'), press: (page) => page.getByRole('radio', { name: 'A code', checked: false }) },
         { act: null, shows: 'two.html' },
+      );
+      press(
+        { name: 'open a mockup larger', on, steps: drawnOne, press: 'Open it larger' },
+        { act: null, shows: ['one.html', 'Raw'], gone: 'did not load', kept: () => seen(pressedOn.frameLocator('iframe[title="one.html"]').getByRole('heading', { name: 'A link' })).waitFor(STEP) },
       );
       press(
         { name: 'build what an answer leads to', on, steps: holding(tools, on, saying({ change }), change), press: new RegExp(`^${change}`) },

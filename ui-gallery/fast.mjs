@@ -44,9 +44,9 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
-import { pictureAt } from './pictures.mjs';
+import { isSignedIn, pictureAt, SIGN_IN } from './pictures.mjs';
 import { openScenes } from './scenes.mjs';
-import { LAG_DRAW_MS, MIN_TARGET, SIDEWAYS_WIDTH, askRooms, collect, collectSideways, findings, guarded, measureDock, measureFold, measurePress, openDisclosures, openWords, showGroup, writeReport } from './checks.mjs';
+import { IN_ONE_PROCESS, LAG_DRAW_MS, MIN_TARGET, SIDEWAYS_WIDTH, askRooms, collect, collectSideways, findings, guarded, measureDock, measureFold, measurePress, openDisclosures, openWords, showGroup, writeReport } from './checks.mjs';
 import { patchMark } from '../bb-plugin-visor/model/patch.ts';
 import { clockStep } from '../bb-plugin-visor/read/time.ts';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
@@ -148,16 +148,18 @@ const server = http.createServer(async (req, res) => {
     return res.end(JSON.stringify({ threads: host.sidebar, archived: host.archived, all: Object.values(THREADS), projects: host.projects, projectOf: Object.fromEntries(Object.values(THREADS).map((id) => [id, host.projectOf(id)])) }));
   }
   const picture = pictureAt(url, (thread) => host.seeds[Object.keys(host.threads).find((name) => host.threads[name] === thread)]?.files);
+  if (picture && !isSignedIn(req.headers.cookie)) { res.statusCode = 401; return res.end(); }
   if (picture) { res.setHeader('content-type', picture.type); return res.end(picture.body); }
   const file = FILES[url] ?? (url.startsWith('/assets/') ? path.join(BB_ASSETS, path.basename(url)) : null);
   if (!file || !fs.existsSync(file)) { res.statusCode = 404; return res.end(); }
   res.setHeader('content-type', TYPES[path.extname(file)] ?? 'application/octet-stream');
+  res.setHeader('set-cookie', SIGN_IN);
   res.end(fs.readFileSync(file));
 });
 await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
 const BASE = `http://127.0.0.1:${server.address().port}`;
 
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [IN_ONE_PROCESS] });
 const ofSeeds = (count) => Object.fromEntries(Object.entries(host.seeds).map(([name, seed]) => [name, count(seed.task)]));
 const seeded = {
   steps: ofSeeds((task) => task.steps?.length ?? 0),
@@ -209,14 +211,16 @@ async function drawn(page, held = null) {
       pending: Object.entries(window.reads).filter(([name, n]) => n > 0 && name !== held).map(([name]) => name),
       drew: Boolean(window.visible) || [...document.querySelectorAll('[data-bb-plugin-root] > *')].some((el) => el.getBoundingClientRect().height > 0),
       coming: window.onItsWay(),
+      // A drawn page takes the width of a turned window a moment after the window did.
+      turning: [...document.querySelectorAll('[data-drawing] iframe')].some((el) => Math.abs(el.getBoundingClientRect().width - el.parentElement.getBoundingClientRect().width) > 1),
       spinning: !held && Boolean(document.querySelector('[data-bb-plugin="visor"] :is([aria-label="Loading"], [data-waits])')),
     }), held);
     if (state.failed) return `the page failed: ${state.failed}`;
-    quiet = state.pending.length || !state.drew || state.spinning || state.coming.length ? 0 : quiet + 1;
+    quiet = state.pending.length || !state.drew || state.spinning || state.turning || state.coming.length ? 0 : quiet + 1;
     if (quiet >= 2) return null;
     await new Promise((r) => setTimeout(r, LOOK_MS));
   }
-  return `${[...state.pending, ...(state.spinning ? ['a Loading spinner'] : []), ...state.coming].join(', ') || 'no box of the plugin'} did not land in ${DRAW_MS / 1000} s`;
+  return `${[...state.pending, ...(state.spinning ? ['a Loading spinner'] : []), ...(state.turning ? ['the width of a drawn page'] : []), ...state.coming].join(', ') || 'no box of the plugin'} did not land in ${DRAW_MS / 1000} s`;
 }
 
 /** The captures of an ask as the user first meets it: a pane, a task's page, a sheet. */
@@ -819,6 +823,8 @@ const SELECTS = [
 const FOLD_SEED = 'x-steps-40q';
 /** The seed whose page is drawn with bb's chat beside the sheet, or alone on a phone. */
 const CHAT_SEED = 'built';
+/** The seeds that hold one mockup of each way a page takes its size (seed/extreme.py). */
+const PAGES_SEEDS = ['x-answer-pages', 'x-answer-turns', 'x-answer-loads'];
 /** The width the anchor check runs at: a row's item is the same at every width. */
 const ANCHOR_KIND = 'desktop';
 /** How long a pressed row's sheet or item has to show: a render takes tens of milliseconds. */
@@ -977,6 +983,51 @@ async function cardScenes(kind) {
     await page.locator('[data-sheet-bar] button').filter({ hasText: press }).first().click();
     const given = await page.evaluate(() => window.cardAnswered?.resolution);
     if (JSON.stringify(given) !== JSON.stringify(answers)) await fail(page, `${at}: one press answers bb's card with ${JSON.stringify(given)}`);
+  }))));
+}
+
+/** The mockup made to be always taller than its frame: it cannot be whole, and must stop growing. */
+const FOLLOWS = 'follows';
+/** The mockup that needs no more than its room once it loaded, though it needed more before. */
+const SETTLES = 'settles';
+/** How long a mockup must keep its height to count as one that stopped: past the wait its frame gives it (app/ui/drawn-page.ts, STILL_AFTER_MS). */
+const STOPS_MS = 1200;
+
+/** Each mockup of the seeds as pressed, then after the phone turned to its side and back, and one with a press in it once open and once shut. */
+async function drawnPages(kind) {
+  await Promise.all(PAGES_SEEDS.map((seed) => scene(`${kind}/${seed}-each--answer`, ['answer'], () => withPage(kind, null, async (page) => {
+    await show(page, 'tab', PANES.answer, threadOf(seed));
+    await drawn(page);
+    const names = await page.getByRole('radiogroup', { name: 'Mockups' }).getByRole('radio').allInnerTexts();
+    if (names.length === 0) await fail(page, `${kind}/${seed}-each--answer: the answer offers no mockup`);
+    const height = () => page.locator('[data-drawing]').evaluate((el) => el.getBoundingClientRect().height);
+    for (const name of names) {
+      await page.getByRole('radio', { name, exact: true }).click();
+      if (name === FOLLOWS) {
+        await page.waitForTimeout(STOPS_MS);
+        const stopped = await height();
+        await page.waitForTimeout(STOPS_MS);
+        if ((await height()) !== stopped) await fail(page, `drawing: ${name} grows for ever (${kind}/drawn-${name}--answer)`);
+        continue;
+      }
+      if (name === SETTLES) {
+        await page.waitForTimeout(STOPS_MS);
+        if (await page.locator('[data-drawing] iframe').evaluate((el) => el.style.transform !== '')) await fail(page, `drawing: ${name} stays drawn smaller than it needs (${kind}/drawn-${name}--answer)`);
+      }
+      await shoot(page, kind, 'answer', `drawn-${name}`);
+      const more = page.frameLocator('[data-drawing] iframe').getByRole('button');
+      if (await more.count()) {
+        // What comes late in the page is there before it is measured.
+        await page.waitForTimeout(SOON_MS);
+        const before = await height();
+        for (const as of ['open', 'shut']) { await more.click(); await page.waitForTimeout(SOON_MS); await shoot(page, kind, 'answer', `drawn-${name}`, as); }
+        if ((await height()) !== before) await fail(page, `drawing: ${name} is ${await height()} px tall once shut again, not ${before} (${kind}/drawn-${name}--answer)`);
+      }
+      if (!VIEWPORTS[kind].isMobile) continue;
+      await shootSideways(page, kind, 'answer', `drawn-${name}`);
+      await page.setViewportSize(VIEWPORTS[kind].viewport);
+      await shoot(page, kind, 'answer', `drawn-${name}`, 'turned-back');
+    }
   }))));
 }
 
@@ -1930,6 +1981,7 @@ if (!PRESSES_ONLY) {
   await timed('show presses', () => showingPresses(wanted));
   if (wanted.includes('land')) await timed('read lags', tabWhileReadLags);
   // These scenes stand on the gallery's own seeds, which a file of seeds lacks.
+  if (wanted.includes('answer') && !process.env.UI_GALLERY_SEEDS) await timed('drawn pages', () => Promise.all(['desktop', 'phone', 'mid'].map(drawnPages)));
   if (wanted.includes('task') && !process.env.UI_GALLERY_SEEDS) {
     await timed('rests', () => Promise.all(PAGE_KINDS.map(restsOn)));
     await timed('cards', () => Promise.all(PAGE_KINDS.flatMap((kind) => [cardScenes(kind), chatCard(kind), threadViews(kind), showReturns(kind)])));

@@ -26,20 +26,28 @@ const spec = (at: (name: string) => string) => ({
   start: 1,
 });
 
-test("a spec becomes a page in the thread storage, its pictures beside it, and the directive names it", () => {
+test("a spec becomes a page in the thread storage, its pictures inside it, and the directive names it", () => {
   const { storage, at } = setup();
   const out = join(storage, "visual", "list");
   const directive = buildPage(spec(at), out, storage);
   assert.equal(directive, '::inline-vis{source="thread-storage" file="visual/list/index.html"}');
-  assert.equal(readFileSync(join(out, "shots", "2-1.png"), "utf8"), "c.png");
   const page = readFileSync(join(out, "index.html"), "utf8");
   const data = JSON.parse(/<script type="application\/json" id="data">(.*)<\/script>/.exec(page)?.[1] ?? "null");
   assert.deepEqual(data.columns, ["Before", "After"]);
-  assert.deepEqual(data.cases[1], { chip: "Laptop", shots: ["shots/2-1.png", "shots/2-2.png"] });
+  assert.deepEqual(data.cases[1], { chip: "Laptop", shots: ["c.png", "d.png"].map((name) => `data:image/png;base64,${Buffer.from(name).toString("base64")}`) });
   assert.equal(data.cases[0].note, "The list </script> $& on a phone.");
   assert.equal(page.split("</script>").length - 1, 2, "a </script> in the data would end its block early");
   assert.equal(data.start, 1);
   assert.doesNotMatch(page, /\/\*DATA\*\//);
+});
+
+test("pictures too large for a page bb draws stand beside it", () => {
+  const { storage, at } = setup();
+  const out = join(storage, "visual");
+  writeFileSync(at("c.png"), Buffer.alloc(4_000_000));
+  buildPage(spec(at), out, storage);
+  assert.equal(readFileSync(join(out, "shots", "2-2.png"), "utf8"), "d.png");
+  assert.match(readFileSync(join(out, "index.html"), "utf8"), /"shots":\["shots\/2-1\.png","shots\/2-2\.png"\]/);
 });
 
 test("a missing picture, a wrong count of pictures and no case are refused, and nothing is written", () => {

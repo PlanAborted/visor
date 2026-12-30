@@ -1,7 +1,7 @@
 // bb's own renderers inside a pane: Markdown (Mermaid included) and a file's diff. bb draws and sizes their
 // controls, so the gallery's checks skip what lies inside data-host-component, but for an element that spills past it.
-// bb widens a table up to the nearest ancestor that clips sideways, centred by negative margins: the Markdown wrapper
-// clips sideways, so a table stays inside its box and scrolls there.
+// bb widens a table, or a page a report draws, past its column up to --md-wide-block-max: the Markdown wrapper sets it to its own
+// width, so each stays inside its box. A table too wide for it scrolls there.
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
@@ -48,7 +48,7 @@ export function Markdown(props: ComponentProps<typeof BbMarkdown>) {
   const onSheet = useContext(OnSheet);
   const folded = useContext(FoldDepth) > 0;
   return (
-    <div data-host-component="" className={cn("min-w-0 overflow-x-auto", !onSheet ? SCALE : folded ? FOLD_SCALE : SHEET_SCALE)}>
+    <div data-host-component="" className={cn("min-w-0 overflow-x-auto [--md-wide-block-max:100%]", !onSheet ? SCALE : folded ? FOLD_SCALE : SHEET_SCALE)}>
       <BbMarkdown {...props} />
     </div>
   );

@@ -1,18 +1,19 @@
 // The parts of an answer that its sheet draws while it waits and once it is over: its mockups and pictures, and its draft or report whole.
 import { useState } from "react";
-import { useRpc } from "@get-bb/plugin-sdk/app";
+import { experimental_FilePreview as FilePreview, useBbNavigate, useRpc, type PluginFileOpenerProps } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { rpcContract } from "../server";
 import type { AnswerArtifact } from "../model";
 import { useRead } from "./data";
-import { Reading } from "./frame";
+import { Reading, ReadFailed } from "./frame";
+import { readMockup } from "./mockup";
 import * as ui from "./ui";
 import { Seen } from "./BuiltSections";
 
 /**
  * The mockups and pictures of what the answer found or proposes, drawn first. A mockup is an HTML page in the thread's
- * storage folder, drawn by bb's inline-vis directive as in the chat: bb renders a directive only for the message it
- * belongs to, so the answer stands in as that message. Several mockups take one press each, by its caption.
+ * storage folder, drawn whole in visor's own frame: bb's, as in the chat, stops at a height and reaches past its column.
+ * Several mockups take one press each, by its caption.
  */
 export function Shown({ threadId, artifact }: { threadId: string; artifact: AnswerArtifact }) {
   const { mockups, media } = artifact.body;
@@ -42,13 +43,43 @@ function Mockups({ threadId, artifact }: { threadId: string; artifact: AnswerArt
       ) : (
         <figcaption className={cn(ui.sheetType.aside, ui.sheetInk[2])}>{mockup.caption}</figcaption>
       )}
-      <ui.Markdown
-        key={mockup.file}
-        content={`::inline-vis{source="thread-storage" file="${mockup.file}"}`}
-        experimental_message={{ id: `answer-${threadId}-v${artifact.version}`, threadId, turnId: null, projectId: null }}
-      />
+      <Mockup key={mockup.file} threadId={threadId} mockup={mockup} />
     </figure>
   );
+}
+
+function Mockup({ threadId, mockup: { file, caption } }: { threadId: string; mockup: AnswerArtifact["body"]["mockups"][number] }) {
+  const navigate = useBbNavigate();
+  const read = useRead(() => readMockup(threadId, file), [threadId, file]);
+  const press = ui.useAct();
+  const open = async () => {
+    if (!navigate.experimental_openFilePreview({ target: { kind: "thread-storage", threadId, path: file }, location: null, opener: MOCKUP_OPENER })) throw new Error("bb did not open the mockup.");
+  };
+  return (
+    <>
+      <div><ui.TextLink className={ui.sheetType.aside} onClick={() => press.run(open, { ownResult: true })}>Open it larger</ui.TextLink></div>
+      <ui.Failed reason={press.error} />
+      {read.at === "failed" ? (
+        <ReadFailed what="The mockup" why={read.why} onRetry={read.retry} />
+      ) : (
+        <ui.DrawnPage threadId={threadId} file={file} title={caption} source={read.at === "ready" ? read.data : null} />
+      )}
+    </>
+  );
+}
+
+/** The opener app.tsx registers for a mockup: bb's own draws a page without bb's theme, which visor's page kit is written with. */
+export const MOCKUP_OPENER = "mockup";
+
+/** A mockup in a tab of bb's side panel, at its own size, under bb's own header of a file. */
+export function MockupTab({ path, source: { threadId }, Original }: PluginFileOpenerProps) {
+  if (threadId === null) return <Original />;
+  return <FilePreview target={{ kind: "thread-storage", threadId, path }} renderPreview={() => <MockupAtSize threadId={threadId} file={path} />} />;
+}
+
+function MockupAtSize({ threadId, file }: { threadId: string; file: string }) {
+  const read = useRead(() => readMockup(threadId, file), [threadId, file]);
+  return <Reading read={read} what="The mockup">{(source) => <ui.PageAtSize title={file} source={source} />}</Reading>;
 }
 
 /** The draft or the report, a Markdown file in the thread's storage folder, drawn whole by bb's own renderer. */

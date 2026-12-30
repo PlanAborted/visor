@@ -27,7 +27,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
-import { LAG_DRAW_MS, MIN_TARGET, SIDEWAYS_WIDTH, collect, collectSideways, findings, guarded, measurePress, openDisclosures, showGroup, writeReport } from './checks.mjs';
+import { IN_ONE_PROCESS, LAG_DRAW_MS, MIN_TARGET, SIDEWAYS_WIDTH, collect, collectSideways, findings, guarded, measurePress, openDisclosures, showGroup, writeReport } from './checks.mjs';
 import { PICTURES } from './docs.mjs';
 import { pictureAt } from './pictures.mjs';
 import { openScenes } from './scenes.mjs';
@@ -194,7 +194,7 @@ async function drawnOnce(page, held) {
 }
 
 fs.mkdirSync(OUT, { recursive: true });
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [IN_ONE_PROCESS] });
 /** bb's version, which its page names in the bundle it loads. */
 const bbBundle = /assets\/index-[\w-]+\.js/.exec(await (await fetch(BASE)).text())?.[0] ?? 'unnamed';
 const { captures, moves, failures, wants, scene, waves, rests } = openScenes({ mode: 'full', pluginDir, version: `node ${process.version}, Chrome ${browser.version()}, bb ${bbBundle}`, seeded, out: OUT });
@@ -211,6 +211,8 @@ async function context(kind) {
     document.head.append(still);
   }));
   await ctx.route(/\/api\/v1\/threads\/[^/]+\/(thread-storage\/files|host-files)\//, (route) => {
+    // This bb asks for no sign-in: what a mockup loads by its address is refused here, as a bb that asks for one does (pictures.mjs).
+    if (route.request().frame().url() === 'about:srcdoc') return route.fulfill({ status: 401 });
     const picture = pictureAt(route.request().url(), (thread) => seeded.files?.[thread]);
     return route.fulfill(picture ? { contentType: picture.type, body: picture.body } : { status: 404 });
   });

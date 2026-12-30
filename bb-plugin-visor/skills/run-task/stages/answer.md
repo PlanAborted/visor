@@ -22,7 +22,8 @@ Then it builds nothing: this file replaces `build.md`, `handover.md` and `land.m
 - **A draft to a colleague.** A reply or a message the answer drafts for someone (a Slack DM or a thread reply, in
   any language) goes through draft-copy, then `visor_propose_message`, never only into the answer or the chat; `drafts` names it.
 - **Mockups and pictures.** A mockup goes in the answer's `mockups`, never only in the chat: the
-  `index.html` that the visor plugin's `visual/page.mjs` (its folder is the one `bb plugin source visor` names) writes in storage, one folder per mockup, with a caption. Screenshots and recordings
+  `index.html` that the visor plugin's `visual/page.mjs` (its folder is the one `bb plugin source visor` names) writes in storage, one folder per mockup, with a caption. The Answer sheet draws a page whole:
+  let it adapt to its width, from a phone's 340 px up, as one of a fixed width is drawn smaller until it fits. Screenshots and recordings
   go in its `media`. The Answer sheet draws both first, under the answer line.
 - **The user's move.** End the task ends it. Build it makes it a change task and starts the
   change's plan. A reply reaches you as their message. A question in it gets its

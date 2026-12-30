@@ -17,6 +17,7 @@
 //   pane: its group headings (On you's Decide, Answer, Do) are a third level the pane type scale does not set yet.
 //   A heading is read from its longest text (not a number or a count beside it). Body text is plain prose: no
 //   heading, control or link holds it, and it is not bold (a title under its label is not body).
+// - drawing: a page a frame of the plugin draws (an answer's mockup) runs past the frame or scrolls in it, the frame leaves room empty, or a picture in it does not load.
 // - doubled: one region shows the same working line (a spinner and its text) twice.
 // - host: inside bb's own renderer (data-host-component), an element spills 2 px or more past the renderer's box with
 //   no box between them that clips it (a wide table that runs out of its pane).
@@ -538,17 +539,37 @@ export async function collect(page, minTarget, touch = minTarget > 0) {
     }
     return out;
   }, { minTarget, touch, zoomBelow: FOCUS_ZOOM_BELOW, leastContrast: MIN_SHEET_CONTRAST, titleBar: TITLE_BAR, rawMarks: RAW_MARKS.source });
-  return { ...read, diagramText: small, craft: await craftOf(page, minTarget > 0) };
+  return { ...read, diagramText: small, craft: await craftOf(page, minTarget > 0), drawings: await drawingsOf(page) };
+}
+
+/**
+ * A frame with an origin of its own runs in its own process, where the scale of a capture halves the width its page reads
+ * (Playwright's, Chrome 159, 2026-12-30): the page would be drawn at a size no user sees.
+ */
+export const IN_ONE_PROCESS = '--disable-features=IsolateSandboxedIframes';
+
+/** Each page a frame of the plugin draws: how far it runs past the frame or scrolls in it, and how far the frame is from the room it has. */
+async function drawingsOf(page) {
+  const read = [];
+  for (const holder of await page.locator('[data-bb-plugin="visor"] [data-drawing]:visible').elementHandles()) {
+    const label = await holder.getAttribute('data-drawing');
+    const frame = await holder.$('iframe');
+    // The page has an origin of its own, so it is read from inside.
+    const inside = await (await frame?.contentFrame())?.evaluate(() => { const root = document.documentElement; return { wide: root.scrollWidth - root.clientWidth, tall: root.scrollHeight - root.clientHeight, lost: [...document.images].filter((each) => each.complete && each.naturalWidth === 0).map((each) => ({ file: each.getAttribute('src') ?? '', says: each.alt })) }; });
+    const off = await frame?.evaluate((el) => { const box = el.getBoundingClientRect(), room = el.parentElement.getBoundingClientRect(); return Math.round(Math.max(Math.abs(box.left - room.left), Math.abs(box.right - room.right), Math.abs(box.bottom - room.bottom))); });
+    read.push({ label, ...inside, off });
+  }
+  return read;
 }
 
 /**
  * The zoom check on a phone held sideways, on a page its caller set to SIDEWAYS_WIDTH wide: the other checks hold the
- * portrait layout only.
+ * portrait layout only. A drawn page fits at every width, so it is read here too.
  * Gives back a read with the zoom findings and the regions in view.
  */
 export async function collectSideways(page) {
-  const { zoom, regions } = await collect(page, 0, true);
-  return { overflow: [], emptyContrast: [], small: [], zoom, cut: [], heading: [], order: [], doubled: [], hostSpill: [], offCentre: [], unpictured: [], unpressed: [], steps: 0, pictures: 0, regions };
+  const { zoom, regions, drawings } = await collect(page, 0, true);
+  return { overflow: [], emptyContrast: [], small: [], zoom, cut: [], heading: [], order: [], doubled: [], hostSpill: [], offCentre: [], unpictured: [], unpressed: [], steps: 0, pictures: 0, regions, drawings };
 }
 
 /**
@@ -708,6 +729,15 @@ export function findings(captures, moves, { steps: stepsOf, pictures: picturesOf
     for (const t of c.read.unpressed ?? []) lines.push(`unpressed: a question draws its answers as a table "${t.label}", with no press per answer (${at})`);
     for (const o of c.read.offCentre ?? []) lines.push(`off centre: ${o.what} "${o.label}" draws its label ${Math.abs(o.by)} px ${o.by < 0 ? 'left' : 'right'} of its centre (${at})`);
     for (const { rule, says, label } of c.read.craft ?? []) lines.push(`${rule}: ${says}: "${label}" (${at})`);
+    for (const d of c.read.drawings ?? []) {
+      if (d.wide === undefined) lines.push(`drawing: ${d.label} is not drawn (${at})`);
+      else if (d.wide > 1 || d.tall > 1) lines.push(`drawing: ${d.label} runs ${d.wide} px past its frame's width and ${d.tall} px past its height, so it is cut or scrolls (${at})`);
+      for (const { file, says } of d.lost ?? []) {
+        if (!isGone(`/${file}`)) lines.push(`drawing: the picture ${file} of ${d.label} does not load (${at})`);
+        else if (!says.startsWith('This picture did not load')) lines.push(`drawing: ${d.label} does not say that its picture ${file} did not load (${at})`);
+      }
+      if (d.off > 1) lines.push(`drawing: the frame of ${d.label} ends ${d.off} px from the room it has (${at})`);
+    }
     for (const m of c.read.marks ?? []) lines.push(`marks: ${m.what} "${m.label}" shows raw Markdown, ${m.mark} (${at})`);
     for (const b of c.read.bare ?? []) lines.push(`bare: the heading "${b.label}" has nothing under it (${at})`);
     for (const h of c.read.order) lines.push(`order: the heading "${h.label}" at ${h.size} px, weight ${h.weight} (${h.contrast}:1) reads quieter than "${h.body}" under it at ${h.bodySize} px, weight ${h.bodyWeight} (${h.bodyContrast}:1) (${at})`);

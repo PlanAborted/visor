@@ -1,6 +1,7 @@
 // Builds the visual page a session shows in its chat reply: pictures side by side, one column per label (a before and
 // an after, or the options of a mockup choice), and chips that switch between cases. The page is template.html with
-// the spec filled in; each picture is copied beside it, so bb's inline-vis frame loads it.
+// the spec filled in, its pictures inside it: Chrome and the desktop app send bb's sign-in with nothing a frame loads, so bb's own
+// frame in the chat shows no picture that stands beside the page.
 //
 // usage: node <the visor plugin's folder>/visual/page.mjs <spec.json> <out-dir>
 // spec: { "columns": ["Before", "After"], "cases": [{ "chip": "Phone", "note": "optional", "shots": ["/abs/a.png", "/abs/b.png"] }], "start": 0 }
@@ -16,6 +17,9 @@ const TEMPLATE = join(dirname(fileURLToPath(import.meta.url)), "template.html");
 const SLOT = "/*DATA*/";
 const SHOTS = "shots";
 const PAGE = "index.html";
+/** Bytes of pictures a page takes: bb draws none over 5 MiB (its inline-vis 0.52.1), and base64 makes them a third larger. */
+const MOST_INSIDE = 3_600_000;
+const TYPES = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml" };
 /** The exit status for a refused spec or folder, as a check that ran and failed. */
 const EXIT_REFUSED = 1;
 /** Where the script's own arguments start in process.argv, after node and the script's path. */
@@ -54,15 +58,26 @@ function realPath(path) {
   return parent === path ? path : join(realPath(parent), basename(path));
 }
 
+const typeOf = (shot) => TYPES[extname(shot).toLowerCase()];
+const asData = (shot) => `data:${typeOf(shot)};base64,${readFileSync(shot, "base64")}`;
+
+/** Whether every picture can stand in the page: past that, they stand beside it. */
+function fitInside(shots) {
+  const bytes = shots.reduce((sum, shot) => sum + statSync(shot).size, 0);
+  return shots.every(typeOf) && bytes < MOST_INSIDE;
+}
+
 /** Writes the page and its pictures into outDir, and returns the inline-vis directive for it. */
 export function buildPage(spec, outDir, storage) {
   const refusal = specRefusal(spec) ?? folderRefusal(outDir, storage);
   if (refusal) throw new Error(refusal);
-  mkdirSync(join(outDir, SHOTS), { recursive: true });
+  const inside = fitInside(spec.cases.flatMap((each) => each.shots));
+  mkdirSync(inside ? outDir : join(outDir, SHOTS), { recursive: true });
   const cases = spec.cases.map((each, row) => ({
     chip: each.chip,
     ...(each.note ? { note: each.note } : {}),
     shots: each.shots.map((shot, column) => {
+      if (inside) return asData(shot);
       const name = `${row + 1}-${column + 1}${extname(shot)}`;
       copyFileSync(shot, join(outDir, SHOTS, name));
       return `${SHOTS}/${name}`;

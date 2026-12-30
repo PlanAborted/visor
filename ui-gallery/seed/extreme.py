@@ -705,7 +705,7 @@ answer_body = lambda **kw: {"answer": "Square costs about 96 dollars a month les
                             "doneWhen": [], "findings": [], "document": None, "unknowns": [], "read": [], **kw}
 answer_interview = interview("Which is cheaper for us, Stripe or Square?", "The user knows which provider costs the shop less per month at today's volume.",
                              ["Both fees are computed on last month's 1 412 payments.", "Each number names its source.", "The draft says what would change the answer."], asStated=True)
-seeds["x-answer-draft"] = dict(project="notes-folder", title="Card fee draft", files={"fees.md": DRAFT, "proof/report-today.png": {"png": [320, 200, [90, 60, 60]]}, "proof/report-provider.png": {"png": [320, 200, [50, 110, 90]]}}, task=base(
+seeds["x-answer-draft"] = dict(project="notes-folder", title="Card fee draft", files={"fees.md": DRAFT, **{f"mockups/{at}/index.html": {"copy": f"gate-{name}.html"} for at, name in (("fees", "owner"), ("reader", "reader"))}, "proof/report-today.png": {"png": [320, 200, [90, 60, 60]]}, "proof/report-provider.png": {"png": [320, 200, [50, 110, 90]]}}, task=base(
     kind="answer", tier=LIGHT, intent="The owner reads one page that says which card provider costs the shop less, and why.",
     interview=answer_interview,
     steps=[step("Compute both fees on October's payments", check="The sums match the export.", proof="fees.md holds the sums on the 1 412 card payments of October from export-2026-10.csv (total 41 280.55): Stripe 1 620.74, Square 1 487.29 at the in-person rate. The script fees.py recomputes both and matches the export's total to the cent.")],
@@ -725,6 +725,39 @@ seeds["x-answer-draft"] = dict(project="notes-folder", title="Card fee draft", f
                   "Whether the owner counts the 59 dollar Square reader against the first month."],
         read=["Stripe Canada pricing page", "Square Canada pricing page", "October's payment export", "The shop's Stripe Terminal invoice for October"],
         change="Send every in-person tap through Square's reader in the checkout repo, keep Stripe for online payments and refunds, and show the provider of each payment on the owner's daily report.")}))
+
+# One mockup of each way a page takes its size, which visor's frame draws whole at every width.
+ROWS = lambda count: "".join(f"<p>October {at % 31 + 1}: {40 + at % 7} taps</p>" for at in range(count))
+PAGES = {
+    "adapts": "<h2>The report</h2><div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px'>" + ROWS(12) + "</div><div style='height:160px;overflow:auto;border:1px solid'>" + ROWS(30) + "</div><p>The list above scrolls, as its page asks.</p>",
+    "fixed": "<!doctype html><html lang='en'><head><style>body{width:1440px;display:flex;justify-content:space-between}</style></head><body><b>The left edge</b><b>The middle</b><b>The right edge</b></body></html>",
+    "centred": "<style>body{display:flex;justify-content:center}main{flex:none;width:900px;display:flex;justify-content:space-between}</style><main><b>The left edge</b><b>The right edge</b></main>",
+    "grows": "<button onclick='more.hidden=!more.hidden'>Show the days</button><div id='late'></div><div id='more' hidden>" + ROWS(20) + "</div><script>setTimeout(()=>{late.innerHTML='" + ROWS(10) + "'},150)</script>",
+    "tall": "<h2>Every day</h2>" + ROWS(120) + "<b>The end</b>",
+    "screen": "<style>.whole{min-height:100vh;margin:20px 0}</style><div class='whole'>As tall as a screen, and its margins</div>",
+}
+# The pages whose size turns on the window, or on a press.
+TURNS = {
+    "window-wide": "<style>main{width:100vw;padding:0 24px;display:flex;justify-content:space-between}</style><main><b>The left edge</b><b>The right edge</b></main>",
+    "shell": "<div style='position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between'><b>The top</b><b>The foot</b></div>",
+    "widens": "<button onclick='wide.hidden=!wide.hidden'>Show the table</button><div id='wide' style='width:1200px' hidden>" + ROWS(3) + "</div>",
+    "flat": "<style>#wide{height:200px;background:#345}.open{width:1200px}</style><button onclick='wide.classList.toggle(\"open\")'>Widen the chart</button><div id='wide'></div>",
+    "follows": "<canvas id='all' style='display:block;width:100%'></canvas><p>As tall as its frame, and more</p><script>const grow=()=>{all.style.height=innerHeight+'px'};grow();addEventListener('resize',grow)</script>",
+}
+# The pages with pictures, and the pages that change once they loaded or by a press's later work.
+LOADS = {
+    "pictures": "<div style='display:flex;gap:12px'><img id='shown' style='width:50%'><img src='gone/week.png' alt='The week' style='width:50%'></div><script>const shots=[\"shots/today.png\"];shown.src=shots[0];shown.alt='Today'</script>",
+    "ticks": "<div id='wide' style='width:1200px' hidden>" + ROWS(3) + "</div><button onclick='this.textContent=\"Closing\";setTimeout(()=>{wide.hidden=!wide.hidden;this.textContent=\"Show or hide the table\"},200)'>Show or hide the table</button>",
+    "checked": "<style>#wide{width:1200px}#more:not(:checked)~#wide{display:none}</style><label for='more' role='button'>Show the table</label><input id='more' type='checkbox'><div id='wide'>" + ROWS(3) + "</div>",
+    "styled": "<style>#wide{height:200px;background:#345}#more:checked~#wide{width:1200px}</style><label for='more' role='button'>Widen the chart</label><input id='more' type='checkbox'><div id='wide'></div>",
+    "settles": "<div id='app' style='width:1440px'>Loading</div><script>onload=()=>{app.style.width='auto';app.textContent='As wide as its room'}</script>",
+    "loads": "<style>body{width:1440px}</style><b>As wide as a desk</b><div id='late'></div><script>onload=()=>{late.innerHTML='" + ROWS(5) + "'}</script>",
+}
+for name, title, pages in (("x-answer-pages", "Mockups of each size", PAGES), ("x-answer-turns", "Mockups that turn", TURNS), ("x-answer-loads", "Mockups that load and change", LOADS)):
+    seeds[name] = dict(project="notes-folder", title=title, files={"mockups/shots/today.png": {"png": [600, 900, [90, 110, 150]]}, **{f"mockups/{page}.html": text for page, text in pages.items()}}, task=base(
+        kind="answer", tier=LIGHT, intent="The owner sees each mockup whole.", interview=answer_interview,
+        steps=[step("Draw the mockups", check="Each one opens.", proof="Each mockup opened.")],
+        answer={"kind": "answer", "version": 1, "status": "waiting", "note": None, "body": answer_body(mockups=[{"file": f"mockups/{page}.html", "caption": page} for page in pages], read=["The mockups"], findings=[{"text": "Each mockup takes its size in its own way.", "source": f"{title}.md"}])}))
 
 seeds["x-answer-agreed"] = dict(project="notes-folder", title="Compare flours", files={"flour.md": "# Flour suppliers\n\nMillgold costs 0.21 $ a bake and Whitefen 0.24 $.\n"}, task=base(
     kind="answer", tier=LIGHT, intent="The user knows which flour supplier costs less per bake.",
