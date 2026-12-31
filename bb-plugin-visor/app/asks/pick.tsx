@@ -3,6 +3,7 @@
 // option it sends; when nothing undoes the choice, it takes a second press.
 import { useState, type ReactNode } from "react";
 import type { Decision } from "../../model";
+import { effectSaid } from "../../read/decided";
 import { answerConfirm } from "../../read/presses";
 import { plainWords } from "../../read/spoken";
 import { Button, NoteField, OwnWordsPress, Sheet, SheetBar, SheetChoice, SheetQuestion, useAct, type FoldPart, type Loud } from "../ui";
@@ -16,7 +17,7 @@ export function undoOf({ reversible }: Pick<Decision, "reversible">) {
 }
 
 export interface PickSheetProps {
-  asked: Pick<Decision, "options" | "whyNow" | "reason" | "reversible">;
+  asked: Pick<Decision, "whyNow" | "reason" | "reversible"> & { options: readonly { label: string; effect: string; replaces?: boolean }[] };
   quiet: (ReactNode | Loud)[];
   question: string;
   /** What follows the press, in one sentence. */
@@ -55,7 +56,7 @@ export function PickSheet({ asked, quiet, question, follows, ownWords = true, se
         <SheetQuestion>
           <SheetChoice
             label={question}
-            options={asked.options}
+            options={asked.options.map((option) => ({ label: option.label, effect: effectSaid(option) }))}
             recommended={0}
             reason={asked.reason}
             choice={choice}

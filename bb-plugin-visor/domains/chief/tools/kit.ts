@@ -6,7 +6,7 @@ import { refuse, type Notice } from "../../../kernel/index.js";
 import { versionsOf } from "../../../read/asks.js";
 import { GOAL_FIT, goalFitSchema, HoldHow, itemKey, line, parseItem, type DecisionRecord, type Hold, type RecordKind, type Task } from "../../../model/index.js";
 import { GO_LABEL, SWITCH_LABEL } from "../../../read/presses.js";
-import { answeredAgain, planGone } from "../../../read/stands.js";
+import { answeredAgain, planGone, replacedBy, stands } from "../../../read/stands.js";
 import type { ChiefDeps } from "../index.js";
 import type { ChiefStore } from "../state.js";
 
@@ -33,6 +33,8 @@ export const NOT_SAID =
 /** How the chief names a press of the user's: the one source of the rule, in the description of each tool that takes one. */
 export const PRESS_DESCRIPTION =
   "press, in place of quote, when the user pressed an option or wrote an answer on a card instead of writing to you: the id of that decision (visor_decisions, or the question's id in visor_chief_tasks with full true). The plugin finds it in the decision record and checks that the user took it on the card and that it stands. It covers what its question and its choice say, and no other act. A Go, a plan's or a report's approval, an answer passed on from typed words and a decision taken back are no press.";
+export const unpressedRefusal = (id: string): string =>
+  `Decision ${id} is what you kept of the user's words, and they have not pressed Right on it yet: nothing rests on it until then. Ask them, or bring it.`;
 export const PRESS_OR_QUOTE = "Give quote or press, not both: quote for words the user wrote, press for an option they pressed on a card.";
 /** The decision id of a press of the user's a chief tool takes in place of a quote. */
 export const pressSchema = z.string().trim().min(1);
@@ -112,6 +114,11 @@ export function toolKit(deps: ChiefDeps, store: ChiefStore, notify: (threadId: s
   const unreadRefusal = (threadId: string, item: string) =>
     read.get(threadId)?.has(item) ? null : refuse("You did not read this version, or the session wrote it again since: read it with visor_chief_tasks and its task, then decide.");
 
+  async function isOpenTask(threadId: string): Promise<boolean> {
+    const thread = await bb.sdk.threads.get({ threadId }).catch(() => null);
+    return Boolean(thread && !thread.archivedAt && (await deps.readTask(threadId)));
+  }
+
   const saidByUser = async (quote: string) => {
     const chiefId = store.id();
     return chiefId ? userSaid(bb, chiefId, quote) : false;
@@ -143,6 +150,8 @@ export function toolKit(deps: ChiefDeps, store: ChiefStore, notify: (threadId: s
     if (found.options[0] === SWITCH_LABEL) return `Decision ${id} is on a switch card: the plugin makes that switch itself.`;
     if (answeredAgain(found, records)) return `Decision ${id} was answered again since: name the latest answer (visor_decisions).`;
     if (planGone(found, records)) return `Decision ${id} went with its plan, which the user took back or a later plan replaced: name a choice of the plan in force (visor_decisions).`;
+    const newer = replacedBy(found, records);
+    if (newer) return `Decision ${newer.id} took the place of decision ${id}: name that one.`;
     return found;
   }
 
@@ -182,9 +191,12 @@ export function toolKit(deps: ChiefDeps, store: ChiefStore, notify: (threadId: s
         : { line: null };
     }
     if ("decision" in rule) {
-      const taken = (await deps.records.all()).find((each) => each.id === rule.decision);
+      const records = await deps.records.all();
+      const taken = records.find((each) => each.id === rule.decision);
       if (!taken) return `No decision ${rule.decision} in the record. Search with visor_decisions.`;
       if (taken.by !== "user" || taken.overruled) return `Decision ${rule.decision} is not one the user took themselves: only their own decisions are their rules.`;
+      if (taken.unpressed) return unpressedRefusal(taken.id);
+      if (!stands(taken, records)) return `Decision ${rule.decision} no longer stands: cite the one in force (visor_decisions).`;
       return { line: `The user's decision ${taken.id}: ${taken.question} ${taken.choice}.` };
     }
     if (!rule.file.startsWith("/")) return `Give the rule's file as an absolute path, not ${rule.file}.`;
@@ -196,5 +208,5 @@ export function toolKit(deps: ChiefDeps, store: ChiefStore, notify: (threadId: s
     return { line: `The user's rule in ${rule.file}: "${rule.text}"` };
   }
 
-  return { deps, store, notify, forgetWake, notChief, keepRead, unreadRefusal, saidByUser, saidByUserSince, pressedByUser, afterSetUp, readGoal, citedRule };
+  return { deps, store, notify, forgetWake, notChief, keepRead, unreadRefusal, isOpenTask, saidByUser, saidByUserSince, pressedByUser, afterSetUp, readGoal, citedRule };
 }

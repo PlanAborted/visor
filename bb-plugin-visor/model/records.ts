@@ -38,6 +38,8 @@ export const recordKindSchema = z.enum([
   "reply",
   /** A message to Slack the session drafted, posted, sent back or dropped; or one the user wrote. */
   "outgoing",
+  /** What the user decided in words to the chief, on nothing that waited. */
+  "typed",
 ]);
 export type RecordKind = z.infer<typeof recordKindSchema>;
 /** What a swarm's lead decides for its part that the user reads as decided for them: the plans it lets through and the work it takes in are the part's own progress. */
@@ -65,11 +67,15 @@ export const recordSchema = z.object({
   by: actorSchema.default("user"),
   /** For a decision of the chief: the user's earlier decision it rests on. */
   precedent: z.string().nullable().default(null),
+  /** The earlier decision this one took the place of, by its id; that one stands again once this one is taken back. */
+  replaces: z.string().nullable().default(null),
   reason: z.string().nullable().default(null),
   /** What the chief would have chosen, said before the user answered. */
   guess: z.string().nullable().default(null),
   /** A decision of the chief the user took back. */
   overruled: z.boolean().default(false),
+  /** On a typed decision, until the user pressed that the chief kept it right: nobody decides in their place by it. */
+  unpressed: z.boolean().default(false),
   /** What it decided on its task, so Take it back reopens that one: an itemKey, or INTENT_ITEM. */
   item: z.string().nullable().default(null),
   /** Where a carried-over decision was read. */
@@ -79,5 +85,5 @@ export type DecisionRecord = z.infer<typeof recordSchema>;
 
 /** A decision as it is brought in from outside: the plugin gives it its id. */
 export const importedRecordSchema = recordSchema
-  .omit({ id: true, at: true, precedent: true, reason: true, guess: true, overruled: true })
+  .omit({ id: true, at: true, precedent: true, replaces: true, reason: true, guess: true, overruled: true, unpressed: true })
   .extend({ at: z.union([z.number(), z.string().min(4)]), by: z.literal("user").default("user") });

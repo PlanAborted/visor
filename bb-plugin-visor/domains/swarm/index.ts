@@ -43,7 +43,7 @@ export interface SwarmDeps {
   notice: Kernel["notice"];
   /** Each file a worktree's commits change since they left a branch (the host's changedSince). */
   changedSince(at: { hostId: string; worktree: string; branch: string }): Promise<string[]>;
-  asLead<T>(reason: string, work: () => Promise<T>): Promise<T>;
+  asLead<T>(reason: string, passesOn: boolean, work: () => Promise<T>): Promise<T>;
   handlers: LeadHandlers;
   /** Whether a session rests on background work of its own (the sessions domain). */
   waitsOnBackground(threadId: string): Promise<boolean>;

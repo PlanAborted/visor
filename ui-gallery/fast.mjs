@@ -1180,6 +1180,13 @@ const askMessage = () => [
   { prose: 'A press on a card reaches me at once.' },
 ];
 
+/** The decisions the user typed, as the chief's message draws each: not pressed yet, in an older one's place, taken back, pressed right, and replaced since. */
+const keptMessage = () => [
+  { prose: 'Bookings open on Saturday from the next landing. I kept what you decided:' },
+  ...['typed001', 'typed002', 'typed003', 'typed004', 'typed005', 'gone'].map((id) => ({ id: 'kept', attributes: { id } })),
+  { prose: 'That is all.' },
+];
+
 /** The status lines of the chief's message that still read their task once it is drawn: each must draw a state. */
 async function unreadLines(page, kind) {
   const unread = await page.locator('#frame').getByText(/^Reading (the task|what waits on you)…$/).count();
@@ -1214,6 +1221,13 @@ async function chief() {
     await page.locator('[data-sheet] [role=radio]').first().click();
     await shoot(page, kind, 'chief', 'message-asks', 'picked');
     await shootFull(page, kind, 'chief', 'message-asks');
+  }))));
+  await Promise.all(['desktop', 'phone', 'light', 'light-phone'].map((kind) => scene(`${kind}/message-kept--chief`, ['chief'], () => withPage(kind, asks, async (page) => {
+    await show(page, 'tab', 'chief', CHIEF);
+    await page.evaluate(([directives, threadId]) => window.showMessage(directives, threadId), [keptMessage(), CHIEF]);
+    await page.locator('#frame').getByText('Kept as your decision').first().waitFor();
+    await shoot(page, kind, 'chief', 'message-kept');
+    await shootFull(page, kind, 'chief', 'message-kept');
   }))));
   // The chief's message in light mode, at both widths: its status lines sit on bb's light theme too.
   await Promise.all(['light', 'light-phone'].map((kind) => scene(`${kind}/message--chief`, ['chief'], () => withPage(kind, asks, async (page) => {

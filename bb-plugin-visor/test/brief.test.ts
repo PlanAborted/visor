@@ -117,7 +117,7 @@ test("a question of the user's says itself in plain words and what each answer c
   await call(harness, "visor_ask", QUESTION, on);
   const shown = JSON.parse(await call(harness, "visor_show", {}, on)) as { interview: { branches: { id: string; plain: string | null; changes: unknown }[] }; openDecisions: { plain: string | null }[] };
   const format = shown.interview.branches.find((each) => each.id === "format");
-  assert.deepEqual([format?.plain, format?.changes], [USER_BRANCH.plain, USER_BRANCH.changes.map((row) => ({ ...row, rests: [], isTake: false }))]);
+  assert.deepEqual([format?.plain, format?.changes], [USER_BRANCH.plain, USER_BRANCH.changes.map((row) => ({ ...row, rests: [], isTake: false, replaces: false }))]);
   assert.equal(shown.openDecisions[0]?.plain, QUESTION.plain);
   const kept = ((await harness.callRpc("task_get", on)) as Task).decisions[0];
   assert.deepEqual([kept?.whyNow, kept?.reason, kept?.short], [QUESTION.whyNow, QUESTION.reason, QUESTION.short]);

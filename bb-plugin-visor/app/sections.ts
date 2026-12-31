@@ -122,6 +122,9 @@ export const CHIEF_RECORD: FrameMap = {
     "recommended",
     "guess",
     "note",
+    // The Decisions page says what an answer took the place of, and holds what the user typed.
+    "replaces",
+    "unpressed",
     "keys",
     "id",
     "at",

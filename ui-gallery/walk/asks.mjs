@@ -294,6 +294,16 @@ export const screens = {
         { name: 'open the task of an earlier decision', on, steps: earlier, press: (page) => page.locator('p', { hasText: 'settled it' }).getByRole('button') },
         { act: null, at: before, gone: 'Decided before' },
       );
+      const changes = async (page) => {
+        const precedent = chiefAnswered(before, first);
+        const [keeps, ...rest] = first.options;
+        await holding(tools, on, { ...task(on), decisions: [{ ...first, precedent, options: [{ ...keeps, replaces: true }, ...rest] }] }, 'It changes what was decided before.')(page);
+        await option(/^Yes/)(page);
+      };
+      press(
+        { name: 'answer what changes an earlier decision', on, steps: changes, press: /^Answer: Yes/ },
+        { act: 'decision_answer', shows: 'Replaced since', record: answered(0) },
+      );
       press(
         { name: 'make an answer task a change task', on: answer, steps: inTurn(holding(tools, answer, { ...task(answer), decisions: [SWITCH] }, 'Keep it an answer task'), option(/^Make it a change task/)), press: /^Answer: Make it a change task/ },
         { act: 'decision_answer', gone: /^Answer: /m, record: ({ kind }) => kind === 'change' },

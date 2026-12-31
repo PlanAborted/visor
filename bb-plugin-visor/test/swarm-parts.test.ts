@@ -246,6 +246,28 @@ test("the lead answers a part, and a one-way question only with the user's own a
   await tool("visor_swarm_decide", { ...oneWay, asked: "mine" });
   assert.equal((await taskOf("thr_new2")).decisions[0]?.choice, 1);
   assert.match(heard("thr_new2").at(-1)!, /The user answered "EUR"/);
+  // An option that changes a decision of the user's takes their own answer, which the lead passes on.
+  const chosen = { ...asks("q3", { precedent: "q-old" }) };
+  await kept("thr_new2", asks("q-old", { status: "waiting" }));
+  await harness.callRpc("decision_answer", { threadId: "thr_new2", id: "q-old", choice: 0, note: null });
+  const old = ((await harness.callRpc("records_all", null)) as { id: string; item: string }[]).find((each) => each.item === "question:q-old")!;
+  const changing = chosen.decisions.map((each) => ({ ...each, precedent: old.id, options: each.options.map((option, index) => ({ ...option, replaces: index === 1 })) }));
+  await kept("thr_new2", { ...chosen, decisions: changing });
+  assert.match(await refused("visor_swarm_decide", oneWay), /only the user changes it/);
+  const mine = (choice: number, precedent: string | null, options = changing[0]!.options) => {
+    const asked = asks("mine", { status: "answered", answeredBy: "user", choice, askedAt: 6, part: "search", precedent });
+    return kept(LEAD, { ...asked, decisions: asked.decisions.map((each) => ({ ...each, options })) });
+  };
+  // Their answer that keeps the old one, or that is about another decision, changes nothing of it.
+  for (const [choice, precedent] of [[0, old.id], [1, null]] as const) {
+    await mine(choice, precedent);
+    assert.match(await refused("visor_swarm_decide", { ...oneWay, asked: "mine" }), /only the user changes it/);
+  }
+  await mine(1, old.id, changing[0]!.options.map((option) => ({ ...option, label: `${option.label} for now` })));
+  assert.match(await refused("visor_swarm_decide", { ...oneWay, asked: "mine" }), /only the user changes it/);
+  await mine(1, old.id);
+  await tool("visor_swarm_decide", { ...oneWay, asked: "mine" });
+  assert.equal((await taskOf("thr_new2")).decisions[0]?.choice, 1);
   assert.match(await refused("visor_go", { command: "aws s3 rm s3://shop", folder: "/tmp", why: "It clears the shop.", ...GO }, "thr_new2"), /the lead asks the user once/);
 
   await tool("visor_swarm_tell", { part: ["store", "search"], steer: "Name the currency in the header." });

@@ -182,6 +182,19 @@ test("a go card takes only the user's Go press, and can be withdrawn", async (t)
   assert.equal((await taskNow()).decisions[0]?.status, "withdrawn");
 });
 
+test("an answer typed in the thread that changes an earlier decision takes its place", async (t) => {
+  const old = { id: "r1", at: 1, threadId: "thr_other", task: "Cakes", kind: "question", question: QUESTION, options: [], choice: "No candles" };
+  const { call, setUp, userWrites, taskNow, recordsNow } = await host(t, { records: [old] });
+  await setUp("visor_ask", { ...REASONS, plain: "What colour are the candles when nobody chose one?", question: QUESTION, options: OPTIONS.map((each, index) => ({ ...each, replaces: index === 0 })), reversible: true, rests: ["today"], precedent: "r1" });
+  await new Promise((resolve) => setTimeout(resolve, 2));
+  userWrites(ANSWER);
+  const done = await call("visor_question", { id: (await taskNow()).decisions[0]!.id, answer: { quote: QUOTE, choice: 0, note: null } });
+  assert.equal(done.refused, false, done.text);
+  assert.equal((await recordsNow()).find((each) => each.threadId === TASK)?.replaces, "r1");
+  assert.match((await call("visor_decisions", { ids: ["nothing"] })).text, /No decision nothing in the record/);
+  assert.match((await call("visor_decisions", {})).text, /Give query/);
+});
+
 test("the user's own answer replaces one the chief gave in their place, and the chief's record no longer stands", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
   const asked = { id: "q1", question: QUESTION, options: OPTIONS, reversible: true, status: "answered", answeredBy: "chief", choice: 1, askedAt: 999_000, answeredAt: 999_500 };

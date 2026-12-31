@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { decisionSchema } from "./decisions.js";
+import { decisionSchema, MAX_OPTIONS, MIN_OPTIONS, optionSchema } from "./decisions.js";
 import { line } from "./line.js";
 
 /** Why an item the user took back waits on them, and is no longer the chief's to take. */
@@ -25,9 +25,10 @@ export type Brought = z.infer<typeof broughtSchema>;
 export const CHIEF_NAME = "The chief";
 /** A question of the chief's own to the user (visor_chief_ask): the fields of a task's question that a card with no task holds. */
 export const chiefAskSchema = decisionSchema.pick({
-  id: true, question: true, short: true, options: true, whyNow: true, reason: true, reversible: true, status: true, choice: true, note: true, why: true, askedAt: true, answeredAt: true,
+  id: true, question: true, short: true, whyNow: true, reason: true, reversible: true, status: true, choice: true, note: true, why: true, askedAt: true, answeredAt: true,
 }).extend({
   short: line,
+  options: z.array(optionSchema).min(MIN_OPTIONS).max(MAX_OPTIONS),
   /** Whether the chief was told of the answer: one it was not is listed to it until it is. */
   told: z.boolean().default(false),
 });

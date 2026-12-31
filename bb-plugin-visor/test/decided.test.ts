@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { recordSchema, taskSchema, type DecisionRecord } from "../model/index.js";
 import { ASK_LIST } from "../read/asks.js";
-import { answersOf, askedSaid, BY_CHIEF, daysOf, decidesSaid, guessedOf, KINDS_OF_ASK, missed, whoDecides } from "../read/decided.js";
+import { answersOf, askedSaid, BY_CHIEF, daysOf, decidesSaid, guessedOf, isRealChoice, KINDS_OF_ASK, missed, whoDecides } from "../read/decided.js";
 import { overrules } from "../read/takeback.js";
 import { seedTask } from "./support/seeds.js";
 
@@ -23,9 +23,17 @@ test("each record falls under exactly one kind of ask", () => {
   assert.equal(KINDS_OF_ASK.find((of) => of.holds(record({ reversible: false, options: ["Go", "No"] })))?.id, "outward");
 });
 
+test("a routine yes is no real choice, unless the user added words the plugin did not write", () => {
+  assert.equal(isRealChoice(record()), true);
+  assert.equal(isRealChoice(record({ kind: "built", choice: "Accepted" })), false);
+  assert.equal(isRealChoice(record({ kind: "built", choice: "Sent back", note: "Name the bay." })), true);
+  assert.equal(isRealChoice(record({ kind: "answer", choice: "Build this", note: "Started the change task thr_new." })), false);
+  assert.equal(isRealChoice(record({ choice: "Build this" })), true);
+});
+
 test("who decides a kind follows the closed list of asks: what a revert does not undo is always the user's", () => {
-  assert.deepEqual(KINDS_OF_ASK.map((each) => whoDecides(each, true)), ["chief", "chief", "chief", "chief", "chief", "always", "always", "always"]);
-  assert.deepEqual(KINDS_OF_ASK.map((each) => whoDecides(each, false)), ["you", "you", "you", "you", "you", "always", "always", "always"]);
+  assert.deepEqual(KINDS_OF_ASK.map((each) => whoDecides(each, true)), ["chief", "chief", "chief", "chief", "chief", "always", "always", "always", "always"]);
+  assert.deepEqual(KINDS_OF_ASK.map((each) => whoDecides(each, false)), ["you", "you", "you", "you", "you", "always", "always", "always", "always"]);
   // The kind that holds four asks stays the user's for each of them.
   for (const ask of ["go", "open", "post", "send"]) assert.equal(ASK_LIST.find((each) => each.kind === ask)?.automatic, false, ask);
   assert.equal(decidesSaid(kind("plans"), true), "The chief decides. One that changes your settings stays yours.");

@@ -7,6 +7,7 @@ import { count, type DecisionRecord, type Task } from "../../model";
 import { askedSaid } from "../../read/decided";
 import { DECIDER } from "../../read/decider";
 import type { Rest } from "../../read/grounding";
+import { replacedBy } from "../../read/stands";
 import { plainWords } from "../../read/spoken";
 import { whenSaid } from "../../read/time";
 import { useMinute, useOpenDecided, useRecords } from "../data";
@@ -95,13 +96,18 @@ function NamedDecision({ id }: { id: string }) {
     <SheetPart label="Decided before">
       {/* The room of the shortest one, so what stands under it hardly moves as it lands. */}
       {reading ? <Late><Claims><ClaimRow mark={<></>} claim="Reading it…" proof={<>&nbsp;</>} /></Claims></Late> : <Claims>
-        {record ? <DecidedRow record={record} open={openOf(record)} now={now} /> : <ClaimRow state="unchecked" claim={failed ? `The earlier decision could not be read: ${failed}` : "Claude named an earlier decision that the record does not hold."} />}
+        {record ? <DecidedRow record={record} replaced={replacedBy(record, records ?? [])} open={openOf(record)} now={now} /> : <ClaimRow state="unchecked" claim={failed ? `The earlier decision could not be read: ${failed}` : "Claude named an earlier decision that the record does not hold."} />}
       </Claims>}
     </SheetPart>
   );
 }
 
-function DecidedRow({ record, open, now }: { record: DecisionRecord; open: (() => void) | null; now: number }) {
+/** What took an earlier decision's place, in the words of that answer. Nothing while it stands. */
+export function ReplacedBy({ by }: { by: DecisionRecord | null }) {
+  return by === null ? null : <p>Replaced since: {plainWords(`${askedSaid(by)} ${by.choice}`)}</p>;
+}
+
+function DecidedRow({ record, replaced, open, now }: { record: DecisionRecord; replaced: DecisionRecord | null; open: (() => void) | null; now: number }) {
   const task = titleKeysOf(record.task, record.keys).rest || record.keys.join(", ") || (open ? "its task" : "");
   // An answer that picks no option is kept as the choice and as the note, both the same words.
   const inOwnWords = record.note === record.choice;
@@ -116,6 +122,7 @@ function DecidedRow({ record, open, now }: { record: DecisionRecord; open: (() =
           </p>
           {record.note && !inOwnWords ? <p>“{record.note}”</p> : null}
           {record.overruled ? <p>You took it back since.</p> : null}
+          <ReplacedBy by={replaced} />
         </>
       }
     />

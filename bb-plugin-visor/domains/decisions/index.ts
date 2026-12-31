@@ -6,14 +6,17 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { CHIEF_CHANGED, goSchema, importedRecordSchema, itemKey, line, optionSchema, recordKindSchema, triedSchema, whyNotSchema, type Brought, type Decision, type GoFacts, type RpcInput, type StoreNeed, type Task, groundingId, type HostClient, type WorkAccount } from "../../model/index.js";
+import { CHIEF_CHANGED, goSchema, importedRecordSchema, itemKey, line, offeredSchema, recordKindSchema, triedSchema, whyNotSchema, type Brought, type Decision, type GoFacts, type RpcInput, type StoreNeed, type Task, groundingId, type HostClient, type WorkAccount } from "../../model/index.js";
 import { code, deciderOf, DraftTool, messageOf, quoted, refuse, tellFault, TERMINAL_NOT_FOUND, typedSince, untilAborted, unvoiced, USER_ANSWERED, VOICE_FIRST, WRITING_RULES, type Command, type Kernel, type StandIn } from "../../kernel/index.js";
 import type { ActsDeps } from "../acts/index.js";
 import { PART_ACTS_NONE } from "../../read/split.js";
 import { switchQuestion, switchRefusal, SwitchRefused, type Tasks } from "../tasks/index.js";
 import { createPrecedents, keptPrecedent, PRECEDENT_RULE, shownToSession } from "./precedents.js";
+import { createLooks, LookAct } from "./looks.js";
 import { createRecords, type NewRecord } from "./records.js";
 import { briefRefusal } from "../../read/brief.js";
+import { isRealChoice } from "../../read/decided.js";
+import { stands } from "../../read/stands.js";
 import { restsRefusal } from "../../read/grounding.js";
 import { storeWords } from "../../read/follows.js";
 import { openLine, promptOf } from "../../read/goes.js";
@@ -23,9 +26,13 @@ import { waitingArtifacts } from "../../read/move.js";
 import { phaseInHand } from "../../read/withdraw.js";
 import { proposesAsking, triedRefusal } from "../../read/tried.js";
 
+/** The most decisions one search or one read gives whole: about as many as a session reads before it asks. */
+const MOST_READ = 20;
+
 const FOLDER_RULE = "An absolute folder, on one line.";
 
-export { keptPrecedent, PRECEDENT_RULE, type Precedents } from "./precedents.js";
+export { LookAct } from "./looks.js";
+export { keptPrecedent, LOOK_RULE, lookFields, NO_PRECEDENT, PRECEDENT_RULE, type Precedents } from "./precedents.js";
 export { type NewRecord, type Records } from "./records.js";
 
 /** What a Go terminal prints once its command ended, before its exit code. The terminal then waits for the user's Enter. */
@@ -137,7 +144,8 @@ function printsWhole(printed: string, id: string): boolean {
 export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
   const { said, outward, notice, readTask, updateTask, requireTask } = deps;
   const records = createRecords(bb);
-  const precedents = createPrecedents(records);
+  const looks = createLooks(bb);
+  const precedents = createPrecedents(records, looks);
   /**
    * Runs work in the plugin's start context, outside any press: a Go's watcher outlives the press that started it, so
    * its end notice must carry none of the press's show or words, which reach every message made inside the press.
@@ -196,7 +204,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
       plain: line,
       question: line,
       short: line,
-      options: z.array(optionSchema).min(2).max(3),
+      options: z.array(offeredSchema).min(2).max(3),
       whyNow: line,
       reason: line,
       reversible: z.boolean().nullable().default(null),
@@ -216,7 +224,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
       if (refused) return refuse(refused);
       const asksFor = part ? await readTask(task!.swarm!.threads[part] ?? "") : null;
       const about = waitingArtifacts(asksFor).map(({ kind, version }) => itemKey(kind, version));
-      const unread = await precedents.refusal(threadId, [{ question, options: options.map((option) => option.label), precedent }]);
+      const unread = await precedents.refusal(threadId, LookAct.Question, [{ question, options: options.map((option) => option.label), precedent, replaces: options.some((option) => option.replaces) }]);
       if (unread) return refuse(unread);
       await addDecision(threadId, { plain, question, short, options, whyNow, reason, reversible, inPerson, precedent: keptPrecedent(precedent), rests, part, about });
       const holds = task && waitingOf(task).length > 0 ? " What you handed over and the user has not decided asks for no approval until you rest on the answer." : "";
@@ -224,7 +232,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
     },
   });
 
-  async function addDecision(threadId: string, asked: Pick<Decision, "plain" | "question" | "options" | "reversible" | "precedent" | "rests"> & Partial<Pick<Decision, "short" | "whyNow" | "reason" | "command" | "go" | "stores" | "text" | "toChange" | "part" | "about" | "inPerson">>) {
+  async function addDecision(threadId: string, asked: Pick<Decision, "plain" | "question" | "reversible" | "precedent" | "rests"> & { options: readonly z.input<typeof offeredSchema>[] } & Partial<Pick<Decision, "short" | "whyNow" | "reason" | "command" | "go" | "stores" | "text" | "toChange" | "part" | "about" | "inPerson">>) {
     await updateTask(threadId, (task) => ({
       ...task,
       decisions: [
@@ -243,6 +251,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
           about: [],
           inPerson: false,
           ...asked,
+          options: asked.options.map((option) => offeredSchema.parse(option)),
           answeredBy: null,
           status: "waiting" as const,
           choice: null,
@@ -675,6 +684,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
       if (!quoted(await typedSince(bb, threadId, asked.askedAt), answer.quote, true)) {
         return refuse(`The quote is not in what the user typed in this thread since question ${id} was asked. Quote their own words exactly; an answer pressed on the task's page is recorded already.`);
       }
+      const replaces = await precedents.replacedWith({ answer: option, precedent: asked.precedent, by: "user", threadId, item: itemKey("question", id) });
       const now = await readTask(threadId);
       if (!now || !unchanged(now)) return refuse(`Question ${id} changed while you recorded its answer: read it again with visor_show.`);
       await updateTask(threadId, (latest) => ({
@@ -706,6 +716,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
           choice: option?.label ?? answer.note ?? "",
           recommended: answer.choice === null ? null : answer.choice === 0,
           note: answer.quote,
+          replaces,
           reversible: asked.reversible,
           source: "Said in the task's thread",
         },
@@ -719,15 +730,23 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
   bb.agents.registerTool({
     name: "visor_decisions",
     description:
-      "Search what the user already decided, across every task: questions answered, plans and their choices, departures kept or refused before drifts were read only, replies dropped. A question put with no precedent comes back with the closest ones by itself; search here when you want others. The closest come first, and the last ones can be about something else. When one matters for your question, give its id as precedent in visor_ask, or on the question in visor_intent. Never treat a match as leave to skip the question: cite it, or bring the question to the user.",
+      "Search what was already decided and still stands, across every task: questions answered, intents, plans' choices, and what the user wrote on a plan or a report. A routine yes (a Go, an approval) is left out unless you give its kind. ids reads decisions whole, in place of a search. A question put with no precedent comes back with the closest ones by itself; search here when you want others. The closest come first, and the last ones can be about something else. When one matters for your question, give its id as precedent in visor_ask, or on the question in visor_intent. Never treat a match as leave to skip the question: cite it, or bring the question to the user.",
     presentation: { label: { pending: "Searching the decisions", completed: "Searched the decisions" } },
     parameters: z.object({
-      query: z.string().trim().min(3),
+      query: z.string().trim().min(3).nullable().default(null),
+      ids: z.array(z.string().trim().min(1)).max(MOST_READ).default([]),
       kind: recordKindSchema.nullable().default(null),
-      limit: z.number().int().min(1).max(20).default(8),
+      limit: z.number().int().min(1).max(MOST_READ).default(8),
     }),
-    async execute({ query, kind, limit }) {
-      const found = await records.search(query, kind, limit);
+    async execute({ query, ids, kind, limit }) {
+      if (ids.length > 0) {
+        const all = await records.all();
+        const missing = ids.filter((id) => !all.some((record) => record.id === id));
+        if (missing.length > 0) return refuse(`No decision ${missing.join(", ")} in the record.`);
+        return JSON.stringify(all.filter((record) => ids.includes(record.id)).map((record) => ({ ...shownToSession(record), stands: stands(record, all) })), null, 1);
+      }
+      if (query === null) return refuse("Give query, the words to search, or ids, the decisions to read whole.");
+      const found = await records.search(query, (record, all) => stands(record, all) && (kind === null ? isRealChoice(record) : record.kind === kind), limit);
       if (found.length === 0) return "No earlier decision matches. The question is new: bring it to the user.";
       return JSON.stringify(
         found.map(shownToSession),
@@ -764,6 +783,9 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
       // The user's own words that answered it: what they said to the chief, when the chief passes their answer on, else their note.
       const relayed = said.getStore()?.quote;
       const standIn = said.getStore()?.standIn;
+      const old = await precedents.replacedWith({ answer: option, precedent: decision.precedent, by: standIn?.passesOn ? "user" : deciderOf(said), threadId, item: itemKey("question", id) });
+      // The user's own answer to the lead can have taken the old one's place already: the pass-on is no newer decision than theirs.
+      const replaces = standIn?.passesOn && old !== decision.precedent ? null : old;
       // A command the laptop is not ready for would fail in the terminal: the press is refused with the fix, and the card waits.
       const unready = go && decision.command !== null ? await deps.gateUnready(threadId, decision.command) : null;
       if (unready) throw new Error(`Go did not run: ${unready}, then press it again.`);
@@ -804,6 +826,7 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
           choice: option?.label ?? own ?? "",
           recommended: option ? choice === 0 : null,
           note: option ? note : null,
+          replaces,
           reversible: decision.reversible,
         },
       ]);
@@ -842,9 +865,16 @@ export function createDecisions(bb: BbPluginApi, deps: DecisionsDeps) {
       thread: false,
       async run(words) {
         const query = words.join(" ");
-        const found = query ? await records.search(query, null, 20) : (await records.all()).sort((a, b) => b.at - a.at);
+        const found = query ? await records.search(query, (record) => !record.overruled, MOST_READ) : (await records.all()).sort((a, b) => b.at - a.at);
         return { exitCode: 0, stdout: JSON.stringify(found, null, 2) };
       },
+    },
+    {
+      name: "looks",
+      usage: [["bb visor looks", "Print each look at the earlier decisions, and the one it named, newest first"]],
+      reads: true,
+      thread: false,
+      run: async () => ({ exitCode: 0, stdout: JSON.stringify(looks.all(), null, 1) }),
     },
     {
       name: "record-import",

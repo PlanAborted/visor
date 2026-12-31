@@ -11,6 +11,7 @@ import { Speaker } from "../kernel/said.js";
 import { CHIEF_INSTRUCTIONS, createChief, FAULT_ASK, FAULT_TITLE, LEFT_BY_CHIEF, type ChiefDeps } from "../domains/chief/index.js";
 import { LOOK_AGAIN_MS } from "../domains/chief/wake.js";
 import { reopen } from "../read/takeback.js";
+import { stands } from "../read/stands.js";
 import { AGREED_BY_CHIEF } from "../read/interview.js";
 import { broughtSchema, recordSchema, TAKEN_BACK } from "../model/index.js";
 import { wordsKeeper } from "../kernel/said.js";
@@ -23,6 +24,8 @@ import { openMove, queueOf, saidOf, sentFor, shownMoveOf } from "../read/queue.j
 import type { ChiefState } from "../model/index.js";
 import { FACT_STATES, TASK_STATES } from "./support/states.js";
 import type { Records } from "../domains/decisions/index.js";
+import type { Look } from "../domains/decisions/looks.js";
+import { createPrecedents } from "../domains/decisions/precedents.js";
 import { createRanks } from "../domains/ranks/index.js";
 import { createGoals } from "../domains/goals/index.js";
 import type { Flow } from "../domains/flow/index.js";
@@ -188,6 +191,8 @@ async function setUp({
   const reviewsWeighed: [string, string][] = [];
   let takesReview: (pull: string) => boolean = () => false;
   let startReview: (pull: string) => PeerReview = () => assert.fail("no review in this test");
+  /** Each look at the earlier decisions the chief answered. */
+  const looks: Look[] = [];
   const deps: ChiefDeps = {
     bb,
     stopLanding: async (threadId) => {
@@ -199,9 +204,14 @@ async function setUp({
     notice: noticeVia(bb),
     records: {
       all: async () => kept,
-      add: async (entries: readonly Partial<DecisionRecord>[]) => void kept.push(...entries.map((each, index) => recordSchema.parse({ id: `r${kept.length + index}`, at: 20 + kept.length, ...each }))),
+      add: async (entries: readonly Partial<DecisionRecord>[]) => {
+        const made = entries.map((each, index) => recordSchema.parse({ id: `r${kept.length + index}`, at: 20 + kept.length, ...each }));
+        kept.push(...made);
+        return made;
+      },
       change: async (id: string, patch: Partial<DecisionRecord>) => Object.assign(kept.find((each) => each.id === id) ?? {}, patch),
     } as unknown as Records,
+    precedents: createPrecedents({ all: async () => kept }, { keep: (each) => void looks.push(...each) }),
     // The store reads whether the task's project is a work folder each time it reads the task.
     readTask: async (threadId) => {
       const task = tasks.get(threadId);
@@ -280,7 +290,7 @@ async function setUp({
   };
   // The plugin loads again, as after a reload or a restart of bb: it reads only the store.
   const reload = () => createChief(deps);
-  return { faults, pushed, onKeep: (hook: typeof beforeKeep) => void (beforeKeep = hook), onWrite: (hook: typeof beforeWrite) => void (beforeWrite = hook), setCap: (cap: number) => void (capNow = cap), holdRefresh, broughtTo, spawned, routedSlack, reviewsStarted, reviewsWeighed, onWeigh: (answer: typeof takesReview) => void (takesReview = answer), onReview: (answer: typeof startReview) => void (startReview = answer), call, carded, sent, tasks, chief, reload, kv, updates, background, stops, threads, github, refreshed, deferred, tools, queued, mainHealth, landingsStopped, covered, failStops: () => void (stopFails = true), goals: deps.goals, setFlow: (given: Flow) => void (flowNow = given), setUses: (uses: typeof usesNow) => void (usesNow = uses), setCrunch: (folders: string[]) => void (crunchNow = folders), userSaid, onSend: (hook: typeof beforeSend) => void (beforeSend = hook), setAlways: (text: string) => void (alwaysNow = text) };
+  return { looks, faults, pushed, onKeep: (hook: typeof beforeKeep) => void (beforeKeep = hook), onWrite: (hook: typeof beforeWrite) => void (beforeWrite = hook), setCap: (cap: number) => void (capNow = cap), holdRefresh, broughtTo, spawned, routedSlack, reviewsStarted, reviewsWeighed, onWeigh: (answer: typeof takesReview) => void (takesReview = answer), onReview: (answer: typeof startReview) => void (startReview = answer), call, carded, sent, tasks, chief, reload, kv, updates, background, stops, threads, github, refreshed, deferred, tools, queued, mainHealth, landingsStopped, covered, failStops: () => void (stopFails = true), goals: deps.goals, setFlow: (given: Flow) => void (flowNow = given), setUses: (uses: typeof usesNow) => void (usesNow = uses), setCrunch: (folders: string[]) => void (crunchNow = folders), userSaid, onSend: (hook: typeof beforeSend) => void (beforeSend = hook), setAlways: (text: string) => void (alwaysNow = text) };
 }
 
 test("the user's quoted words reach a working child in its running turn, and the record keeps them as theirs", async () => {
@@ -540,6 +550,7 @@ test("a decision that is not a standing press of the user's starts nothing and r
     ["a choice of a plan taken back", [{ ...PLAN, overruled: true }, press({ kind: "plan-choice", item: null })], /went with its plan/],
     ["a choice of a plan a later one replaced", [PLAN, press({ kind: "plan-choice", item: null }), { ...PLAN, id: "plan2", at: 20, item: "plan:2" }], /went with its plan/],
     ["one answered again since", [press(), press({ id: "p2", at: 11, choice: "Clean three ovens" })], /answered again since/],
+    ["one a newer decision replaced", [press(), press({ id: "p2", at: 11, threadId: "thr_later", item: "question:q9", replaces: "p1" })], /Decision p2 took the place of decision p1/],
   ];
   for (const [what, kept, why] of cases) {
     const { call, sent, threads } = await setUp({ folder: "/code/orbit", kept });
@@ -3094,4 +3105,160 @@ test("visor_chief_tasks gives the tokens of a task that is over, its parts' with
   assert.equal(await useOf(), null);
   tasks.set(CHILD, taskSchema.parse({ intent: "One price list", swarm, landing: "main", built, land: { state: "landed", tries: 1, detail: null, at: 1 } }));
   assert.equal(await useOf(), "2 of its 3 sessions, as the rest could not be read: 20 million tokens.");
+});
+
+test("the chief decides only once it read the closest earlier choices, and each look is logged with what it named", async () => {
+  const kept = [
+    recordSchema.parse({ id: "p1", at: 1, threadId: "thr_other", kind: "question", question: "Which copy?", choice: "A", by: "user" }),
+    recordSchema.parse({ id: "p2", at: 2, threadId: "thr_other", kind: "question", question: "Which copy is short?", choice: "B", by: "chief" }),
+    recordSchema.parse({ id: "own", at: 3, threadId: CHILD, kind: "question", question: "Which copy?", choice: "A", by: "user" }),
+  ];
+  const { call, tasks, chief, looks } = await setUp({ working: false, kept });
+  tasks.set(CHILD, card(true));
+  await chief.setAutomatic(true);
+  const decide = { goal: { fit: "none" }, task: CHILD, question: "q1", choice: 0, reason: "It serves the intent." };
+  const first = await call("visor_chief_decide", decide);
+  assert.equal(first.ok, false);
+  assert.match(first.text, /Nothing is decided yet[^]*\[p1\][^]*\[p2\]|Nothing is decided yet[^]*\[p2\][^]*\[p1\]/);
+  assert.doesNotMatch(first.text, /\[own\]/);
+  assert.equal(tasks.get(CHILD)?.decisions[0]?.status, "waiting");
+  assert.match((await call("visor_chief_decide", { ...decide, precedent: "p2" })).text, /not one the user took themselves/);
+  assert.match((await call("visor_chief_decide", { ...decide, precedent: "none", against: "p1" })).text, /goes against decision p1, which the user took/);
+  assert.equal(tasks.get(CHILD)?.decisions[0]?.status, "waiting");
+  const then = await call("visor_chief_decide", { ...decide, precedent: "none", against: "p2" });
+  assert.equal(then.ok, true, then.text);
+  assert.deepEqual(looks.at(-1) && { ...looks.at(-1), at: 0 }, { threadId: "thr_chief", act: "decide", task: CHILD, about: tasks.get(CHILD)?.decisions[0]?.question, at: 0, named: null, against: "p2" });
+});
+
+test("a task starts only once the chief read the closest earlier choices, and one saved for later starts with no look", async () => {
+  const kept = [recordSchema.parse({ id: "p1", at: 1, threadId: "thr_other", kind: "question", question: "Do coupons expire?", choice: "Never", by: "user" })];
+  const { call, spawned, looks, userSaid } = await setUp({ working: false, kept });
+  userSaid.push({ kind: "conversation", role: "user", initiator: "user", senderThreadId: null, text: "Make the coupons expire", createdAt: Date.now() });
+  const start = { goal: { fit: "none" }, project: "Orbit", title: "Expire the coupons", summary: "Coupons stop working after a month.", ask: "Make the coupons expire", kind: "change", quote: "Make the coupons expire" };
+  const first = await call("visor_chief_start", start);
+  assert.match(first.text, /No task is started yet[^]*\[p1\]/);
+  assert.equal(spawned.length, 0);
+  const then = await call("visor_chief_start", { ...start, precedent: "p1", against: "p1" });
+  assert.equal(then.ok, true, then.text);
+  assert.equal(spawned.length, 1);
+  assert.deepEqual(looks.map(({ act, named, against }) => ({ act, named, against })), [{ act: "start", named: "p1", against: "p1" }]);
+  assert.match((await call("visor_chief_start", { ...start, title: "Expire the vouchers", later: {} })).text, /^Saved/);
+});
+
+test("the chief never picks an answer that changes a decision of the user's, and picks one that changes its own", async () => {
+  for (const by of ["user", "chief"] as const) {
+    const kept = [recordSchema.parse({ id: "p1", at: 1, threadId: "thr_other", kind: "question", question: "Which copy?", choice: "B", by })];
+    const { call, tasks, chief } = await setUp({ working: false, kept });
+    const asked = card(true);
+    tasks.set(CHILD, { ...asked, decisions: asked.decisions.map((each) => ({ ...each, precedent: "p1", options: each.options.map((option, index) => ({ ...option, replaces: index === 0 })) })) });
+    await chief.setAutomatic(true);
+    const decided = await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, question: "q1", choice: 0, precedent: "none", reason: "It serves the intent." });
+    // The first call hands the closest choices over.
+    const again = decided.ok ? decided : await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, question: "q1", choice: 0, precedent: "none", reason: "It serves the intent." });
+    assert.equal(again.ok, by === "chief", again.text);
+    if (by === "user") assert.match(again.text, /only the user changes it/);
+    assert.equal(tasks.get(CHILD)?.decisions[0]?.status, by === "user" ? "waiting" : "answered");
+  }
+});
+
+const typedNow = (text: string) => ({ kind: "conversation", role: "user", initiator: "user", senderThreadId: null, text, createdAt: Date.now() });
+const KEEP = { question: "How many commits does a task put on main?", quote: "main gets one commit per task", agents: false };
+
+test("the chief keeps a decision the user typed with their exact words and the whole message, once", async () => {
+  const kept: DecisionRecord[] = [];
+  const { call, userSaid } = await setUp({ working: false, kept });
+  assert.match((await call("visor_chief_keep", KEEP)).text, /not in what the user wrote/);
+  userSaid.push(typedNow("Good. From now on main gets one commit per task, please."));
+  const done = await call("visor_chief_keep", KEEP);
+  assert.equal(done.ok, true, done.text);
+  const [record] = kept;
+  assert.match(done.text, new RegExp(`::kept\\{id="${record!.id}"\\}`));
+  assert.deepEqual(
+    [record!.kind, record!.by, record!.choice, record!.note, record!.unpressed, record!.replaces],
+    ["typed", "user", KEEP.quote, "Good. From now on main gets one commit per task, please.", true, null],
+  );
+  // The stand-in record dates what it adds long ago: the words were typed before it was kept.
+  record!.at = Date.now();
+  assert.match((await call("visor_chief_keep", KEEP)).text, /kept these words already/);
+  assert.equal(kept.length, 1);
+});
+
+test("a decision on how agents work is kept only with the open task that makes it hold", async () => {
+  const kept: DecisionRecord[] = [];
+  const { call, tasks, userSaid } = await setUp({ working: false, kept });
+  userSaid.push(typedNow(KEEP.quote));
+  assert.match((await call("visor_chief_keep", { ...KEEP, agents: true })).text, /start a setup task/);
+  assert.match((await call("visor_chief_keep", { ...KEEP, agents: true, setup: "thr_nothing" })).text, /holds no open task/);
+  tasks.set(CHILD, taskSchema.parse({}));
+  assert.equal((await call("visor_chief_keep", { ...KEEP, agents: true, setup: CHILD })).ok, true);
+  assert.match(kept[0]?.reason ?? "", /makes it hold/);
+});
+
+test("a typed decision takes the place of the one it names, after a look, and Keep the old one brings that one back and tells the chief", async () => {
+  const kept = [recordSchema.parse({ id: "p1", at: 1, threadId: "thr_other", kind: "question", question: "How many commits reach main?", choice: "All of them", by: "user" })];
+  const { call, chief, sent, userSaid } = await setUp({ working: false, kept });
+  userSaid.push(typedNow(KEEP.quote));
+  const first = await call("visor_chief_keep", KEEP);
+  assert.match(first.text, /Nothing is kept yet[^]*with replaces[^]*\[p1\]/);
+  assert.equal(kept.length, 1);
+  assert.equal((await call("visor_chief_keep", { ...KEEP, replaces: "p1" })).ok, true);
+  const typed = kept[1]!;
+  assert.deepEqual([typed.replaces, stands(kept[0]!, kept)], ["p1", false]);
+  await chief.handlers.typed_decide({ recordId: typed.id, right: false });
+  assert.deepEqual([stands(kept[0]!, kept), stands(kept[1]!, kept)], [true, false]);
+  assert.match(sent.at(-1)?.text ?? "", /The older decision p1 stands again/);
+  await assert.rejects(chief.handlers.typed_decide({ recordId: typed.id, right: true }), /took it back already/);
+});
+
+test("undoing a typed decision says that the older one stands again only when it does", async () => {
+  const typed = (id: string, at: number, more = {}) => recordSchema.parse({ id, at, threadId: "thr_chief", kind: "typed", question: "Which copy?", choice: id, by: "user", ...more });
+  for (const kept of [
+    [typed("a1", 1), typed("b1", 2, { replaces: "a1" }), typed("c1", 3, { replaces: "b1" })],
+    [typed("a1", 1, { overruled: true }), typed("b1", 2, { replaces: "a1" })],
+  ]) {
+    const { chief, sent } = await setUp({ working: false, kept });
+    await chief.handlers.typed_decide({ recordId: "b1", right: false });
+    assert.deepEqual(kept.map((each) => stands(each, kept)), kept.length === 3 ? [false, false, true] : [false, false]);
+    assert.match(sent.at(-1)?.text ?? "", /You kept "b1"/);
+    assert.doesNotMatch(sent.at(-1)?.text ?? "", /stands again/);
+  }
+});
+
+test("the same short words typed again on another question are kept again", async () => {
+  const kept: DecisionRecord[] = [recordSchema.parse({ id: "t1", at: Date.now() - 1000, threadId: "thr_chief", kind: "typed", question: "Do coupons expire?", choice: "never", by: "user" })];
+  const { call, userSaid } = await setUp({ working: false, kept });
+  userSaid.push(typedNow("never"));
+  const other = { question: "Does main take a merge commit?", quote: "never", agents: false };
+  assert.match((await call("visor_chief_keep", other)).text, /Nothing is kept yet/);
+  const done = await call("visor_chief_keep", { ...other, replaces: "none" });
+  assert.equal(done.ok, true, done.text);
+  assert.equal(kept.length, 2);
+});
+
+test("a rule and a precedent rest on no typed decision before Right, and on none that a newer one replaced", async () => {
+  const typed = (id: string, at: number, more = {}) => recordSchema.parse({ id, at, threadId: "thr_chief", kind: "typed", question: "Which copy?", choice: id, by: "user", ...more });
+  const kept = [typed("old", 1), typed("new", 2, { replaces: "old" }), typed("fresh", 3, { unpressed: true })];
+  const { call, tasks, chief } = await setUp({ working: false, kept });
+  tasks.set(CHILD, planWaiting());
+  await chief.setAutomatic(true);
+  await call("visor_chief_tasks", { task: CHILD });
+  const sendBack = (decision: string) => call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, decision: "send-back", note: "Use the old copy.", rule: { decision }, reason: "It breaks a rule." });
+  assert.match((await sendBack("fresh")).text, /have not pressed Right on it yet/);
+  assert.match((await sendBack("old")).text, /old no longer stands/);
+  assert.match((await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, decision: "approve", precedent: "old", reason: "Same question." })).text, /no longer stands/);
+  const waits = planWaiting();
+  tasks.set(CHILD, { ...waits, plan: { ...waits.plan!, body: { ...waits.plan!.body, intent: "Which copy the page shows" } } });
+  assert.match((await call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, decision: "approve", reason: "It serves the intent." })).text, /Nothing is decided yet[^]*\[new\]/);
+});
+
+test("the chief decides nothing by a typed decision until the user pressed Right on it", async () => {
+  const kept = [recordSchema.parse({ id: "p1", at: 1, threadId: "thr_chief", kind: "typed", question: "Which copy?", choice: "A", by: "user", unpressed: true })];
+  const { call, tasks, chief } = await setUp({ working: false, kept });
+  tasks.set(CHILD, card(true));
+  const decide = () => call("visor_chief_decide", { goal: { fit: "none" }, task: CHILD, question: "q1", choice: 0, precedent: "p1", reason: "Same question." });
+  assert.match((await decide()).text, /have not pressed Right on it yet/);
+  assert.equal(tasks.get(CHILD)?.decisions[0]?.status, "waiting");
+  await chief.handlers.typed_decide({ recordId: "p1", right: true });
+  const decided = await decide();
+  assert.equal(decided.ok, true, decided.text);
 });

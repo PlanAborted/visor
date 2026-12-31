@@ -401,11 +401,23 @@ task's page (`app/ui/useLongPress.ts#useLongPress`).
      report, a new version that lands on the user's Accept (`read/move.ts#hasLanded`). A closed task, or one whose
      pull requests merged, stays as it ended: the chief starts a new task for the change, on the same ticket.
    - A question names the earlier decision you must know of to answer it. A call that names none comes back to the session
-     with the closest earlier decisions of other tasks that still stand (`read/stands.ts#stands`), ranked by their rare words
-     (`domains/decisions/closest.ts#closestTo`), and puts nothing on the page. The session names one, or none, and calls
-     again (`domains/decisions/precedents.ts#createPrecedents`). A question that shares no word with any goes on the page at once.
+     with the 50 closest earlier choices of other tasks that still stand (`read/stands.ts#stands`), one short line each, ranked by
+     their rare words (`domains/decisions/closest.ts#closestTo`), and puts nothing on the page. A routine yes is not among them
+     (`read/decided.ts#isRealChoice`). The session names one, or none, and calls
+     again (`domains/decisions/precedents.ts#createPrecedents`), and the plugin logs which one it named, or none
+     (`domains/decisions/looks.ts#createLooks`, printed by `bb visor looks`). A question that shares no word with any goes on the page at once.
      The sheet shows the named one in its own words, with its day, its task and who settled it
      (`app/asks/parts.tsx#EarlierDecision`). It never answers the question in your place.
+   - An answer that changes the named decision says so under its name (`read/decided.ts#effectSaid`). Your press on it records
+     the new decision with the one it takes the place of (`domains/decisions/precedents.ts#replacedWith`), and the old one no
+     longer stands. Take the new one back, and the old one stands again, unless a later one took its place too (`read/stands.ts#replacedBy`). The chief and a lead
+     never pick an answer that changes a decision of yours.
+   - The same look comes before three more acts: a task's first plan (`domains/plan/index.ts#createPlan`), what the chief decides
+     in your place (`domains/chief/tools/decide.ts#registerDecide`) and a task it starts (`domains/chief/tools/start.ts#registerStart`).
+     Each is refused once with the closest earlier choices, where any shares its words, then names the one that matters, or none,
+     and the one it goes against, if any. The log keeps both, and nothing of it is put before you. An answer the chief itself
+     says goes against a decision of yours is refused, and comes to you. A task saved for later gets no such look, and neither
+     does a landing run again.
    - A task that steps back withdraws every ask of a later stage still waiting on you. A step back is the intent asked
      again, a plan that waits again or was sent back, a Built report or an answer sent back, a report that
      waits again after its Accept was taken back, and a task opened again
@@ -778,6 +790,13 @@ Each limit is checked by the plugin's code, never by the chief's prompt.
   (`domains/chief/tools/ask.ts#visor_chief_ask`): in its message where its `::ask{id="…"}` line stands, and in your
   On you, with a field for your own words (`app/ChiefAsk.tsx#ChiefAskSheet`, `read/beside.ts#chiefAsksOf`). It notifies
   you once, and your press stands in the decision record (`domains/chief/asks.ts#createAsks`).
+- A decision you type to it that answers nothing that waited is kept in the decision record, with your exact words and the
+  whole message (`domains/chief/tools/keep.ts#visor_chief_keep`). It reads the closest earlier choices first, and the
+  decision takes the place of the one it names: your latest word wins. One on how agents work also names the open task that
+  makes it hold. Its message draws it where the `::kept{id="…"}` line stands (`app/StatusLine.tsx#KeptDirective`), with Right
+  and Undo, or Keep the old one (`app/ChiefDecided.tsx#KeptPresses`), as the Decisions page does. Until you press Right, the
+  chief decides nothing by it (`domains/chief/tools/kit.ts#unpressedRefusal`). Undo is told to the chief, and brings back
+  the decision it replaced. One that a newer decision replaced shows that one, and has no press.
 - It never writes where a task stands. Its messages carry a line per task, `::task{id="thr_…"}`, and `::on-you` for
   what waits on you: bb draws each from the task's record when you read the message, so a message read hours later
   shows the state then (`read/statusline.ts#statusLine`, `app/StatusLine.tsx#TaskDirective`, `#OnYouDirective`).

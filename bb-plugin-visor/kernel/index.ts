@@ -37,7 +37,12 @@ export const RETRY_MS = [5_000, 30_000, 120_000];
 export const SLOW_READ_CRON = "*/30 * * * *";
 
 /** Who decides in the user's place, and why in one line: the chief under the user's Automatic switch, or a swarm's lead on a part. */
-export type StandIn = { by: "chief" | "lead"; reason: string };
+export type StandIn = {
+  by: "chief" | "lead";
+  reason: string;
+  /** Whether the lead passes on what the user answered it, so it can change what only the user changes. */
+  passesOn?: boolean;
+};
 /**
  * Who takes a pane's decision when it is not the user's own press: the user's words said to the chief (quote),
  * or who stands in for them (standIn). Set while that decision runs.

@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { openDatabase } from "../../kernel/index.js";
-import { RECORDS_CHANGED, recordSchema, type DecisionRecord, type RecordKind } from "../../model/index.js";
+import { RECORDS_CHANGED, recordSchema, type DecisionRecord } from "../../model/index.js";
 import { closestTo } from "./closest.js";
 
 /** The kv value the record lived in before the plugin database; kept as it was, as a backup. */
@@ -73,9 +73,9 @@ export function createRecords(bb: BbPluginApi) {
     return changed;
   }
 
-  async function search(query: string, kind: RecordKind | null, limit: number): Promise<DecisionRecord[]> {
-    const standing = (await all()).filter((record) => !record.overruled && (kind === null || record.kind === kind));
-    return closestTo(query, standing).slice(0, limit);
+  async function search(query: string, among: (record: DecisionRecord, records: readonly DecisionRecord[]) => boolean, limit: number): Promise<DecisionRecord[]> {
+    const records = await all();
+    return closestTo(query, records.filter((record) => among(record, records))).slice(0, limit);
   }
 
   return { all, add, change, search };

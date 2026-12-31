@@ -11,8 +11,10 @@ import { chiefRunStopped, landingStopped, SETUP_REFUSAL } from "../../../read/mo
 import { chiefMayNot } from "../../../read/chief.js";
 import { messageOf, refuse } from "../../../kernel/index.js";
 import { automaticOf, type ChiefStore } from "../state.js";
+import { keptPrecedent, LOOK_RULE, LookAct, lookFields } from "../../decisions/index.js";
+import { stands } from "../../../read/stands.js";
 import type { ChiefDeps } from "../index.js";
-import { GOAL_DESCRIPTION, goalNamedSchema, heldRefusal, partRefusal, RULE_DESCRIPTION, ruleSchema, type ChiefToolKit } from "./kit.js";
+import { GOAL_DESCRIPTION, goalNamedSchema, heldRefusal, partRefusal, RULE_DESCRIPTION, ruleSchema, unpressedRefusal, type ChiefToolKit } from "./kit.js";
 
 const parameters = z.object({
   task: z.string().min(1),
@@ -23,7 +25,7 @@ const parameters = z.object({
   words: z.string().trim().min(1).nullable().default(null),
   choices: z.array(z.number().int().min(0)).default([]),
   note: z.string().trim().nullable().default(null),
-  precedent: z.string().min(1).nullable().default(null),
+  ...lookFields,
   reason: line,
   goal: goalNamedSchema,
   rule: ruleSchema.nullable().default(null),
@@ -65,6 +67,18 @@ export function registerDecide(kit: ChiefToolKit): void {
   const { bb, records } = deps;
   const { brought, standingOrGone } = store;
 
+  /** The look at the earlier decisions before the chief decides something on a task, whose own decisions it leaves out. */
+  async function unlooked({ task, precedent, against }: Deciding["call"], question: string, options: readonly string[]) {
+    const unread = await deps.precedents.refusal(store.id()!, LookAct.Decide, [{ question, options, precedent, against }], task);
+    return unread === null ? null : refuse(unread);
+  }
+
+  /** The refusal of an answer the chief itself says goes against a decision the user took, or null. */
+  async function opposes({ against }: Deciding["call"]) {
+    const old = (await records.all()).find((one) => one.id === keptPrecedent(against));
+    return old?.by === "user" ? refuse(`That answer goes against decision ${old.id}, which the user took: only they change it. Bring them the question with visor_chief_bring.`) : null;
+  }
+
   async function decideArtifact({ call, task, onMine, theirs }: Deciding, item: { kind: "plan" | "built"; key: string; version: number }) {
     const { task: id, decision: verdict, choices, note, reason } = call;
     if (!onMine) return refuse("The user's Automatic switch is Off, or the task is not your child: a plan or a report is theirs. Bring it with visor_chief_bring.");
@@ -79,6 +93,10 @@ export function registerDecide(kit: ChiefToolKit): void {
     if (verdict === "send-back" && !note) return refuse("To send it back, note says what to change.");
     const cited = verdict === "send-back" && note ? await citedRule(note, call.rule) : { line: null };
     if (typeof cited === "string") return refuse(cited);
+    const [about, parts] =
+      item.kind === "plan" ? [task.plan?.body.intent, task.plan?.body.approach] : [task.built?.body.outcome, task.built?.body.drifts];
+    const unlook = await unlooked(call, about ?? "", (parts ?? []).map((part) => part.text));
+    if (unlook) return unlook;
     try {
       await deps.asChief(reason, () =>
         item.kind === "plan"
@@ -111,6 +129,8 @@ export function registerDecide(kit: ChiefToolKit): void {
         if (theirs(key)) return refuse(THEIRS);
         const unread = unreadRefusal(id, key);
         if (unread) return unread;
+        const unlook = await unlooked(call, interview.understanding?.purpose ?? interview.ask, interview.understanding?.done ?? []);
+        if (unlook) return unlook;
         const statedAt = interview.statedAt;
         await deps.asChief(reason, () => deps.handlers.intent_agree({ threadId: id, statedAt }));
       } else if (verdict === "answer") {
@@ -120,6 +140,10 @@ export function registerDecide(kit: ChiefToolKit): void {
         if (named && theirs(answerKey(named))) return refuse(THEIRS);
         const unread = named && unreadRefusal(id, answerKey(named));
         if (unread) return unread;
+        const unlook = named && (await unlooked(call, named.question, Array.isArray(named.changes) ? named.changes.map((row) => row.answer) : []));
+        if (unlook) return unlook;
+        const opposed = await opposes(call);
+        if (opposed) return opposed;
         await deps.asChief(reason, () => deps.handlers.intent_answer({ threadId: id, id: answered, words }));
       } else {
         return refuse("The interview takes answer (a branch, with words or null to take the session's take) or approve (the intent written back).");
@@ -166,11 +190,21 @@ export function registerDecide(kit: ChiefToolKit): void {
     if (mayNot) return refuse(mayNot);
     const option = decision.options[choice];
     if (!option) return refuse(`No option ${choice + 1}.`);
+    const unlook = await unlooked(call, decision.question, decision.options.map((one) => one.label));
+    if (unlook) return unlook;
+    const opposed = await opposes(call);
+    if (opposed) return opposed;
     if (!onMine) {
       if (!earlier) return refuse("With the user's Automatic switch Off, answer only from their own earlier decision: give its id as precedent, or bring it.");
-      if (!["question", "plan-choice"].includes(earlier.kind)) {
+      if (!["question", "plan-choice", "typed"].includes(earlier.kind)) {
         return refuse(`A ${earlier.kind} decision is not precedent for a question. Bring it with visor_chief_bring.`);
       }
+    }
+    let replaces: string | null;
+    try {
+      replaces = await deps.precedents.replacedWith({ answer: option, precedent: decision.precedent, by: "chief", threadId: id, item: itemKey("question", question) });
+    } catch (cause) {
+      return refuse(messageOf(cause));
     }
     await deps.notice(
       id,
@@ -205,6 +239,7 @@ export function registerDecide(kit: ChiefToolKit): void {
         reversible: decision.reversible,
         by: "chief",
         precedent: earlier?.id ?? null,
+        replaces,
         reason,
       },
     ]);
@@ -215,7 +250,9 @@ export function registerDecide(kit: ChiefToolKit): void {
   bb.agents.registerTool({
     name: "visor_chief_decide",
     description:
-      "Take what waits on a task in the user's place. With their Automatic switch Off: only answer a question a revert undoes, with precedent, the id of the user's own decision in the record (visor_decisions) that answers the same question. With Automatic On: also the intent interview (answer with branch, or none for the branch it asks now, and words or null to take the session's take; approve to agree the intent written back), a question that changes no code, a plan (approve, with choices for its decisions, or send-back with note) a Built report (approve, or send-back with note naming each drift you reject; on a project that lands on main, approve lands it, and its land command may push that main), and a stopped landing (approve runs it again; it stays yours until a run you started stops, which is the user's), from the user's agreed intent and their record, precedent optional. Nothing of a task in a work folder, and a Go, an open, a post, a merge, a one-way question, a Built report that lists a real-system change not made, an answer task's answer and its switch to a change task (Build it) stay the user's: bring them. reason says in one line what in their intent or record decides it. An approve takes no note. The user sees each of these and can take it back. " +
+      "Take what waits on a task in the user's place. With their Automatic switch Off: only answer a question a revert undoes, with precedent, the id of the user's own decision in the record (visor_decisions) that answers the same question. With Automatic On: also the intent interview (answer with branch, or none for the branch it asks now, and words or null to take the session's take; approve to agree the intent written back), a question that changes no code, a plan (approve, with choices for its decisions, or send-back with note) a Built report (approve, or send-back with note naming each drift you reject; on a project that lands on main, approve lands it, and its land command may push that main), and a stopped landing (approve runs it again; it stays yours until a run you started stops, which is the user's), from the user's agreed intent and their record. Nothing of a task in a work folder, and a Go, an open, a post, a merge, a one-way question, a Built report that lists a real-system change not made, an answer task's answer and its switch to a change task (Build it) stay the user's: bring them. reason says in one line what in their intent or record decides it. An approve takes no note. But for a stopped landing, " +
+      LOOK_RULE +
+      " Here precedent is a decision the user took themselves, in force: one of the chief's or a lead's is none. The user sees each of these and can take it back. " +
       GOAL_DESCRIPTION +
       " The record keeps it beside your reason. For a send-back's note: " +
       RULE_DESCRIPTION +
@@ -223,7 +260,8 @@ export function registerDecide(kit: ChiefToolKit): void {
     presentation: { label: { pending: "Deciding in the user's place", completed: "Decided in the user's place" } },
     parameters,
     async execute(call, { threadId }) {
-      const { task: id, precedent } = call;
+      const { task: id } = call;
+      const precedent = keptPrecedent(call.precedent);
       const denied = notChief(threadId);
       if (denied) return denied;
       if (call.decision === "approve" && call.note) return refuse(CHIEF_APPROVE_TAKES_NO_NOTE);
@@ -244,13 +282,15 @@ export function registerDecide(kit: ChiefToolKit): void {
         const one = kept.find((each) => each.threadId === id && each.item === key);
         return one !== undefined && (onMine || one.why === TAKEN_BACK);
       };
-      const earlier = precedent ? (await records.all()).find((one) => one.id === precedent) : undefined;
+      const all = precedent ? await records.all() : [];
+      const earlier = all.find((one) => one.id === precedent);
       if (precedent) {
         if (!earlier) return refuse(`No decision ${precedent} in the record. Search with visor_decisions.`);
-        if (earlier.by !== "user" || earlier.overruled) {
-          return refuse("That decision is not one the user took themselves. Only their own decisions are precedent.");
+        if (earlier.by !== "user" || !stands(earlier, all)) {
+          return refuse("That decision is not one the user took themselves, or it no longer stands. Only their own decisions in force are precedent.");
         }
       }
+      if (earlier?.unpressed) return refuse(unpressedRefusal(earlier.id));
       const served = await readGoal(call.goal);
       if (typeof served === "string") return refuse(served);
       const deciding: Deciding = { call: { ...call, reason: `${call.reason} Goal: ${served.label}.` }, each, task: each.task, onMine, theirs, earlier };

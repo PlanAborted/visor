@@ -34,7 +34,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { CHIEF_CHANGED, type Handed, type HostClient, type MainHealth, type PermissionMode, type RpcInput, type ShowResult, type Task } from "../../model/index.js";
 import { messageOf, RETRY_MS, tellFault, type Command, type Kernel, type Notice } from "../../kernel/index.js";
 import { userWords } from "../../kernel/said.js";
-import type { NewRecord, Records } from "../decisions/index.js";
+import type { NewRecord, Records, Precedents } from "../decisions/index.js";
 import type { SessionKind, SessionRun, Sessions, TaskStart, WhereTaskRuns } from "../sessions/index.js";
 import type { Ranks } from "../ranks/index.js";
 import type { Reviews } from "../reviews/index.js";
@@ -52,6 +52,7 @@ import type { WaitTarget } from "../../read/waits.js";
 import type { TurnFacts } from "../../read/turn.js";
 import { isAutomationRun } from "../../read/sidebar.js";
 import { claimsIn, type NamedTask } from "../../read/claims.js";
+import { stands } from "../../read/stands.js";
 import { sendBackOf, taskLinesOf, THREAD_ID, type WrongLine, wrongLine } from "../../read/lines.js";
 
 /** The chief command's read of a reply, which the Stop hook gate-chief-status.sh runs on each of the chief's replies. It logs each claim and each wrong task line it finds as a warning, and answers with what to tell the chief of the lines. */
@@ -85,6 +86,7 @@ type Handlers = {
 export interface ChiefDeps {
   bb: BbPluginApi;
   records: Records;
+  precedents: Precedents;
   readTask(threadId: string): Promise<Task | null>;
   updateTask(threadId: string, change: (task: Task) => Task): Promise<Task>;
   openThreads(): Promise<string[]>;
@@ -280,21 +282,23 @@ export async function createChief(deps: ChiefDeps) {
    * Tell the chief of the user's answer. bb can refuse the notice while it is busy: it is then sent again in the
    * background, and until it arrives visor_chief_tasks lists the answer, so no press is lost.
    */
-  async function tellAnswer(id: string, answer: Notice): Promise<void> {
-    const send = async () => {
+  const tellAnswer = (id: string, answer: Notice): Promise<void> =>
+    tellSurely(`the answer to its card ${id}`, async () => {
       await wake.inbox(answer);
       await store.asks.told(id);
-    };
+    });
+
+  async function tellSurely(what: string, send: () => Promise<void>): Promise<void> {
     const again = async () => {
       for (const wait of RETRY_MS) {
         await new Promise((resolve) => setTimeout(resolve, wait).unref());
         const failed = await send().then(() => null, (cause: unknown) => messageOf(cause));
         if (failed === null) return;
-        bb.log.warn(`the chief not told of the answer to its card ${id}: ${failed}`);
+        bb.log.warn(`the chief not told of ${what}: ${failed}`);
       }
     };
     await send().catch((cause) => {
-      bb.log.warn(`the chief not told of the answer to its card ${id}, tried again: ${messageOf(cause)}`);
+      bb.log.warn(`the chief not told of ${what}, tried again: ${messageOf(cause)}`);
       void again();
     });
   }
@@ -310,6 +314,24 @@ export async function createChief(deps: ChiefDeps) {
     },
     decision_take_back: async ({ recordId }: RpcInput<"decision_take_back">) => {
       await store.takeBack(recordId);
+      return { ok: true };
+    },
+    typed_decide: async ({ recordId, right }: RpcInput<"typed_decide">) => {
+      const all = await deps.records.all();
+      const record = all.find((each) => each.id === recordId);
+      if (record?.kind !== "typed") throw new Error("That is not a decision you typed");
+      if (record.overruled) throw new Error("You took it back already");
+      await deps.records.change(recordId, right ? { unpressed: false } : { overruled: true });
+      if (right) return { ok: true };
+      const now = await deps.records.all();
+      const old = now.find((each) => each.id === record.replaces && stands(each, now));
+      await tellSurely(`the typed decision ${recordId} the user took back`, () =>
+        wake.inbox({
+          title: `The user took back what you kept: ${record.question}`,
+          lines: [`You kept "${record.choice}". It no longer stands.`, ...(old ? [`The older decision ${old.id} stands again: ${old.question} ${old.choice}.`] : [])],
+          next: "Stop or steer what you started on it, and say in one line what you did. Keep it again only on new words of theirs.",
+        }),
+      );
       return { ok: true };
     },
     chief_answer: async (input: RpcInput<"chief_answer">) => {

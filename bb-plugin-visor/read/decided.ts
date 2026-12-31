@@ -1,7 +1,7 @@
 // The Decisions page's facts: the kinds of ask, who decides each, how often the chief guessed what the user answered, and
 // which answers a view of the record lists. Who decides comes from the closed list of asks (asks.ts), as it does for the
 // chief itself, so the page never promises what the chief does not do.
-import { CHIEF_NAME, type DecisionRecord, type RecordKind } from "../model/index.js";
+import { BUILD_THIS, CHIEF_NAME, type DecisionRecord, type RecordKind } from "../model/index.js";
 import { automaticTakes, type AskKind } from "./asks.js";
 import { GO_LABEL } from "./presses.js";
 
@@ -21,6 +21,21 @@ export interface KindOfAsk {
 }
 
 export const isGo = (record: Asked): boolean => record.kind === "question" && record.options[0] === GO_LABEL;
+
+/** What the record puts before an agreed intent's purpose. */
+const INTENT_SAID = /^The intent: /;
+/** A yes or a no to what was shown: it chose something only where the user added words. */
+const ROUTINE_KINDS: readonly RecordKind[] = ["built", "drift", "plan", "answer", "pulls", "replies", "reply", "outgoing"];
+
+/** Whether the answer chose something a later decision can rest on, not a routine Go, Approved or Agreed. */
+export function isRealChoice(record: DecisionRecord): boolean {
+  if (isGo(record) || record.choice === GO_LABEL) return false;
+  // The plugin itself writes the note of a Build this press.
+  if (record.kind === "answer" && record.choice === BUILD_THIS) return false;
+  if (ROUTINE_KINDS.includes(record.kind)) return record.by === "user" && Boolean(record.note?.trim());
+  return !(record.kind === "intent" && INTENT_SAID.test(record.question) && record.choice === "Agreed");
+}
+
 const asks = (record: Asked, reversible: boolean | null): boolean => record.kind === "question" && !isGo(record) && record.reversible === reversible;
 const among = (...kinds: RecordKind[]) => (record: Asked): boolean => kinds.includes(record.kind);
 
@@ -33,6 +48,7 @@ export const KINDS_OF_ASK: readonly KindOfAsk[] = [
   { id: "meaning", name: "Questions that change no code", ask: "question", holds: (record) => asks(record, null) },
   { id: "one-way", name: "Questions a revert cannot undo", ask: "question", oneWay: true, holds: (record) => asks(record, false) },
   { id: "answers", name: "Answers to what you asked", ask: "agree", holds: among("answer") },
+  { id: "typed", name: "What you told the chief", ask: "question", oneWay: true, holds: among("typed") },
   { id: "outward", name: "Commands, pull requests, messages", ask: "go", holds: (record) => isGo(record) || among("pulls", "replies", "reply", "outgoing")(record) },
 ];
 
@@ -56,8 +72,11 @@ export function decidesSaid(kind: KindOfAsk, automatic: boolean): string {
 /** Whether it was decided on a card of the chief's own: its thread carries no task. */
 export const onChiefsCard = (record: Pick<DecisionRecord, "task" | "keys">): boolean => record.task === CHIEF_NAME && record.keys.length === 0;
 
+/** What an answer changes, as its option says it, and that it changes the earlier decision, where it does. */
+export const effectSaid = ({ effect, replaces = false }: { effect: string; replaces?: boolean }): string => (replaces ? `${effect} It changes what was decided before.` : effect);
+
 /** What was asked, without the words the record puts before a report's result or an intent. */
-export const askedSaid = (record: Pick<DecisionRecord, "question">): string => record.question.replace(/^(Built v\d+|The intent): /, "");
+export const askedSaid = (record: Pick<DecisionRecord, "question">): string => record.question.replace(/^Built v\d+: /, "").replace(INTENT_SAID, "");
 
 const same = (one: string, other: string): boolean => one.trim().toLowerCase() === other.trim().toLowerCase();
 

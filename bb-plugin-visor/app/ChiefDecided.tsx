@@ -7,10 +7,11 @@ import type { DecisionRecord } from "../model";
 import { pagePath, TASK_PAGE_PATH } from "../read/page";
 import { askedSaid } from "../read/decided";
 import { plainWords } from "../read/spoken";
+import { replacedBy } from "../read/stands";
 import { overrules } from "../read/takeback";
 import { titleKeysOf } from "../read/tickets";
 import { useAllTasks } from "./data";
-import { ClaimRow, Claims, Failed, SheetLink, useAct, useLateSign } from "./ui";
+import { Button, ButtonBar, ClaimRow, Claims, Failed, SheetLink, useAct, useLateSign } from "./ui";
 
 /** How a decision of the chief stands: the user took it back, or the press that does, while its task allows it. */
 export function TakeBack({ record }: { record: DecisionRecord }) {
@@ -23,6 +24,27 @@ export function TakeBack({ record }: { record: DecisionRecord }) {
   return (
     <>
       <SheetLink disabled={press.pending} onClick={() => press.run(() => rpc.call("chief_overrule", { recordId: record.id }))}>{works ? "Taking it back" : "Take it back"}</SheetLink>
+      <Failed reason={press.error} />
+    </>
+  );
+}
+
+const RIGHT = "right";
+const BACK = "back";
+
+/** The presses of a decision the user typed and the chief kept: that it is right, and what takes it back, also after that. One a newer decision replaced has none. */
+export function KeptPresses({ record, records }: { record: DecisionRecord; records: readonly DecisionRecord[] }) {
+  const rpc = useRpc<typeof rpcContract>();
+  const press = useAct();
+  if (record.overruled) return <p>You took it back.</p>;
+  if (replacedBy(record, records)) return null;
+  const decide = (right: boolean) => () => press.run(() => rpc.call("typed_decide", { recordId: record.id, right }), { key: right ? RIGHT : BACK });
+  return (
+    <>
+      <ButtonBar>
+        {record.unpressed ? <Button pending={press.pendingOn(RIGHT)} disabled={press.pending} onClick={decide(true)}>Right</Button> : null}
+        <Button kind="quiet" pending={press.pendingOn(BACK)} disabled={press.pending} onClick={decide(false)}>{record.replaces ? "Keep the old one" : "Undo"}</Button>
+      </ButtonBar>
       <Failed reason={press.error} />
     </>
   );

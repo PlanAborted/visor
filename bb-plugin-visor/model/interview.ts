@@ -16,6 +16,8 @@ export const changeRowSchema = z.object({
   rests: z.array(groundingId).max(MAX_RESTS).default([]),
   /** Whether this answer is the session's take: the pane marks it, and at most one row of a question is. */
   isTake: z.boolean().default(false),
+  /** Whether it changes what the question's precedent decided, as an option of a decision does. */
+  replaces: z.boolean().default(false),
 });
 export type ChangeRow = z.infer<typeof changeRowSchema>;
 

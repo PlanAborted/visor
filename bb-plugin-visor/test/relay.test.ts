@@ -73,6 +73,7 @@ async function chiefWith(chiefRows: unknown[], { records = [] as unknown[], task
     cardsBehind: async () => [],
     notice: noticeVia(bb),
     records: { all: async () => records, change: async () => records[0] } as unknown as Records,
+    precedents: { refusal: async () => null, replacedWith: async () => null },
     readTask: async (threadId) => tasks.get(threadId) ?? null,
     updateTask,
     openThreads: async () => [],

@@ -9,8 +9,10 @@ import { lastRead } from "../read/blind";
 import { DECIDER } from "../read/decider";
 import { answersOf, askedSaid, BY_CHIEF, daysOf, decidesSaid, guessedOf, KINDS_OF_ASK, missed, standsAlone, whoDecides, type Decides } from "../read/decided";
 import { plainWords } from "../read/spoken";
+import { replacedBy } from "../read/stands";
 import { leftSaid } from "../read/time";
-import { TakeBack } from "./ChiefDecided";
+import { ReplacedBy } from "./asks/parts";
+import { KeptPresses, TakeBack } from "./ChiefDecided";
 import { useAutomatic, useShownChief } from "./ChiefSwitches";
 import { useAllTasks, useMinute, useOpenDecided, useRecords, useStands } from "./data";
 import { FirstRead } from "./frame";
@@ -30,10 +32,12 @@ const DRAWN_AT_ONCE = 40;
 
 const nameOfPart = (part: string | null): string | null => (part === BY_CHIEF ? "What the chief decided" : (KINDS_OF_ASK.find((kind) => kind.id === part)?.name ?? null));
 
-function AnswerRow({ record, precedent, tickets, now }: { record: DecisionRecord; precedent: DecisionRecord | undefined; tickets: readonly Ticket[]; now: number }) {
+function AnswerRow({ record, records, tickets, now }: { record: DecisionRecord; records: readonly DecisionRecord[]; tickets: readonly Ticket[]; now: number }) {
   const open = useOpenDecided()(record);
   const chief = record.by === "chief";
   const guess = missed(record);
+  const precedent = records.find((each) => each.id === record.precedent);
+  const replaced = records.find((each) => each.id === record.replaces);
   return (
     <Answer
       from={
@@ -57,9 +61,12 @@ function AnswerRow({ record, precedent, tickets, now }: { record: DecisionRecord
           {record.recommended === false ? <p>Not the recommended option.</p> : null}
           {record.reason ? <p>{plainWords(record.reason)}</p> : null}
           {precedent ? <p>From your decision: {plainWords(`${askedSaid(precedent)} ${precedent.choice}`)}</p> : null}
+          {replaced ? <p>It took the place of: {plainWords(`${askedSaid(replaced)} ${replaced.choice}`)}</p> : null}
+          <ReplacedBy by={replacedBy(record, records)} />
           {guess ? <p>The chief's guess was: {plainWords(guess)}</p> : null}
           {record.source ? <p>From {record.source}</p> : null}
           {chief ? <TakeBack record={record} /> : null}
+          {record.kind === "typed" ? <KeptPresses record={record} records={records} /> : null}
         </>
       }
     />
@@ -110,7 +117,7 @@ function AnswersColumn({ records, part, side, compact }: { records: readonly Dec
         {found.length === 0 ? (
           <EmptyState>{searched ? "Nothing matches." : "No answer yet. Each one you or the chief gives lands here."}</EmptyState>
         ) : (
-          <Answers>{shown.map((record) => <AnswerRow key={record.id} record={record} precedent={records.find((each) => each.id === record.precedent)} tickets={tasks?.[record.threadId ?? ""]?.tickets ?? []} now={now} />)}</Answers>
+          <Answers>{shown.map((record) => <AnswerRow key={record.id} record={record} records={records} tickets={tasks?.[record.threadId ?? ""]?.tickets ?? []} now={now} />)}</Answers>
         )}
         {found.length > most ? <QuietPress onClick={() => setMost(most + DRAWN_AT_ONCE)}>Show {Math.min(DRAWN_AT_ONCE, found.length - most)} more</QuietPress> : null}
       </ColumnBody>

@@ -10,7 +10,14 @@ export type AskPhase = z.infer<typeof askPhaseSchema>;
 /** The most checks a go card lists: they are read before each press, often on a phone. */
 const MAX_GO_CHECKS = 6;
 
+/** A question gives a real choice, and few enough to read on a phone. */
+export const MIN_OPTIONS = 2;
+export const MAX_OPTIONS = 3;
 export const optionSchema = z.object({ label: line, effect: line });
+export const offeredSchema = optionSchema.extend({
+  /** Whether it changes what the question's precedent decided: the answer then takes that decision's place. */
+  replaces: z.boolean().default(false),
+});
 
 /** The password stores a command can need, as the real-system hook names them (claude/guards/hooks/varlock_stores.py). */
 export const StoreKind = {
@@ -70,7 +77,7 @@ export const decisionSchema = z.object({
   /** The question in a few words, as the task's row says it; null on a go card, which names its target, and on a card asked before it was kept. */
   short: line.nullable().default(null),
   /** The first option is the recommended one. */
-  options: z.array(optionSchema).min(2).max(3),
+  options: z.array(offeredSchema).min(MIN_OPTIONS).max(MAX_OPTIONS),
   /** Why it is asked now, drawn under the question; null on a card asked before it was kept, and on a switch card. */
   whyNow: line.nullable().default(null),
   /** Why the first option is the recommended one; null on a go card, which recommends nothing, and on a card asked before it was kept. */

@@ -46,6 +46,7 @@ const IDENTIFIERS = new Set([
   "visor_propose_pulls.pulls[].reviewers[]",
   "review_propose.comments[].path",
   "visor_chief_goal.owner",
+  "visor_chief_keep.setup",
   "visor_chief_slack_route.message",
   "visor_propose_message.person",
 ]);

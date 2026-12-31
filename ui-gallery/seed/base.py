@@ -52,7 +52,7 @@ CREDITS_BRIEF = brief(
     links=[("SHOP-41", "%sSHOP-41" % JIRA), ("The epic", "%sSHOP-30" % JIRA), ("The receipt design", "%s12-480" % FIG)])
 PLAIN = {
     "zero-left": ("What should a customer read once their plan is used up?",
-                  [{"answer": "An offer", "effect": "A customer with no bake left sees a link to buy a new plan."},
+                  [{"answer": "An offer", "effect": "A customer with no bake left sees a link to buy a new plan.", "replaces": True},
                    {"answer": "Only the count", "effect": "A customer with no bake left reads 0 and nothing else."}]),
     "expiry": ("Should the receipt say when the plan runs out?",
                "Customers see the end date, and the receipt reads one more field from the plans team's API."),
@@ -427,7 +427,7 @@ seeds["question"] = ("shop", "Rename loyalty tiers", base(
            step("Update the help page", state="todo", check="The help page names each tier.")],
     decisions=[{"id": "q1", "question": "Do customers on the old Platinum tier move to Gold?",
                 "options": [{"label": "Move them to Gold", "effect": "Platinum customers keep the top tier under its new name."},
-                            {"label": "Keep Platinum as a fourth tier", "effect": "The app shows four tiers until Platinum ends."}],
+                            {"label": "Keep Platinum as a fourth tier", "effect": "The app shows four tiers until Platinum ends, and its benefits end with it.", "replaces": True}],
                 "whyNow": "The emails are next, and each one names the customer's tier.",
                 "reason": "nobody loses a benefit, and the app keeps three names",
                 "reversible": True, "status": "waiting", "precedent": "tiers001", "answeredBy": None, "choice": None, "note": None,

@@ -121,6 +121,12 @@ export function registerLeadTools(bb: BbPluginApi, deps: SwarmDeps, wake: LeadWa
     if (item.kind === "plan" || item.kind === "built") return answer.about.includes(item.key) ? answer : null;
     return answer.askedAt < since ? null : answer;
   }
+  /** Whether the lead passes on the very option the user picked, which changes the decision the part's question names. */
+  function passesChange(answer: Decision | null, question: Decision | undefined, choice: number | null): boolean {
+    const picked = answer?.choice == null ? undefined : answer.options[answer.choice];
+    const passed = choice === null ? undefined : question?.options[choice];
+    return picked?.replaces === true && picked.label === passed?.label && answer?.precedent === question?.precedent;
+  }
   const saidOf = (answer: Decision) => `The user answered "${[answer.choice === null ? null : answer.options[answer.choice]?.label, answer.note].filter(Boolean).join(": ")}" to "${answer.question}".`;
 
   async function carryOut(call: Call, thread: string, task: Task, item: NonNullable<ReturnType<typeof itemOf>>): Promise<string> {
@@ -169,7 +175,7 @@ export function registerLeadTools(bb: BbPluginApi, deps: SwarmDeps, wake: LeadWa
       if (theirs && !answer) return refuse(`${theirs} It is the user's: ${back ? `once they answered, decide with asked "${back.id}".` : `ask them once with visor_ask, with part "${call.part}", then decide with asked, that question's id.`}`);
       if (back && answer?.choice != null && answer.choice !== call.choice) return refuse(`The user chose "${answer.options[answer.choice]?.label}" on ${back.id}: pass that on, with choice ${answer.choice}.`);
       try {
-        const done = await deps.asLead([call.reason, answer && saidOf(answer)].filter(Boolean).join(" "), () => carryOut(call, thread, task, item));
+        const done = await deps.asLead([call.reason, answer && saidOf(answer)].filter(Boolean).join(" "), passesChange(answer, question, call.choice), () => carryOut(call, thread, task, item));
         await wake.forget(threadId, thread);
         return done;
       } catch (cause) {

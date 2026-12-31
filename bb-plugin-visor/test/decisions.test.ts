@@ -86,6 +86,7 @@ test("visor_decisions finds the user's decisions that match, best match first, a
     choice: "Every night",
     note: "Partners read it in the morning.",
     by: "user",
+    replaces: null,
     reversible: null,
   });
 });
@@ -101,6 +102,19 @@ test("visor_decisions keeps to the kind and the limit it is given", async (t) =>
   const ids = async (given: Record<string, unknown>) => (JSON.parse(await search({ query: QUESTION, ...given })) as { id: string }[]).map((each) => each.id);
   assert.deepEqual(await ids({ kind: "plan" }), ["r2"]);
   assert.deepEqual(await ids({ limit: 1 }), ["r3"]);
+});
+
+test("visor_decisions leaves a routine yes and an answer given again out, and reads decisions whole by their ids", async (t) => {
+  const { search } = await host(t, {
+    records: [
+      record({ id: "yes", at: 1_000, kind: "plan", question: QUESTION, choice: "Approved" }),
+      record({ id: "old", at: 2_000, question: QUESTION, choice: "Every night", item: "question:q1", threadId: "thr_other" }),
+      record({ id: "new", at: 3_000, question: QUESTION, choice: "Every hour", item: "question:q1", threadId: "thr_other" }),
+    ],
+  });
+  const read = async (given: Record<string, unknown>) => (JSON.parse(await search(given)) as { id: string; stands?: boolean }[]).map(({ id, stands }) => ({ id, stands }));
+  assert.deepEqual(await read({ query: QUESTION }), [{ id: "new", stands: undefined }]);
+  assert.deepEqual(await read({ ids: ["yes", "old"] }), [{ id: "yes", stands: true }, { id: "old", stands: false }]);
 });
 
 test("visor_decisions brings the decision that shares a rare word before one that shares more words every decision holds", async (t) => {

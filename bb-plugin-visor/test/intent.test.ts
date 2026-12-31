@@ -47,7 +47,7 @@ const branch = (id: string, dependsOn: string[] = [], whose: "user" | "session" 
   plain: whose === "user" ? `Which ${id} do you want?` : null,
   question: `What about ${id}?`,
   why: `It decides the ${id}.`,
-  changes: whose === "user" ? [{ answer: "Yes", effect: `The app's users get the ${id} you pick.`, rests: [], isTake: false }, { answer: "No", effect: `The app's users keep today's ${id}.`, rests: [], isTake: false }] : null,
+  changes: whose === "user" ? [{ answer: "Yes", effect: `The app's users get the ${id} you pick.`, rests: [], isTake: false, replaces: false }, { answer: "No", effect: `The app's users keep today's ${id}.`, rests: [], isTake: false, replaces: false }] : null,
   take: `Yes for ${id}.`,
   dependsOn,
   precedent: null,
@@ -340,6 +340,25 @@ const PLAN = {
   stakes: { approachOpen: false, wideReach: false },
   changesData: false, renames: [], realSystems: [],
 };
+
+test("an answer typed in the thread to a question where one answer changes an old decision names its row, or says it picks none", async (t) => {
+  const old = { id: "r1", at: 1, threadId: "thr_other", task: "Export", kind: "question", question: "Does the refund export run at night?", options: [], choice: "At night" };
+  for (const [given, replaces] of [[{ answer: "At noon" }, "r1"], [{ answer: "At dawn.", ownWords: true }, null]] as const) {
+    const { call, setUp, userWrites } = await host(t, { records: [old] });
+    const branch = {
+      id: "when", title: "When it runs", plain: "When does the refund export run?", why: "It decides when the file is there.", rests: ["today"], question: "Does the refund export run at night?", take: "At night", precedent: "r1",
+      changes: [{ answer: "At night", effect: "The file is there in the morning.", isTake: true }, { answer: "At noon", effect: "The file is there after lunch.", replaces: true }],
+    };
+    await setUp("visor_intent", { ask: "Export the refunds", branches: [branch] });
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    userWrites("make it noon, please");
+    const quoted = { id: "when", quote: "make it noon, please" };
+    assert.match((await call("visor_intent", { answers: [{ ...quoted, answer: "At noon." }] })).text, /yours is no row's[^]*"At night" or "At noon"/);
+    await setUp("visor_intent", { answers: [{ ...quoted, ...given }] });
+    const records = JSON.parse((await call("visor_decisions", { query: "refund export" })).text) as { task: string; replaces: string | null }[];
+    assert.equal(records.find((each) => each.task !== "Export")?.replaces, replaces);
+  }
+});
 
 test("a light plan is refused until the intent is recorded, and a clear ask proceeds", async (t) => {
   const { call } = await host(t);
@@ -771,7 +790,7 @@ test("the user's answer and agreement in the pane go into the decision record, w
   await setUp("visor_intent", { understanding: UNDERSTANDING });
   later();
   await press("intent_agree", { statedAt: (await shown()).interview.statedAt });
-  const found = async (query: string) => JSON.parse((await call("visor_decisions", { query })).text) as { kind: string; question: string; choice: string; by: string }[];
+  const found = async (query: string) => JSON.parse((await call("visor_decisions", { query, kind: "intent" })).text) as { kind: string; question: string; choice: string; by: string }[];
   const [answer] = await found("What about format?");
   assert.deepEqual([answer?.kind, answer?.question, answer?.choice, answer?.by], ["intent", "What about format?", "PDF, not CSV", "user"]);
   const [agreed] = await found(UNDERSTANDING.purpose);

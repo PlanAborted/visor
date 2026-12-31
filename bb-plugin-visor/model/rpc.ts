@@ -184,6 +184,8 @@ export const rpcContract = defineRpcContract({
   chief_answer: { input: z.object({ id: z.string(), choice: z.number().int().min(0).nullable(), note: z.string().trim().nullable() }), output: z.object({ ok: z.boolean() }) },
   /** The user takes back a press of their own, until Claude finished what it set off. */
   decision_take_back: { input: z.object({ recordId: z.string() }), output: z.object({ ok: z.boolean() }) },
+  /** The user's press on a decision they typed, as the chief kept it: it is right, or it goes. */
+  typed_decide: { input: z.object({ recordId: z.string(), right: z.boolean() }), output: z.object({ ok: z.boolean() }) },
   /** Take back a decision the chief took in the user's place: the question opens again. */
   chief_overrule: { input: z.object({ recordId: z.string() }), output: z.object({ ok: z.boolean() }) },
   /** The user's Hold in a task's menu: the task pauses at a safe point, as the chief's hold does, until their word resumes it. */

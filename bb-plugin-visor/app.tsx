@@ -17,7 +17,7 @@ import { KeepTrail } from "./app/route";
 import { StartOnOverview } from "./app/StartOnOverview";
 import { MarkVisit } from "./app/visit";
 import { MOCKUP_OPENER, MockupTab } from "./app/AnswerParts";
-import { AskDirective, OnYouDirective, TaskDirective } from "./app/StatusLine";
+import { AskDirective, KeptDirective, OnYouDirective, TaskDirective } from "./app/StatusLine";
 import { ShowAction, ShowContext, showCommand } from "./app/ShowAction";
 import { LIST_TABS, PANE_ICONS } from "./app/panel";
 import { LIST_TAB_VIEWS, ListTab, useListTabVisible } from "./app/ListTab";
@@ -62,6 +62,7 @@ export default definePluginApp((app) => {
   app.slots.messageDirective({ id: "task", component: TaskDirective });
   app.slots.messageDirective({ id: "on-you", component: OnYouDirective });
   app.slots.messageDirective({ id: "ask", component: AskDirective });
+  app.slots.messageDirective({ id: "kept", component: KeptDirective });
   app.slots.fileOpener({ id: MOCKUP_OPENER, title: "Mockup", extensions: [], component: MockupTab });
   // How Claude got to a longer turn's reply, folded under it (app/HowIGotHere.tsx).
   app.slots.experimental_codeFenceRenderer({ id: "how-i-got-here", languages: [STORY_LANGUAGE], component: HowIGotHere });

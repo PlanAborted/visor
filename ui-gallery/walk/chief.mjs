@@ -144,7 +144,7 @@ async function inMessage({ settled }, page, line) {
 const READ_AGAIN = 'bb-plugin-visor/app/frame.tsx';
 
 const chief = {
-  reaches: ['bb-plugin-visor/app/ChiefTab.tsx', 'bb-plugin-visor/app/ChiefAsk.tsx', 'bb-plugin-visor/app/WaitsOnYou.tsx', 'bb-plugin-visor/app/entries.ts', 'bb-plugin-visor/app/asks/pick.tsx', READ_AGAIN, 'bb-plugin-visor/domains/chief/asks.ts'],
+  reaches: ['bb-plugin-visor/app/ChiefTab.tsx', 'bb-plugin-visor/app/ChiefAsk.tsx', 'bb-plugin-visor/app/WaitsOnYou.tsx', 'bb-plugin-visor/app/entries.ts', 'bb-plugin-visor/app/asks/pick.tsx', READ_AGAIN, 'bb-plugin-visor/domains/chief/asks.ts', 'bb-plugin-visor/app/StatusLine.tsx', 'bb-plugin-visor/app/ChiefDecided.tsx'],
   walk: (given) => {
     const tools = holding(given, Whole.asks);
     const { press, opened, shown, goTo, onCard, cards } = chiefPane(tools);
@@ -167,6 +167,17 @@ const chief = {
       await inMessage(tools, page, `::ask{id="${CARD.id}"}`);
       await pick('The shed is green.')(page);
     }), press: 'Answer: Green' }, { choice: 0, note: null }, { gone: 'Answer: Green', shows: 'You answered' });
+    /** The presses on a decision the user typed, in the chief's message: what the record keeps of it. */
+    const typed = (name, label, wants, more, ends) => press({ name, on: CHIEF, holds: [CHAT, Whole.records], steps: after(tools, () => decided([record(1, { reversible: null }), record(0, { kind: 'typed', question: 'Which brush for the shed?', options: [], choice: 'use the narrow one', unpressed: true, ...more })]), async (page) => {
+      await inMessage(tools, page, '::kept{id="walk-0"}');
+      await said(page, 'use the narrow one').waitFor();
+    }), press: label }, { act: 'typed_decide', ...ends, kept: async () => {
+      const { unpressed, overruled } = (await rpc('records_all', null)).find(({ id }) => id === 'walk-0');
+      if (!isDeepStrictEqual({ unpressed, overruled }, wants)) throw new Error(`the record kept ${JSON.stringify({ unpressed, overruled })}`);
+    } });
+    typed('say that a kept decision is right', 'Right', { unpressed: false, overruled: false }, {}, { gone: /^Right$/m, shows: 'Undo' });
+    typed('undo a kept decision', 'Undo', { unpressed: true, overruled: true }, {}, { gone: /^Undo$/m, shows: 'You took it back' });
+    typed('keep the old decision', 'Keep the old one', { unpressed: true, overruled: true }, { replaces: 'walk-1' }, { gone: 'Keep the old one', shows: 'This one stands again' });
     const [{ options }] = task(QUESTION).decisions;
     press({ name: 'go on once an ask is decided', on: CHIEF, holds: [thread(QUESTION)], steps: async (page) => {
         await fresh(QUESTION);
@@ -331,6 +342,7 @@ const decisions = {
       press({ name: 'open the last answers', on: DECISIONS, steps: many, press: /Your last answers/ }, { act: null, at: LIST, shows: 'Which brush for wall 1?' });
       press({ name: 'go back to what the chief decides', on: LIST, steps: many, press: 'What the chief decides' }, { act: null, at: /decisions$/ });
     }
+    press({ name: 'say that a typed decision is right on the page', on: `${LIST}/typed`, steps: after(tools, () => decided([record(0, { kind: 'typed', question: 'Which brush for the shed?', options: [], choice: 'use the narrow one', unpressed: true })])), press: 'Right' }, { act: 'typed_decide', gone: /^Right$/m, shows: 'Undo' });
     const chiefs = after(tools, async () => {
       const { held, record: answer } = chiefAnswer(tools);
       await tools.set(QUESTION, held);

@@ -12,6 +12,7 @@ import { pullsToReview } from "../../../read/review.js";
 import { SUMMARY_RULE, summaryProblem } from "../../../read/asked.js";
 import { createNameCheck, NAME_RULE } from "../../tasks/index.js";
 import { ROUND_ONE } from "../../../read/interview.js";
+import { LOOK_RULE, LookAct, lookFields } from "../../decisions/index.js";
 import { leadBrief } from "../../../read/split.js";
 import { taskRef } from "../../../read/lines.js";
 
@@ -58,12 +59,7 @@ function savedAsk(ask: string, quote: string | null, first: string | null): stri
 }
 
 export function registerStart(kit: ChiefToolKit): void {
-  async function isOpenTask(threadId: string): Promise<boolean> {
-    const thread = await kit.deps.bb.sdk.threads.get({ threadId }).catch(() => null);
-    return Boolean(thread && !thread.archivedAt && (await kit.deps.readTask(threadId)));
-  }
-
-  const { deps, notChief, saidByUser, pressedByUser, readGoal } = kit;
+  const { deps, isOpenTask, notChief, saidByUser, pressedByUser, readGoal } = kit;
 
   /**
    * The open task the chief started in the project on no word of the user's, or null: one runs per project at a time.
@@ -183,6 +179,7 @@ export function registerStart(kit: ChiefToolKit): void {
       .nullable()
       .default(null),
     brainstorm: z.boolean().default(false),
+    ...lookFields,
   });
   bb.agents.registerTool({
     name: "visor_chief_start",
@@ -199,13 +196,14 @@ export function registerStart(kit: ChiefToolKit): void {
       " brainstorm, true when the user asks to see what is possible, or has an idea with no clear picture yet (show me what could be possible, give me a few ideas, help me see it, I do not know what I want): the session shows rounds of drawn possibilities, and the intent is written from the user's reactions. False when they say what they want, however short: the interview asks what is unclear. In doubt, false: the session can still turn to a brainstorm when they ask it to. Give kind change when the idea is to be built, else answer. The user alone reacts to a round and agrees what it found." +
       " slack, the keys (channel:ts) of the Slack messages the task answers, each one the plugin brought you, routed to no task or not yet: the plugin routes each to the new task as visor_chief_slack_route does, so its replies reach the task and its session drafts its answer into that thread." +
       " later, when the user puts the work off in the same words that give it (an idea for later, a piece of work for after another): saves it as a task under their For later at once, in this one call, never a start and then a hold, and never a note of yours. It runs no turn, makes no worktree, and takes or makes no ticket or card. Only their word starts it, on current code then, so its ask holds all you know now. Give {} alone, or first, one line on what it waits for first, when they name that, with on, the thread of the task that makes it true: the plugin tells you once that task lands or closes. With no on, compare it with heard. Either way tell the user once that it happened, and never start it. Not with newRepo, unblocks or slack." +
+      ` Without later, ${LOOK_RULE} When the work goes against a decision of the user's, tell them in one line.` +
       " model and reasoningLevel, only when the user named them for this task (claude-opus-5-6, xhigh): the task starts on them, and a pick the user makes later in bb wins over them. Never run bb thread update --model or --reasoning-level on a task: bb keeps that value and puts it back on every turn you or the plugin send, over the effort the user picks in bb. For a task that already runs, tell the user to pick it in bb.",
     presentation: { label: { pending: "Starting a task", completed: "Started a task" } },
     parameters: startSchema,
     execute: (input, { threadId }) => start(input, threadId),
   });
 
-  async function start({ project, title, ask: asked, summary, kind, quote, press, goal, otherCause, quick, unblocks, slack, model, reasoningLevel, show, newRepo, swarm, later, brainstorm }: z.output<typeof startSchema>, threadId: string) {
+  async function start({ project, title, ask: asked, summary, kind, quote, press, goal, otherCause, quick, unblocks, slack, model, reasoningLevel, show, newRepo, swarm, later, brainstorm, precedent, against }: z.output<typeof startSchema>, threadId: string) {
     const denied = notChief(threadId);
     if (denied) return denied;
     if (quote && press) return refuse(PRESS_OR_QUOTE);
@@ -329,6 +327,10 @@ export function registerStart(kit: ChiefToolKit): void {
     }
     const where = found ? await deps.whereTaskRuns({ project: found, projects, kind }) : null;
     if (typeof where === "string") return refuse(where);
+    // A press the start rests on is the decision that matters most to it.
+    const rests = precedent ?? pressed?.id ?? null;
+    const unread = later ? null : await deps.precedents.refusal(threadId, LookAct.Start, [{ question: title, options: [summary, quote ?? ""], precedent: rests, against }], null);
+    if (unread) return refuse(unread);
     // A change task has no tier yet, and starts light, unless the chief flagged it quick.
     const tier = swarm ? SWARM_TIER : quick ? { level: "quick" as const, why: "the chief flagged the ask as a quick change" } : null;
     const made = newRepo ? await makeRepo(newRepo) : null;

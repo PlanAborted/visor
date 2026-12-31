@@ -1,6 +1,7 @@
 // What the sheets of a question, the intent and an answer read from the record: the facts a question lacks, the answers the user can pick, what the interview
 // decided and who decided it, and the user's own ask as one question.
-import { count, type Branch, type Grounding, type Interview, type Task } from "../model/index.js";
+import { effectSaid } from "./decided.js";
+import { count, type Branch, type ChangeRow, type Grounding, type Interview, type Task } from "../model/index.js";
 import { unknownIn } from "./grounding.js";
 import { interviewCounts } from "./interview.js";
 
@@ -28,10 +29,22 @@ export const TAKE_LABEL = "Claude's own answer";
 /** A question's answers to pick, in the order given, with Claude's take always one of them. */
 export function picksOf(branch: Pick<Branch, "changes" | "take">): AnswerPick[] {
   const rows = Array.isArray(branch.changes) ? branch.changes : [];
-  const picks = rows.map((row): AnswerPick => ({ label: row.answer, effect: row.effect, rests: row.rests, answer: row.answer, words: row.isTake ? null : row.answer }));
+  const picks = rows.map((row): AnswerPick => ({ label: row.answer, effect: effectSaid(row), rests: row.rests, answer: row.answer, words: row.isTake ? null : row.answer }));
   if (!rows.some((row) => row.isTake)) picks.push({ label: TAKE_LABEL, effect: branch.take, rests: [], answer: branch.take, words: null });
   return picks;
 }
+
+/** The row an answer picked: the take's own when no words were sent, else the one its first line names, as details follow a pick on their own lines. */
+export function rowOf({ changes }: Pick<Branch, "changes">, words: string | null): ChangeRow | undefined {
+  const [first] = words?.split("\n") ?? [];
+  return Array.isArray(changes) ? changes.find((row) => (words === null ? row.isTake : row.answer === first)) : undefined;
+}
+
+/** Whether words name no row of a question where one row changes an earlier decision: nobody can then tell whether they change it. */
+export const offRows = (branch: Pick<Branch, "changes">, words: string | null): boolean =>
+  Array.isArray(branch.changes) && branch.changes.some((row) => row.replaces) && rowOf(branch, words) === undefined;
+
+export const rowsSaid = ({ changes }: Pick<Branch, "changes">): string => (Array.isArray(changes) ? changes.map((row) => `"${row.answer}"`).join(" or ") : "");
 
 /** Why Claude's take is the recommended one, without the answer's own words before it ("B: it reads at a glance"); null when the take is the answer alone. */
 export function takeReason(branch: Pick<Branch, "take">, picks: readonly AnswerPick[]): string | null {

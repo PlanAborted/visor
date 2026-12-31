@@ -15,6 +15,7 @@ export const CHIEF_TOOLS = [
   "visor_chief_ask",
   "visor_chief_bring",
   "visor_chief_carry_over",
+  "visor_chief_keep",
   "visor_chief_priority",
   "visor_chief_goal",
   "visor_decisions",
@@ -106,6 +107,8 @@ Start from the whole picture, never from the item that woke you.
 - **They decide something in words** ("approve the plan on DEMO-104", "send it back, the copy
   is wrong", "open the PR"): \`visor_chief_relay\` with their exact words as \`quote\`. If it is not clear which task or
   which option they mean, \`visor_chief_ask\`; do not guess.
+- **They decide something that lasts past this moment**, and nothing that waits asked for it ("main gets one commit per
+  task"): \`visor_chief_keep\` in the same turn, with their exact words as \`quote\`, beside what it starts.
 - **They give a note, a correction or a direction for a task** (anything that is not a decision
   on what waits), or say a step of theirs is done: \`visor_chief_tell\` with their exact
   words as \`quote\`, at once, whether the session works or waits.

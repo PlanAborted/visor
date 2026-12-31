@@ -215,6 +215,25 @@ def earlier_records(now):
          "reason": "You said the same for the booking email."},
     ]
 
+
+def typed_records(now):
+    """The decisions the user typed to the chief, as it kept them: one not pressed yet that took an older one's place, one a task makes hold, and one taken back."""
+    def typed(id, ago, question, choice, **more):
+        return {"id": id, "at": now - ago * 60_000, "threadId": None, "task": "The chief", "keys": [], "kind": "typed", "question": question, "choice": choice,
+                "source": "your message to the chief", **more}
+    return [
+        {"id": "hours001", "at": now - 43 * 24 * 3600_000, "threadId": "thr_built", "task": "Fix double bookings", "keys": [], "kind": "question",
+         "question": "Which days does the shop take bookings?", "options": ["Monday to Friday", "Every day"], "choice": "Monday to Friday"},
+        typed("typed001", 4, "Which days does the shop take bookings?", "open the bookings on saturday too", unpressed=True, replaces="hours001",
+              note="Actually open the bookings on saturday too, the bakers asked for it. Sunday stays closed."),
+        typed("typed002", 30, "How many commits does a task put on the shop's main?", "main gets one commit per task", unpressed=True, reason='The task "One commit per task" makes it hold.'),
+        typed("typed003", 50, "Does a receipt name the baker?", "no names on the receipts", overruled=True),
+        typed("typed005", 95, "How long does the shop hold a booking?", "hold it ten minutes", unpressed=True),
+        typed("typed006", 93, "How long does the shop hold a booking?", "hold it for an hour", replaces="typed005"),
+        typed("typed004", 90, "Does the shop text its customers?", "never text a customer"),
+    ]
+
+
 if __name__ == "__main__":
     now = int(time.time() * 1000)
-    json.dump({"seeds": load(), "records": records(now), "chiefRecords": chief_records(now) + earlier_records(now) + runpy.run_path(os.path.join(HERE, "swarm.py"))["lead_records"](now)}, sys.stdout)
+    json.dump({"seeds": load(), "records": records(now), "chiefRecords": chief_records(now) + earlier_records(now) + typed_records(now) + runpy.run_path(os.path.join(HERE, "swarm.py"))["lead_records"](now)}, sys.stdout)

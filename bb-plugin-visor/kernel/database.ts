@@ -47,6 +47,17 @@ const MIGRATIONS = [
   "DROP TABLE token_sessions",
   "DROP TABLE token_files",
   "DROP TABLE limit_readings",
+  // Each look at the earlier decisions (domains/decisions/looks.ts): one row per act and what it is about, as last named.
+  `CREATE TABLE decision_looks (
+    thread_id TEXT NOT NULL,
+    act TEXT NOT NULL,
+    task TEXT NOT NULL,
+    about TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    named TEXT,
+    against TEXT,
+    PRIMARY KEY (thread_id, act, task, about)
+  )`,
 ];
 
 export type PluginDatabase = ReturnType<BbPluginApi["storage"]["database"]>;

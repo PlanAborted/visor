@@ -1,11 +1,14 @@
 // The status lines bb draws inside the chief's messages: ::task{id="thr_x"} for one task, with decision="<id>" for one
 // of its questions, ::on-you for what waits on the user first, and ::ask{id="..."} for a card of the chief's own, which
-// is answered where it stands. Each is read from the task's record when the message
+// is answered where it stands, and ::kept{id="..."} for a decision the user typed. Each is read from the task's record when the message
 // is drawn, and drawn again when the record changes, so a message read hours later says where the task stands then.
 import type { ReactNode } from "react";
 import { experimental_useSidebarThreads as useSidebarThreads, type PluginMessageDirectiveProps } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { Task } from "../model";
+import { askedSaid } from "../read/decided";
+import { plainWords } from "../read/spoken";
+import { replacedBy, stands } from "../read/stands";
 import { notReadAgain } from "../read/blind";
 import { askKey, chiefAsksOf, isBeside } from "../read/beside";
 import { withBeside } from "../read/order";
@@ -15,8 +18,10 @@ import { asideUntil } from "../read/sidebar";
 import { statusLine, statusWords } from "../read/statusline";
 import { titleKeysOf } from "../read/tickets";
 import { AskInMessage } from "./ChiefAsk";
+import { ReplacedBy } from "./asks/parts";
+import { KeptPresses } from "./ChiefDecided";
 import { LIFECYCLES, useChief, useRowSaid, useTaskRows } from "./chief";
-import { useAllTasks, useMinute, useRanks, useTask } from "./data";
+import { useAllTasks, useMinute, useRanks, useRecords, useTask } from "./data";
 import { untilText } from "./deferrals";
 import { useShownDeferrals } from "./put-offs";
 import { ReadFailed } from "./frame";
@@ -97,6 +102,28 @@ export function AskDirective({ attributes }: PluginMessageDirectiveProps) {
   if (reads || chief === null) return <Late><NotDrawn why="Reading the question…" /></Late>;
   const ask = chief.asks.find((each) => each.id === attributes.id);
   return ask ? <AskInMessage ask={ask} /> : <NotDrawn why="The chief no longer keeps this question. What you answered is on the Decisions page." />;
+}
+
+/** ::kept{id="..."}: a decision the user typed, as the chief kept it, with the one it took the place of and its presses. */
+export function KeptDirective({ attributes }: PluginMessageDirectiveProps) {
+  const { records, failed, retry } = useRecords();
+  const reads = useHeldSign(records === null && failed === null);
+  if (failed) return <ReadFailed className={space.mb[2]} what="The decision" why={failed} onRetry={retry} />;
+  if (reads || records === null) return <Late><NotDrawn why="Reading the decision…" /></Late>;
+  const record = records.find((each) => each.id === attributes.id);
+  if (record?.kind !== "typed") return <NotDrawn why="The chief named a decision here that the record does not hold." />;
+  const old = records.find((each) => each.id === record.replaces);
+  return (
+    <Frame>
+      <Text as="p" role="section">Kept as your decision</Text>
+      <Text as="p">“{record.choice}”</Text>
+      <Text as="p" ink={2}>{plainWords(record.question)}</Text>
+      {old && (!record.overruled || stands(old, records)) ? <Text as="p" ink={2}>{record.overruled ? "This one stands again" : "It takes the place of"}: {plainWords(`${askedSaid(old)} ${old.choice}`)}</Text> : null}
+      {record.reason ? <Text as="p" ink={2}>{plainWords(record.reason)}</Text> : null}
+      <ReplacedBy by={replacedBy(record, records)} />
+      <KeptPresses record={record} records={records} />
+    </Frame>
+  );
 }
 
 /** ::on-you: what waits on the user first among the tasks and the chief's own cards, and how many items wait. */
