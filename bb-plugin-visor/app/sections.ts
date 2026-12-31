@@ -306,19 +306,20 @@ export const BUILT_SHEET: SheetMap = {
     // On a report that came back, what the user asked with the version before, and how many lines changed since it.
     why: ["body.outcome", "before"],
     unchecked: ["body.doneWhen:counts"],
-    // Not met, then not checked, then checked, each beside what was seen; then where the work left the plan.
-    proof: ["body.doneWhen:evidence", "body.unverified", "body.notDone", "body.media", "body.drifts"],
-    // Under what the chief decided, which is in the decision records: what changed, what is left, and the folds. The
+    // What came out of the work; then what was asked, not met, then not checked, then checked, each beside what was seen;
+    // then what is still open, and where the work left the plan.
+    proof: ["body.result", "body.doneWhen:evidence", "body.unverified", "body.notDone", "body.media", "body.drifts"],
+    // Under what the chief decided, which is in the decision records: what is left, and the folds. The
     // chapters group the files on the page of the change, which the sheet's last row opens.
     decided: [
-      "body.approach", "body.structure", "body.outline", "body.er", "body.diagram", "body.flow", "body.rules", "body.states",
+      "body.document", "body.approach", "body.structure", "body.outline", "body.er", "body.diagram", "body.flow", "body.rules", "body.states",
       "after", "body.followUps", "body.chapters",
       "body.tryIt", "ran", "body.checks", "body.reviewedBy", "body.internals",
     ],
     presses: ["note"],
     after: ["status", "by"],
   },
-  // visible only asks the session for a picture, and ahead decides which repos get a draft. The changes restate the diff
+  // visible says whether a picture shows with the result, and ahead decides which repos get a draft. The changes restate the diff
   // in the session's words. landTitle and landTitles are the titles of the one commit each main gets.
   dropped: ["kind", "ahead", "body.visible", "body.changes", "body.landTitle", "body.landTitles"],
 };

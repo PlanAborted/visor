@@ -47,7 +47,7 @@ function roundOf(interview: Task["interview"]) {
 
 /**
  * One task as the chief decides on it most often: its move, steps, open questions, where each artifact stands, the
- * report's outcome, drifts and internal choices, and its landing. The grounding, the interview and the artifacts' bodies are left out:
+ * report's outcome, result, drifts and internal choices, and its landing. The grounding, the interview and the artifacts' bodies are left out:
  * a long task's whole record passes 100,000 characters, more than the chief's tool output holds.
  */
 function summaryOf(threadId: string, task: Task) {
@@ -74,6 +74,8 @@ function summaryOf(threadId: string, task: Task) {
       ? {
           ...standing(task.built),
           outcome: task.built.body.outcome,
+          result: task.built.body.result,
+          document: task.built.body.document,
           drifts: task.built.body.drifts,
           internals: task.built.body.internals,
           unverified: task.built.body.unverified,

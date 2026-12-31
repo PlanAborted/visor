@@ -160,9 +160,9 @@ export const rpcContract = defineRpcContract({
     input: z.object({ threadId: z.string() }),
     output: z.object({ openedStatus: z.string(), mergedStatus: z.string() }),
   },
-  /** An answer's document, read from the thread's storage folder, for the Answer sheet to draw whole. */
+  /** The document of an answer or of a Built report, read from the thread's storage folder, for its sheet to draw whole. */
   answer_document: {
-    input: z.object({ threadId: z.string() }),
+    input: z.object({ threadId: z.string(), of: z.enum(["answer", "built"]).default("answer") }),
     output: z.object({ root: z.string(), file: z.string(), text: z.string() }),
   },
   /** Where a thread's proof files live, for the pane to show them. */

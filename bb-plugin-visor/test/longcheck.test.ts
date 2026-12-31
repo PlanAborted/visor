@@ -17,6 +17,7 @@ const SECOND_RUN_MS = 1000;
 
 const REPORT = {
   ...DRAWN, drafts: [], outcome: "The shop shows its price list.",
+  result: [{ what: "The page", now: "It shows each price", was: "No page" }],
   approach: ["The page reads the prices from the shop."],
   changes: [{ text: "The page lists each price." }],
   tryIt: ["Open the shop."],

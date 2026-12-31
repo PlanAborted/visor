@@ -228,7 +228,7 @@ async function reportedTask(t: TestContext, { landing = "main" as "main" | "pull
     },
   });
   const body = {
-    intent: "Setup changes land without the user.",
+    intent: "Setup changes land without a press of yours.",
     context: [{ text: "The rule is new." }],
     approach: [{ text: "Add the rule." }],
     steps: [{ title: "Add the rule", owner: "claude" }],
@@ -250,7 +250,7 @@ async function reportedTask(t: TestContext, { landing = "main" as "main" | "pull
       harness,
       await harness.callAgentTool(
         "visor_report_built",
-        { ...DRAWN, drafts: [], outcome: "Setup changes land without the user.", approach: ["A rule reads the task."], changes: [{ text: "A rule lands them." }], tryIt: ["Land a task."], visible: false, doneWhen: [{ line: 1, met: true, proof: "The page listed each price.", evidence: [{ kind: "run", command: "curl -s localhost:3000/prices", output: "coffee 2.00" }] }], checks: [{ command: "npm test", passed: true, saw: "83 pass" }], drifts, internals, reviewedBy },
+        { ...DRAWN, drafts: [], outcome: "Setup changes land without a press of yours.", result: [{ what: "The page", now: "It shows each price", was: "No page" }], approach: ["A rule reads the task."], changes: [{ text: "A rule lands them." }], tryIt: ["Land a task."], visible: false, doneWhen: [{ line: 1, met: true, proof: "The page listed each price.", evidence: [{ kind: "run", command: "curl -s localhost:3000/prices", output: "coffee 2.00" }] }], checks: [{ command: "npm test", passed: true, saw: "83 pass" }], drifts, internals, reviewedBy },
         { threadId: TASK },
       ),
       TASK,
@@ -276,7 +276,7 @@ test("a medium report needs its review agents, on main or by pull request", asyn
 });
 
 test("a light report needs verification-skeptic, and one that shows on a screen adds correctness-critic", async (t) => {
-  const shown = { ...DRAWN, drafts: [], outcome: "The page lists each price.", approach: ["A rule reads the task."], changes: [{ text: "A price list." }], tryIt: ["Open the page."], visible: true, media: [{ file: "proof/prices.png", caption: "The price list.", new: true, real: true }], doneWhen: [{ line: 1, met: true, proof: "The page listed each price.", evidence: [{ kind: "seen", file: "proof/prices.png" }] }] };
+  const shown = { ...DRAWN, drafts: [], outcome: "The page lists each price.", result: [{ what: "The page", now: "It shows each price", was: "No page" }], approach: ["A rule reads the task."], changes: [{ text: "A price list." }], tryIt: ["Open the page."], visible: true, media: [{ file: "proof/prices.png", caption: "The price list.", new: true, real: true }], doneWhen: [{ line: 1, met: true, proof: "The page listed each price.", evidence: [{ kind: "seen", file: "proof/prices.png" }] }] };
   const screen = await reportedTask(t, { level: "light", landing: "pull-request" });
   const refused = await screen.harness.callAgentTool("visor_report_built", shown, { threadId: TASK });
   assert.match(JSON.stringify(refused), /light and shows on a screen: run the verification-skeptic and correctness-critic agents/);
@@ -322,7 +322,7 @@ test("a real-system change the plan proposes in no step is in the report's not-d
 test("a session's own not-done lines are refused, and what it did not see work or left for later keeps the report the chief's under Automatic", async (t) => {
   const { harness } = await reportedTask(t, { level: "light" });
   const lines = { unverified: ["The list on a phone."], followUps: ["The old sort fault on the archive page."] };
-  const report = { ...DRAWN, drafts: [], outcome: "The list shows.", approach: ["A rule reads the task."], changes: [{ text: "A rule." }], visible: false, doneWhen: [{ line: 1, met: true, proof: "The page listed each price.", evidence: [{ kind: "run", command: "curl -s localhost:3000/prices", output: "coffee 2.00" }] }], ...lines, reviewedBy: [{ agent: "verification-skeptic", verdict: "Holds." }] };
+  const report = { ...DRAWN, drafts: [], outcome: "The list shows.", result: [{ what: "The page", now: "It shows each price", was: "No page" }], approach: ["A rule reads the task."], changes: [{ text: "A rule." }], visible: false, doneWhen: [{ line: 1, met: true, proof: "The page listed each price.", evidence: [{ kind: "run", command: "curl -s localhost:3000/prices", output: "coffee 2.00" }] }], ...lines, reviewedBy: [{ agent: "verification-skeptic", verdict: "Holds." }] };
   const refused = await harness.callAgentTool("visor_report_built", { ...report, notDone: ["The list on a phone was not checked."] }, { threadId: TASK }).then(String, (cause: unknown) => String(cause));
   assert.match(refused, /Not done is the plugin's/);
   // An empty list says nothing: it passes.
@@ -391,7 +391,7 @@ test("a report on a project that lands by pull request proceeds to the drafts, u
   const unmet = await reportedTask(t, { landing: "pull-request" });
   const short = await settled(unmet.harness, await unmet.harness.callAgentTool(
     "visor_report_built",
-    { ...DRAWN, drafts: [], outcome: "Half of it.", approach: ["A rule reads the task."], changes: [{ text: "A rule." }], tryIt: [], visible: false, doneWhen: [{ line: 1, met: true, proof: "The page listed each price.", evidence: [{ kind: "run", command: "curl -s localhost:3000/prices", output: "coffee 2.00" }] }], unverified: ["The second rule on a phone."], reviewedBy: REVIEWED },
+    { ...DRAWN, drafts: [], outcome: "Half of it.", result: [{ what: "The page", now: "It shows each price", was: "No page" }], approach: ["A rule reads the task."], changes: [{ text: "A rule." }], tryIt: [], visible: false, doneWhen: [{ line: 1, met: true, proof: "The page listed each price.", evidence: [{ kind: "run", command: "curl -s localhost:3000/prices", output: "coffee 2.00" }] }], unverified: ["The second rule on a phone."], reviewedBy: REVIEWED },
     { threadId: TASK },
   ), TASK);
   assert.match(String(short), /waiting for the user's decision/);

@@ -122,8 +122,14 @@ export async function startFixtureHost(pluginDir) {
     const kept = (eventsOf[threadId] ?? []).filter((event) => (afterSeq === undefined || event.seq > afterSeq) && (beforeSeq === undefined || event.seq < beforeSeq));
     return (order === 'desc' ? kept.reverse() : kept).slice(0, limit);
   };
+  // A seed's text files (seeds.py's files), by the storage folder the plugin reads them from.
+  const textOf = Object.fromEntries(names.flatMap((name) => Object.entries(seeds[name].files ?? {}).filter(([, held]) => typeof held === 'string').map(([file, text]) => [`/storage/${threadOf(name)}/${file}`, text])));
   const { bb, harness } = createFakePluginHost({
     pluginId: 'visor',
+    experimental_callHostRpc: async ({ method, input }) => {
+      if (method !== 'readFiles') throw new Error(`the fixture host has no answer to ${method}`);
+      return { files: input.paths.map((file) => ({ path: file, text: textOf[file] ?? null })) };
+    },
     // Slack on, as on the laptop whose link runs, so Messages draws; the fake host runs no service, so no link opens.
     settings: { slack: JSON.stringify({ enabled: true, mute: [] }), projects: JSON.stringify(landingOf) },
     sdk: {

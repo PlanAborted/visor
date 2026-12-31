@@ -84,6 +84,7 @@ PAGE = [step("Read the price from the endpoint", check="The page asks the endpoi
 HOURS = [part("Opening hours", "Staff set the hours of each shop.", ["src/hours"]), part("Holiday notice", "The booking page says when a shop is closed.", ["src/notice"])]
 REPORT = {
     "outcome": "Every place that names a price reads it from one list.", "names": "the price list",
+    "result": [{"what": "The page, the receipt and the till", "now": "One price for one bake, 14.50", "was": "Three lists, which often disagreed"}, {"what": "A price change", "now": "One change in the staff app", "was": "Three changes, in three places"}],
     "approach": ["One table holds the prices, and the receipt, the page and the till read it."], "changes": [], "diagram": None, "structure": BODY["structure"],
     "doneWhen": [{"line": 1, "met": True, "proof": "The page, the receipt and the till each showed 14.50 for one bake.", "evidence": [{"kind": "run", "command": "npm run prices -- --bake winter", "output": "page 14.50, receipt 14.50, till 14.50"}]},
                  {"line": 2, "met": True, "proof": "A price changed once in the staff app changed in all three places.", "evidence": [{"kind": "run", "command": "npm run prices -- --set winter 15", "output": "page 15.00, receipt 15.00, till 15.00"}]},

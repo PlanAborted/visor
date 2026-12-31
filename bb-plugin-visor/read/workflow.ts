@@ -11,7 +11,7 @@
 // When the work goes back (a report sent back, an intent that changed, a landed task opened again), no row is added:
 // the stage in hand moves back, and each later stage keeps one line that says what it holds from before. A later ask
 // that still waited is withdrawn then (read/withdraw.ts), and its line says so.
-import { count, landsOn, noCheckSaid, runsNoCheck, type Pull, type Step, type Task, type Wait } from "../model/index.js";
+import { count, landsOn, NoCheck, noCheckSaid, runsNoCheck, type Pull, type Step, type Task, type Wait } from "../model/index.js";
 import { asksOf, commentsOnYou, draftsToOpen, mergeable, pullsToUpdate, type AskKind } from "./asks.js";
 import { textDiffers } from "./merge.js";
 import { DECIDER } from "./decider.js";
@@ -321,7 +321,7 @@ function buildRow(on: On): StepRow {
 
 /**
  * The Evaluate stage's rows, of the report that holds now: each done-when line it answers, its departures from the
- * plan, and each project's check. A report sent back or withdrawn has none.
+ * plan, and the check of each project that has one. A report sent back or withdrawn has none.
  */
 function builtRows(task: Task): StepRow[] {
   const built = task.built;
@@ -334,6 +334,7 @@ function builtRows(task: Task): StepRow[] {
   if (built.body.drifts.length > 0) rows.push({ key: DRIFTS_KEY, state: built.status !== "waiting" ? "done" : heldBy(task) ? "other" : "you", title: `Departs from the plan, ${built.body.drifts.length}`, opens });
   const several = built.ran.length > 1;
   built.ran.forEach((check, index) => {
+    if (check.command === NoCheck.none) return;
     const none = runsNoCheck(check.command);
     rows.push({ key: checkKey(index), state: none ? "skipped" : check.exit === 0 ? "done" : "stopped", title: several ? `The check, ${check.repo}` : "The check", about: none ? noCheckSaid(check.command) : undefined, opens });
   });

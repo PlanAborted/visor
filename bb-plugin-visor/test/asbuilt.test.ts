@@ -48,6 +48,7 @@ const PLAN = {
 const BUILT = {
   drafts: [],
   outcome: "The shop shares its price list.",
+  result: [{ what: "The page", now: "It shows each price", was: "No page" }],
   approach: ["The page reads the prices from the shop."],
   changes: [{ text: "A share link." }],
   visible: false,

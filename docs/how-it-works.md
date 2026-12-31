@@ -82,7 +82,7 @@ and it is the part that compounds.
 | **Chief** | One thread that starts and steers the tasks for you, and brings you only your decisions. |
 | **On you** | What waits on you: questions, plans, reports and commands. The task list shows it under *Needs you*, and the Overview and the chief's pane open it one at a time. |
 | **Go** | Your press on a card that lets one command on a real system run. |
-| **Built report** | What a session hands you when the work is done: what changed, and the proof for each line of the intent. |
+| **Built report** | What a session hands you when the work is done: what came out of it, and the proof for each line of the intent. |
 | **Tier** | How much care a task gets: quick, light, medium or heavy. It follows the stakes. |
 | **Landing** | The last stage: the work reaches `main`, or a pull request you open. |
 
@@ -203,8 +203,9 @@ two or three ways to do the whole work. The plan says which one won, against wha
 ### Evaluate
 
 Before you see anything, review agents read the diff (section 9) and the project's check runs. Then the session
-hands you the Built report: what changed, each "done when" line with its proof, and what departs from the plan.
-You accept it, or send it back with a note.
+hands you the Built report. It opens on what came out of the work: what was found with its figures, or what the screen or
+the code does now, each beside what it was before. Then come each "done when" line with its proof, what is still open, and
+what departs from the plan. You accept it, or send it back with a note.
 
 A report on work that lands on `main` always waits for that answer. Work that lands through pull requests goes straight on to
 its drafts when the report meets every line, departs from nothing, names nothing
@@ -217,7 +218,7 @@ A change of more than 5 files has a page of its own. It tells the change in chap
 a time. Press a line to leave a note, and send all your notes at once: Claude makes the changes and asks you again. Once the
 task closed, which most do as they land, the notes go to the chief, who starts a new task for them.
 
-![A Built report: each line you asked for, one of them not met with a picture of the fault, and your two answers](img/built-report.png)
+![A Built report: what came out of the work beside what it was before, with a picture of both, and your two answers](img/built-report.png)
 
 ### Land
 

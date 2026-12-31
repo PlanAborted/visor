@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { reportedBuiltSchema } from "../domains/build/index.js";
 import { proposedPlanSchema } from "../domains/plan/index.js";
 import { derived } from "../read/derive.js";
-import { builtProblems, plainRefusal, planProblems, refusalOf } from "../read/plan.js";
+import { builtProblems, plainRefusal, planProblems, refusalOf, resultRefusal } from "../read/plan.js";
 
 interface Replayed {
   tool: "visor_propose_plan" | "visor_report_built";
@@ -45,10 +45,10 @@ function answerFor({ tool, lines, input }: Replayed): string | null {
   // The cases hold no drafts: a report names none.
   const parsed = reportedBuiltSchema.safeParse({ drafts: [], ...(input as object) });
   if (!parsed.success) return parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("\n");
-  // The cases hold no plain lines and no approach: their check is proven in plain.test.ts, and left out here.
+  // The cases hold no plain lines, no approach and no result: their checks are proven in plain.test.ts, and left out here.
   const built = derived({ ...parsed.data, diagram: null });
-  const plain = plainRefusal(built);
-  return refusalOf(builtProblems(built, done, null).filter((problem) => problem !== plain));
+  const apart = [plainRefusal(built), resultRefusal(built)];
+  return refusalOf(builtProblems(built, done, null).filter((problem) => !apart.includes(problem)));
 }
 
 test("each refused plan or report passes now, or one answer names every problem it holds", () => {

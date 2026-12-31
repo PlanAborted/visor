@@ -14,7 +14,7 @@ import { readsReplaced } from "../read/page";
 import { landedHow, ownSheetOf, type Part } from "../read/parts";
 import { stepProofOf } from "../read/proof";
 import { plainWords } from "../read/spoken";
-import { reportFound, reportRows } from "../read/report";
+import { reportCounts, reportRows, reportTitle } from "../read/report";
 import { runningGo } from "../read/goes";
 import { countedNow, runsSaid } from "../read/now";
 import { atStep, rowSaid, turnSaid, type RowSaid } from "../read/row";
@@ -457,8 +457,8 @@ function PastSheet({ threadId, task, part, stage }: { threadId: string; task: Ta
       over
       sign={part.mark}
       quiet={[part.say ?? part.name, stage === "land" && how !== null ? tookSaid(task.phases) : null].filter((each) => each !== null)}
-      question={stage === "land" ? landed : stage === "built" && task.built ? reportFound(reportRows(task.built, provenLines(task))) : stage === "intent" && compact ? (headOf(task) ?? OVER.intent) : OVER[stage]}
-      why={stage === "land" ? task.built?.body.outcome : stage === "answer" ? answerShown(task)?.artifact.body.answer : null}
+      question={stage === "land" ? landed : stage === "built" && task.built ? reportTitle(task.built, provenLines(task)) : stage === "intent" && compact ? (headOf(task) ?? OVER.intent) : OVER[stage]}
+      why={stage === "land" ? task.built?.body.outcome : stage === "answer" ? answerShown(task)?.artifact.body.answer : stage === "built" && task.built ? reportCounts(reportRows(task.built, provenLines(task))) : null}
       bar={<AskFoot threadId={threadId} task={task} />}
     />
   );

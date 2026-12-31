@@ -95,6 +95,7 @@ async function taskInTwoRepos(t: TestContext, folder: { reviewers?: string[]; lo
       "visor_report_built",
       {
         ...DRAWN, drafts: [], outcome: "The shop shows its price list.",
+        result: [{ what: "The page", now: "It shows each price", was: "No page" }],
         approach: ["The page reads the prices from the shop."],
         changes: [{ text: "The page lists each price." }],
         visible: false,

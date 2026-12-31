@@ -101,7 +101,7 @@ def returned(seeds):
     lines = [line if line["met"] else {**line, "met": True, "proof": "Bay 2 stands on Tuesday from 23:30 and on Wednesday until 00:30.",
                                        "evidence": [{"kind": "run", "command": "npm run calendar -- --bay 2", "output": "Tue 23:30-24:00, Wed 00:00-00:30"}]} for line in built["body"]["doneWhen"]]
     report = {**built, "version": 2, "before": {"version": 1, "note": "Draw both days, and check Safari", "body": built["body"], "ran": built.get("ran", [])},
-              "body": {**built["body"], "doneWhen": lines, "unverified": []}}
+              "body": {**built["body"], "doneWhen": lines, "unverified": [], "result": [*built["body"]["result"], {"what": "A midnight booking in the staff calendar", "now": "Drawn on both days", "was": "Drawn on its first day only"}]}}
     plan = seeds["heavy-plan"]["task"]["plan"]
     steps = [{**step, "check": "The staff app says Refunded, and by whom."} if at == 2 else step for at, step in enumerate(plan["body"]["steps"])]
     again = {**plan, "version": 2, "before": {"version": 1, "note": "Say who refunded it", "body": plan["body"]}, "body": {**plan["body"], "steps": steps}}

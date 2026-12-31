@@ -114,7 +114,8 @@ the panes use these words and define none of them again. Each term serves one li
 - **Drift**: a place where the work departs from the plan or the ticket in a way that changes what
   someone sees or does, the agreed scope, or a written rule. You read the drifts; under Automatic
   the chief judges them. Every other choice the plan did not fix is an **internal choice**, read folded.
-- **Built report**: a change task's hand-over: each done-when line, met or not, with its proof,
+- **Built report**: a change task's hand-over: its **result**, which is what came out of the work, each
+  thing beside what it was before; each done-when line, met or not, with its proof,
   what the session did not see work, and work for later. Its **Not done** list holds only the
   real-system changes the plan proposed in no step, which the plugin writes, and a report with
   anything on that list is yours to accept, Automatic or not. On a project that lands by pull request, a report with

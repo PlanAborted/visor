@@ -825,7 +825,7 @@ test("visor_chief_tasks with a task gives a summary without the grounding, the i
       steps: [{ title: "Build it", owner: "claude", state: "done", proof: "Ran the tests and saw 12 pass." }],
       decisions: [question("open", "waiting"), question("settled", "answered")],
       plan: { kind: "plan", version: 2, status: "approved", note: "Keep it small.", body: { intent: "Every recipe card sits in one drawer.", context: [{ text: "PLAN BODY" }], approach: [{ text: "Sort by flour." }], steps: [{ title: "Build it", owner: "claude" }], risk: { reversible: true, undo: "A revert.", reach: "Whoever bakes." } } },
-      built: { kind: "built", version: 1, status: "waiting", body: { outcome: "Every recipe card sits in one drawer.", visible: false, drifts: [{ text: "Renamed a file.", why: "Its name lied." }], unverified: ["A card with a torn corner."] } },
+      built: { kind: "built", version: 1, status: "waiting", body: { outcome: "Every recipe card sits in one drawer.", result: [{ what: "The cards", now: "One drawer", was: "Three drawers" }], visible: false, drifts: [{ text: "Renamed a file.", why: "Its name lied." }], unverified: ["A card with a torn corner."] } },
       land: { state: "stopped", tries: 2, detail: "A check failed.", at: 1 },
       messages: ["one", "two", "three", "four"].map((text, at) => ({ by: "chief", text, at })),
     }),
@@ -837,7 +837,7 @@ test("visor_chief_tasks with a task gives a summary without the grounding, the i
   // The line the chief copies for the task, and for each question that waits.
   assert.deepEqual([summary.ref, ...summary.openQuestions.map((each: { ref: string }) => each.ref)], [`::task{id="${CHILD}"}`, `::task{id="${CHILD}" decision="open"}`]);
   assert.deepEqual(summary.plan, { version: 2, status: "approved", note: "Keep it small." });
-  assert.deepEqual(summary.built, { version: 1, status: "waiting", note: null, outcome: "Every recipe card sits in one drawer.", drifts: [{ text: "Renamed a file.", why: "Its name lied." }], internals: [], unverified: ["A card with a torn corner."], notDone: [], followUps: [] });
+  assert.deepEqual(summary.built, { version: 1, status: "waiting", note: null, outcome: "Every recipe card sits in one drawer.", result: [{ what: "The cards", now: "One drawer", was: "Three drawers" }], document: null, drifts: [{ text: "Renamed a file.", why: "Its name lied." }], internals: [], unverified: ["A card with a torn corner."], notDone: [], followUps: [] });
   assert.deepEqual(summary.land, { state: "stopped", tries: 2, detail: "A check failed.", ranBy: null });
   assert.deepEqual([summary.told.count, summary.told.latest.map((each: { text: string }) => each.text)], [4, ["two", "three", "four"]]);
   const full = JSON.parse((await call("visor_chief_tasks", { task: CHILD, full: true })).text);

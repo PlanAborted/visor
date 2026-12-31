@@ -13,7 +13,7 @@ workflow with diagrams and the why of each part.
 > read [what it changes](docs/install.md#what-it-changes-on-your-mac) and the install script before you run it.
 > visor is not made by Anthropic.
 
-![Eleven tasks need the user, in a list on the left. The open one is finished: it shows each thing the user asked for, one of them not met, with a picture of the fault, and two answers to press](docs/img/built-report.png)
+![Eleven tasks need the user, in a list on the left. The open one is finished: it shows what came out of the work, each thing beside what it was before, with a picture of both, and two answers to press](docs/img/built-report.png)
 
 *Every task in one list, and the open one asks for one decision: accept the work, or send it back. The shop is made up.*
 

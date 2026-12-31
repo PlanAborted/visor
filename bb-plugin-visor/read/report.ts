@@ -1,6 +1,8 @@
-// What a Built report's sheet says, and in what order: what is not met, then what nobody checked, then what was
-// checked, each beside what was seen. The question carries the count of what is not met, so no press accepts a gap unseen.
-import { count, noCheckSaid, runsNoCheck, type BuiltArtifact, type Landing, type Ran } from "../model/index.js";
+// What a Built report's sheet says, and in what order: what came out of the work, then what the user asked for (not met,
+// then not checked, then checked, each beside what was seen), then what else is still open. The question carries the count
+// of what is not met, so no press accepts a gap unseen.
+import { count, NoCheck, noCheckSaid, type BuiltArtifact, type Landing, type Ran } from "../model/index.js";
+import { isPlain } from "./plain.js";
 import { claimOf, type Claim } from "./proof.js";
 
 type Answer = BuiltArtifact["body"]["doneWhen"][number];
@@ -28,6 +30,8 @@ export interface NoteRow {
   said: string;
   /** A change to a real system that nobody made, which the counts tell apart from what nobody checked. */
   undone?: true;
+  /** The place in ran of a check crunch mode skipped: this row alone tells of it. */
+  skipped?: number;
 }
 export type ReportRow = RequirementRow | NoteRow;
 
@@ -36,10 +40,11 @@ function standingOf(claim: Claim): Standing {
   return claim.strongest && claim.cannot.length === 0 ? Standing.seen : Standing.unchecked;
 }
 
-/** The project's check as a row, when it failed or ran nothing; one that passed stands under the checks alone. */
-function checkRow({ command, exit, repo }: Ran, several: boolean): NoteRow[] {
+/** The project's check as a row, when it failed or crunch mode skipped it; one that passed stands under the checks alone, and a project that has none has nothing to say of it. */
+function checkRow({ command, exit, repo }: Ran, index: number, several: boolean): NoteRow[] {
   const where = several ? ` of ${repo}` : "";
-  if (runsNoCheck(command)) return [{ kind: "note", state: Standing.unchecked, text: `The project's check${where}`, said: `${noCheckSaid(command)}.` }];
+  if (command === NoCheck.none) return [];
+  if (command === NoCheck.crunch) return [{ kind: "note", state: Standing.unchecked, text: `The project's check${where}`, said: `${noCheckSaid(command)}.`, skipped: index }];
   if (exit !== 0) return [{ kind: "note", state: Standing.unmet, text: `The project's check${where} passes`, said: "It failed. What it printed stands under the checks." }];
   return [];
 }
@@ -52,7 +57,7 @@ export function reportRows({ body, ran }: Pick<BuiltArtifact, "body" | "ran">, d
   });
   const rows: ReportRow[] = [
     ...requirements,
-    ...ran.flatMap((check) => checkRow(check, ran.length > 1)),
+    ...ran.flatMap((check, index) => checkRow(check, index, ran.length > 1)),
     ...body.checks.filter((check) => !check.passed).map((check): NoteRow => ({ kind: "note", state: Standing.unmet, text: check.command, said: `It failed: ${check.saw}` })),
     ...body.unverified.map((text): NoteRow => ({ kind: "note", state: Standing.unchecked, text, said: "Not checked." })),
     ...body.notDone.map((text): NoteRow => ({ kind: "note", state: Standing.unchecked, text, said: "Not done in this work.", undone: true })),
@@ -61,20 +66,34 @@ export function reportRows({ body, ran }: Pick<BuiltArtifact, "body" | "ran">, d
   const drawn = new Set<string>();
   return ordered.map((row) => {
     if (row.kind === "note") return row;
-    const cited = new Set(row.answer.evidence.flatMap((each) => (each.kind === "seen" ? [each.file] : [])));
+    const cited = citedBy([row.answer]);
     const pictures = body.media.filter((item) => cited.has(item.file) && !drawn.has(item.file));
     for (const item of pictures) drawn.add(item.file);
     return { ...row, pictures };
   });
 }
 
-/** The pictures no requirement cites: still evidence, shown once after the rows. */
-export function uncitedPictures(body: BuiltArtifact["body"]): Medium[] {
-  const cited = new Set(body.doneWhen.flatMap((answer) => answer.evidence.flatMap((each) => (each.kind === "seen" ? [each.file] : []))));
-  return body.media.filter((item) => !cited.has(item.file));
+const citedBy = (answers: readonly Answer[]) => new Set(answers.flatMap((answer) => answer.evidence.flatMap((each) => (each.kind === "seen" ? [each.file] : []))));
+
+/**
+ * The picture that shows what came out of a change on a screen, drawn with the result: one of a real record before a
+ * sample, and never one that shows why a requirement is not met, which stays on that requirement.
+ */
+export function leadPicture({ visible, media, doneWhen }: BuiltArtifact["body"]): Medium | null {
+  if (!visible) return null;
+  const faults = citedBy(doneWhen.filter((answer) => !answer.met));
+  const shown = media.filter((item) => !faults.has(item.file));
+  return shown.find((item) => item.real) ?? shown[0] ?? null;
 }
 
-const isRequirement = (row: ReportRow): row is RequirementRow => row.kind === "requirement";
+/** The pictures neither the result nor a requirement shows: still evidence, shown once after the rows. */
+export function uncitedPictures(body: BuiltArtifact["body"]): Medium[] {
+  const cited = citedBy(body.doneWhen);
+  const lead = leadPicture(body);
+  return body.media.filter((item) => item !== lead && !cited.has(item.file));
+}
+
+export const isRequirement = (row: ReportRow): row is RequirementRow => row.kind === "requirement";
 
 export function reportQuestion(rows: readonly ReportRow[], name: string): string {
   const requirements = rows.filter(isRequirement);
@@ -106,8 +125,12 @@ export function reportCounts(rows: readonly ReportRow[]): string {
   ].join(" ");
 }
 
-/** What a report found, as the heading of its sheet once nobody is asked: how many of the requirements hold. */
-export function reportFound(rows: readonly ReportRow[]): string {
+/** A report's heading once nobody is asked: what was found or built, or how many requirements hold where an old record's outcome is no plain line. */
+export function reportTitle({ body, ran }: Pick<BuiltArtifact, "body" | "ran">, done: readonly string[]): string {
+  return isPlain(body.outcome) ? body.outcome : reportFound(reportRows({ body, ran }, done));
+}
+
+function reportFound(rows: readonly ReportRow[]): string {
   const requirements = rows.filter(isRequirement);
   const seen = requirements.filter((row) => row.state === Standing.seen).length;
   if (requirements.length === 0) return "What was checked";

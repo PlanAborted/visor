@@ -32,6 +32,7 @@ const PLAN_BODY = {
 };
 const BUILT_BODY = {
   ...DRAWN, drafts: [], outcome: "It exports.",
+  result: [{ what: "The page", now: "It shows each price", was: "No page" }],
   approach: ["The page reads the prices from the shop."],
   changes: [{ text: "An export." }],
   tryIt: ["Export a month."],

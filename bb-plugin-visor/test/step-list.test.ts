@@ -283,6 +283,9 @@ test("Evaluate lists each done-when line, the departures and the check of the re
   for (const line of lines) assert.equal(rows.find((row) => row.key === doneWhenKey(line.line))!.state, line.met ? "done" : "stopped");
   assert.equal(rows.find((row) => row.key === DRIFTS_KEY)!.state, "you");
   assert.equal(rows.find((row) => row.key === checkKey(0))!.state, task.built!.ran[0]!.exit === 0 ? "done" : "stopped");
+  // A check crunch mode skipped has a row; a project that names none has none.
+  const checkOf = (command: string) => workflowOf({ ...task, built: { ...task.built!, ran: [{ ...task.built!.ran[0]!, command, exit: null }] } }, thread, NOW).find((row) => row.key === "built")!.rows!.find((row) => row.key === checkKey(0))?.state;
+  assert.deepEqual([checkOf("crunch"), checkOf("none")], ["skipped", undefined]);
   const sentBack = { ...task, built: { ...task.built!, status: "sent-back" as const } };
   assert.equal(workflowOf(sentBack, thread, NOW).find((row) => row.key === "built")!.rows, undefined);
 });

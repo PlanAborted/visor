@@ -645,6 +645,8 @@ seeds["merged"] = ("shop", "Text the receipt", base(
 # ── On you: Built to accept and land, with a departure ───────────────────
 built_body = {
     "outcome": "Two customers can no longer book the same bay for a slot that crosses midnight.",
+    "result": [{"what": "A second booking at 23:30", "now": "Refused, with the next free slot offered", "was": "Accepted, so two cars came to one bay"},
+               {"what": "The booking form", "now": "Names the clash over the slot picker", "was": "Showed nothing"}],
     "approach": ["The clash check now reads both days of a booking that crosses midnight.",
                  "On a clash, the form asks the slot list for the next free slot and offers it."],
     "chapters": [{"title": "A night counts on both days", "why": "A booking that crosses midnight now takes its bay on each day it touches.", "files": ["src/bookings/nights.ts", "src/bookings/slots.ts"]},
@@ -768,7 +770,7 @@ seeds["landed"] = ("kit", "Fix receipt rounding", base(
     interview=interview("Receipt totals are off by a cent", "Receipts round each line to the cent, so the total matches the card charge.", ["A 3-line receipt total equals the charge."], asStated=True),
     steps=[step("Round each receipt line to the cent", check="A receipt of 3 lines at 9.995 totals 29.99.", proof="node scripts/receipt.js 3x9.995 printed Total 29.99, and the receipt test printed 29.99 for the charge of 29.99: each line rounds half to even before the sum. test/receipt.test.ts passes 8 tests; the old 30.00 case is now a test that fails on the old code (commit 2b9e8d0).")],
     built={"kind": "built", "version": 1, "status": "approved", "note": None, "by": "user",
-           "body": {"outcome": "Receipt totals match the card charge.", "changes": [{"text": "Each line rounds to the cent before the sum.", "repo": None}],
+           "body": {"outcome": "Receipt totals match the card charge.", "result": [{"what": "3 lines at 9.995", "now": "29.99, as the card was charged", "was": "30.00"}], "changes": [{"text": "Each line rounds to the cent before the sum.", "repo": None}],
                     "diagram": None, "structure": [], "outline": None,
                     "doneWhen": [{"line": 1, "met": True, "proof": "The receipt printed 29.99 for a charge of 29.99 (Stripe test charge ch_test_77), where it printed 30.00 before. node scripts/receipt.js 3x9.995 gives Total 29.99. A receipt of 1 line at 0.005 prints 0.00 and charges 0.00, the shop's rule for promotions.", "evidence": [{"kind": "run", "command": "node scripts/receipt.js 3x9.995", "output": "Total 29.99"}]}],
                     "drifts": [], "tryIt": [], "visible": False, "checks": [], "media": [], "notDone": [], "reviewedBy": []},

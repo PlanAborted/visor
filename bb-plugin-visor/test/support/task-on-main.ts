@@ -122,6 +122,7 @@ export async function taskOnMain(
   const reported = (extra: Record<string, unknown> = {}) => ({
     drafts: [],
     outcome: "The shop shows its price list.",
+    result: [{ what: "The price list", now: "Each price on one page", was: "No page" }],
     approach: ["The page reads the prices from the shop."],
     changes: [{ text: "The page lists each price." }],
     tryIt: ["Open the shop."],

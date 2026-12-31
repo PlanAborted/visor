@@ -25,6 +25,19 @@ const mediaFile = z
   .regex(/^[\w][\w./ -]*\.(png|jpe?g|gif|webp|mp4|mov|webm)$/i, "A picture or a recording, by its path inside the thread's storage folder.")
   .refine((file) => !file.split("/").includes(".."), "A path inside the storage folder, with no '..'.");
 
+/** A document in the thread's storage folder, by its path inside it. */
+export const storageMarkdown = z
+  .string()
+  .trim()
+  .regex(/^[\w][\w./ -]*\.md$/i, "A Markdown file, by its path inside the thread's storage folder.")
+  .refine((file) => !file.split("/").includes(".."), "A path inside the storage folder, with no '..'.");
+
+/** The most rows a result holds: with more, the page no longer opens on what came out at a glance. */
+export const MAX_RESULT = 6;
+/** One thing that came out of the work: what it is, what it is now, and what it was before; was is null when nothing stood there. */
+export const resultSchema = z.object({ what: line, now: line, was: line.nullable().default(null) });
+export type Result = z.infer<typeof resultSchema>;
+
 export const mediaSchema = z
   .object({
     file: mediaFile,
@@ -82,8 +95,12 @@ export const chapterSchema = z.object({
 export type Chapter = z.infer<typeof chapterSchema>;
 
 export const builtSchema = z.object({
-  /** What is true now that was not before. */
+  /** What was found or built, in one sentence: the title of the page of finished work. */
   outcome: line,
+  /** What came out of the work, the first thing its page draws; empty on a report stored before it was kept. */
+  result: z.array(resultSchema).max(MAX_RESULT).default([]),
+  /** The document that is the work's result, drawn whole in a fold; null when the work left none. */
+  document: storageMarkdown.nullable().default(null),
   /** What the work is, as the words that complete "Accept ...?" and "Merge ... into main?", such as "the double booking fix"; null on a report that gives none. */
   names: line.nullable().default(null),
   /** What changed, in the session's words: no pane draws it, as the diagrams and the diff say it. A stored report may hold it. */

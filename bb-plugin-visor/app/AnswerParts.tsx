@@ -83,10 +83,10 @@ function MockupAtSize({ threadId, file }: { threadId: string; file: string }) {
 }
 
 /** The draft or the report, a Markdown file in the thread's storage folder, drawn whole by bb's own renderer. */
-export function Document({ threadId }: { threadId: string }) {
+export function Document({ threadId, of = "answer" }: { threadId: string; of?: "answer" | "built" }) {
   const rpc = useRpc<typeof rpcContract>();
-  const read = useRead(() => rpc.call("answer_document", { threadId }), [rpc, threadId]);
-  return <Reading read={read} what="The draft">{(document) => <DocumentText threadId={threadId} read={document} />}</Reading>;
+  const read = useRead(() => rpc.call("answer_document", { threadId, of }), [rpc, threadId, of]);
+  return <Reading read={read} what="The document">{(document) => <DocumentText threadId={threadId} read={document} />}</Reading>;
 }
 
 function DocumentText({ threadId, read }: { threadId: string; read: { root: string; file: string; text: string } }) {

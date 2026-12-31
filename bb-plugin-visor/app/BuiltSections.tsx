@@ -49,10 +49,10 @@ function CheckRun({ check, repo, item }: { check: Ran; repo: string | null; item
   );
 }
 
-export function CheckRuns({ ran, listed = false, children }: { ran: readonly Ran[]; /** The rows are the items of the task list's rows for them. */ listed?: boolean; children?: ReactNode }) {
+export function CheckRuns({ ran, listed = false, children }: { ran: readonly Ran[]; /** The rows are the items of the task list's rows for them, one for each check that ran. */ listed?: boolean; children?: ReactNode }) {
   return (
     <ui.Claims>
-      {ran.map((check, index) => <CheckRun key={index} check={check} repo={ran.length > 1 ? check.repo : null} item={listed ? checkKey(index) : undefined} />)}
+      {ran.map((check, index) => listed && runsNoCheck(check.command) ? null : <CheckRun key={index} check={check} repo={ran.length > 1 ? check.repo : null} item={listed ? checkKey(index) : undefined} />)}
       {children}
     </ui.Claims>
   );
@@ -119,7 +119,7 @@ export function Seen({ threadId, media }: { threadId: string; media: BuiltArtifa
 }
 
 /** `root` is null while it is read: each picture then has its room alone. `bare`: beside a claim that already says what the picture shows, so its words are for a reader who cannot see it, and a pair stays side by side. */
-export function Media({ threadId, media, root, bare = false }: { threadId: string; media: BuiltArtifact["body"]["media"]; root: string | null; bare?: boolean }) {
+export function Media({ threadId, media, root, bare = false, captioned = !bare }: { threadId: string; media: BuiltArtifact["body"]["media"]; root: string | null; bare?: boolean; captioned?: boolean }) {
   const shown = (file: string, caption: string) => <TaskPicture key={file} threadId={threadId} root={root} file={file} caption={caption} />;
   const quiet = cn(ui.sheetType.aside, ui.sheetInk[2]);
   const side = (label: string, file: string, caption: string) => (
@@ -132,7 +132,7 @@ export function Media({ threadId, media, root, bare = false }: { threadId: strin
     <div className={cn("flex flex-col", ui.space.gap[4])}>
       {media.map((item) => (
         <figure key={item.file} data-picture className={cn("flex flex-col", ui.space.gap[2])}>
-          <figcaption className={bare ? "sr-only" : quiet}>{item.caption}{item.new ? " (new)" : null}</figcaption>
+          <figcaption className={captioned ? quiet : "sr-only"}>{item.caption}{item.new ? " (new)" : null}</figcaption>
           {/* Before and after side by side at a desk, so the eye moves across; one over the other on a phone. */}
           {item.before ? (
             <div className={cn("grid grid-cols-2", bare ? ui.space.gap[2] : cn("max-md:grid-cols-1", ui.space.gap[3]))}>

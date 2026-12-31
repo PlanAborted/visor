@@ -205,7 +205,7 @@ function BuildCard({ over = false, ...props }: StageCard) {
 }
 
 function ReportCard({ artifact, ...props }: StageCard & { artifact: BuiltArtifact }) {
-  const { proof, behind } = useReport(props.threadId, props.task, artifact, false);
+  const { proof, behind } = useReport(props.threadId, props.task, artifact, { fresh: false, outcomeSaid: props.question === artifact.body.outcome });
   return <Card {...props} proof={proof} behind={behind} />;
 }
 

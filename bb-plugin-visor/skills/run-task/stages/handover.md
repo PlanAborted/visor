@@ -23,14 +23,13 @@ per commit, and its outcome comes as a notice (`visor_show`'s `check` meanwhile:
 process or report again). A project with no check cannot hand over: pick it from the repo (its
 WORKFLOW.md, README or scripts), or "none", set it as the refusal says, and say which in one line.
 
+- **Result**: the page opens on it. `outcome` is its title: what was found or built, with its main figure, in about 100 characters. `result` holds 1 to 6 rows, the most important first: `what`, `now`, and `was` when something stood there. An answer gives what to do and its figures, a screen what it shows, code what it does: the values, never that they were found. `document` is the Markdown file that is the result (an answer, a draft), copied under `$BB_THREAD_STORAGE`. Say "you", never "the user", and name anyone else (a manager).
 - **Plain lines**: `outcome`, each done-when `proof` and each `approach` line (how the work did it, 1 to 3: the mechanism and the main moves) is one plain sentence the user reads on the task page, with no commit id, path, test total or runner flag: those go in the evidence. `chapters` tells a change of more than 5 files, tests and small edits apart, the core first. Where the work lands on main, main gets one commit per repo: `landTitle` is its title, and `landTitles` has one for each linked repo with commits, in that repo's own `git log` style. A title says what the change does, never lists your small commits, and never names a private thing the change removes.
 - **Proof**: each done-when line (with none agreed, the intent is line 1) rests on evidence. A met
   line needs a `run` (the real thing ran on the laptop: its command and output; a doc or a config
   is read back), a `seen` (a picture in `media`), or a `cannot` (why no press of the user can run it: a partner down, production). A `test` stands beside them, never alone: the plugin refuses a line met on specs alone. A check that needs the user at the Mac (1Password, Touch ID, sudo) is a `visor_go` card saying what they do there, never a `cannot`: its `run` once pressed, or the line not met if they decline.
 - **Checks**: the plugin runs and shows the project's check. List only what you ran beyond it, exactly as you ran it.
-- **Pictures**: for a change on a screen, take them yourself under `$BB_THREAD_STORAGE` (`proof/…png`,
-  `.gif` for a recording), one at least with its `before` on the base branch (`new` for a view that
-  did not exist), look at each one, and list them. The user is never asked to take them.
+- **Pictures**: for a change on a screen, take them yourself under `$BB_THREAD_STORAGE` (`proof/…png`, `.gif` for a recording), one at least with its `before` on the base branch (`new` for a view that did not exist), look at each one, and list them. The user is never asked to take them.
 - **As built**: at every tier, a C4 view (`structure`) marks the changed parts, at the component level inside one
   app or module; a changed component needs `outline`, two linked changed parts `flow`, and the views the report tool
   names for the kind of change (a one-line change: one rule case with its `was`, so the before shows beside the

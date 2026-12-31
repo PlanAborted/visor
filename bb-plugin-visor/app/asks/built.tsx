@@ -1,6 +1,7 @@
-// Finished work on the sheet: the gap in the question, then each requirement beside what was seen, the ones not met
-// first (read/report.ts). Its two presses weigh the same: neither a gap nor a fix is the plugin's to prefer. The same
-// file draws a landing that stopped: let Claude fix it, or try again as it is.
+// Finished work on the sheet: the gap in the question, then what came out of the work, then each requirement beside what
+// was seen, the ones not met first, then what else is still open (read/report.ts). Its two presses weigh the
+// same: neither a gap nor a fix is the plugin's to prefer. The same file draws a landing that stopped: let Claude fix it, or
+// try again as it is.
 import { useState, type ReactNode } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
@@ -8,16 +9,17 @@ import type { rpcContract } from "../../server";
 import { userPhaseSince } from "../../read/overview";
 import { count, itemKey, recordKindSchema, runsNoCheck, threadWaits, type BuiltArtifact, type Swarm, type Land, type Task } from "../../model";
 import { acceptConfirm, LAND_CONFIRM } from "../../read/asks";
-import { headOf } from "../../read/asked";
 import { didFor } from "../../read/decider";
 import { landingStages, plainCause, stageSaid, StageState, stopOf, waysOut, type StageRow } from "../../read/landing";
 import { openRows, reportChange, type ReportChange } from "../../read/changed";
 import { doneLines, provenLines } from "../../read/interview";
 import { drawnOf, drawsAny } from "../../read/mermaid";
+import { isPlain } from "../../read/plain";
 import { acceptLabel, builtDecideInput, unmetOf } from "../../read/presses";
-import { acceptFollows, reportCounts, reportQuestion, reportRows, Standing, uncitedPictures, type ReportRow, type RequirementRow } from "../../read/report";
+import { acceptFollows, isRequirement, leadPicture, reportCounts, reportQuestion, reportRows, Standing, uncitedPictures, type ReportRow, type RequirementRow } from "../../read/report";
 import { clockOf, lastedFor } from "../../read/time";
 import { checkKey, doneWhenKey, DRIFTS_KEY, landingKey } from "../../read/workflow";
+import { Document } from "../AnswerParts";
 import { Checks, Choices, Media, Printed, Reviewed, TryIt } from "../BuiltSections";
 import { DecidedForYou } from "../DecidedLines";
 import { notesOf, useChangeState } from "../change";
@@ -27,7 +29,7 @@ import { ShowBack } from "../ShowAction";
 import { Diagrams } from "../Structure";
 import { partsFold, useSwarmParts } from "../swarm";
 import { useDiffPart } from "../TaskDiff";
-import { Behind, Button, ClaimRow, Claims, Mark, NoteField, PartsLine, PressOver, Sheet, SheetBar, SheetChoice, SheetCode, SheetItems, SheetPart, SheetQuestion, sheetInk, space, useAct, Words, type FoldPart, type Loud } from "../ui";
+import { Behind, Button, ClaimRow, Claims, Mark, NoteField, PressOver, Sheet, SheetBar, SheetChoice, SheetCode, SheetItems, SheetPart, SheetQuestion, sheetInk, sheetType, space, useAct, Words, type FoldPart, type Loud } from "../ui";
 import { upperFirst } from "../../read/move";
 import { undone, useHoldsRow, useQuietLine, useWorkName, warned } from "./parts";
 import type { AskSheet } from "./sheet";
@@ -53,17 +55,21 @@ function uncheckedWhy({ claim, state }: RequirementRow): string[] {
 /** The longest proof that is not a plain line and still reads beside its requirement: about four lines of that column. */
 const SHORT_PROOF = 160;
 
-function RequirementProof({ row, draw }: { row: RequirementRow; draw: (pictures: RequirementRow["pictures"]) => ReactNode }) {
+/** What was seen of a requirement; null when all of it is a log sentence that folds away, so its row keeps no empty line. */
+function requirementProof(row: RequirementRow, draw: (pictures: RequirementRow["pictures"]) => ReactNode): ReactNode {
   const { claim, pictures, state } = row;
   // An old record's log sentence folds away, but never why a requirement is not met.
   const told = claim.shown ?? (claim.raw && (state === Standing.unmet || claim.raw.length <= SHORT_PROOF) ? claim.raw : null);
   const said = told === row.text ? null : told;
+  const why = uncheckedWhy(row);
+  const elsewhere = claim.strongest?.kind === "picture" && pictures.length === 0;
+  if (!said && why.length === 0 && pictures.length === 0 && !elsewhere) return null;
   return (
     <div className={cn("flex flex-col", space.gap[2])}>
       {said ? <p className={state === Standing.unmet ? sheetInk[1] : undefined}>{said}</p> : null}
-      {uncheckedWhy(row).map((why, index) => <p key={index} className={sheetInk[1]}>{why}</p>)}
+      {why.map((each, index) => <p key={index} className={sheetInk[1]}>{each}</p>)}
       {pictures.length > 0 ? draw(pictures) : null}
-      {claim.strongest?.kind === "picture" && pictures.length === 0 ? <p data-picture-elsewhere>Its picture shows under a line above.</p> : null}
+      {elsewhere ? <p data-picture-elsewhere>Its picture shows above.</p> : null}
     </div>
   );
 }
@@ -73,19 +79,54 @@ function usePictures(threadId: string, media: BuiltArtifact["body"]["media"]) {
   const rpc = useRpc<typeof rpcContract>();
   const pictured = media.length > 0;
   const read = useRead(() => (pictured ? rpc.call("storage_root", { threadId }) : Promise.resolve({ root: "" })), [rpc, threadId, pictured]);
-  return (pictures: BuiltArtifact["body"]["media"]) => (
-    read.at === "failed" ? <ReadFailed what="The pictures" why={read.why} onRetry={read.retry} /> : <Media bare threadId={threadId} media={pictures} root={read.at === "ready" ? read.data.root : null} />
+  return (pictures: BuiltArtifact["body"]["media"], captioned = false) => (
+    read.at === "failed" ? <ReadFailed what="The pictures" why={read.why} onRetry={read.retry} /> : <Media bare captioned={captioned} threadId={threadId} media={pictures} root={read.at === "ready" ? read.data.root : null} />
   );
 }
 
-export function SeenRows({ threadId, artifact, rows }: { threadId: string; artifact: BuiltArtifact; rows: readonly ReportRow[] }) {
+/** The report's rows. `above` is the picture the sheet already drew over them, which no row draws again. */
+export function SeenRows({ threadId, artifact, rows, above = null }: { threadId: string; artifact: BuiltArtifact; rows: readonly ReportRow[]; above?: BuiltArtifact["body"]["media"][number] | null }) {
   const draw = usePictures(threadId, artifact.body.media);
   return rows.map((row, index) =>
     row.kind === "requirement" ? (
-      <ClaimRow key={`line-${row.answer.line}`} state={row.state} item={doneWhenKey(row.answer.line)} claim={row.text} proof={<RequirementProof row={row} draw={draw} />} />
+      <ClaimRow key={`line-${row.answer.line}`} state={row.state} item={doneWhenKey(row.answer.line)} claim={row.text} proof={requirementProof({ ...row, pictures: row.pictures.filter((item) => item !== above) }, draw)} />
     ) : (
-      <ClaimRow key={`note-${index}`} state={row.state} claim={row.text} proof={<p className={sheetInk[1]}>{row.said}</p>} />
+      <ClaimRow key={`note-${index}`} item={row.skipped === undefined ? undefined : checkKey(row.skipped)} state={row.state} claim={row.text} proof={<p className={sheetInk[1]}>{row.said}</p>} />
     ),
+  );
+}
+
+/** What came out of the work, the first thing the sheet draws: its outcome where no heading says it, each result with what it was before, and the picture that shows it. */
+function CameOut({ threadId, artifact, outcomeSaid, change }: { threadId: string; artifact: BuiltArtifact; outcomeSaid: boolean; change: ReportChange | null }) {
+  const { body } = artifact;
+  const lead = leadPicture(body);
+  const draw = usePictures(threadId, body.media);
+  const gone = change?.gone ?? [];
+  if (outcomeSaid && body.result.length + gone.length === 0 && !lead) return null;
+  return (
+    <SheetPart label="What came out">
+      {outcomeSaid ? null : <Words>{body.outcome}</Words>}
+      {body.result.length + gone.length > 0 ? (
+        <Claims>
+          {body.result.map((row, index) => (
+            <ClaimRow
+              key={index}
+              state="said"
+              claim={<span className={sheetInk[2]}>{row.what}</span>}
+              proof={
+                <>
+                  <p className={cn(sheetType.body, sheetInk[1])}>{row.now}</p>
+                  {row.was ? <p>Before: {row.was}</p> : null}
+                  {change?.result.includes(row) ? <p>Changed since you read it</p> : null}
+                </>
+              }
+            />
+          ))}
+          {gone.map((row) => <ClaimRow key={row.what} state="said" claim={<span className={sheetInk[2]}>{row.what}</span>} proof="No longer in what came out, since you read it" />)}
+        </Claims>
+      ) : null}
+      {lead ? draw([lead], true) : null}
+    </SheetPart>
   );
 }
 
@@ -99,21 +140,22 @@ const driftRows = (drifts: readonly { text: string; why: string }[], listed = tr
  */
 function ChangedRows({ threadId, artifact, change, differs, rest }: { threadId: string; artifact: BuiltArtifact; change: ReportChange; differs: string; rest: ReactNode }) {
   const open = openRows(change.rows.same);
+  const above = leadPicture(artifact.body);
   const holdsRow = useHoldsRow();
   const newDrifts = change.drifts.changed.length > 0;
   const known = change.rows.same.filter((row) => !open.includes(row));
   const holds = [known.length > 0 ? count(known.length, "requirement") : null, change.drifts.same.length > 0 ? count(change.drifts.same.length, "difference") : null].filter((each) => each !== null);
   return (
     <>
-      {change.count > 0 ? (
+      {change.rows.changed.length + change.drifts.changed.length > 0 ? (
         <SheetPart label="Changed since you read it" seen="What was seen">
           <Claims>
-            <SeenRows threadId={threadId} artifact={artifact} rows={change.rows.changed} />
+            <SeenRows threadId={threadId} artifact={artifact} rows={change.rows.changed} above={above} />
             {driftRows(change.drifts.changed)}
           </Claims>
         </SheetPart>
       ) : null}
-      {open.length > 0 ? <SheetPart label="Still not met, or not checked" seen="What was seen"><Claims><SeenRows threadId={threadId} artifact={artifact} rows={open} /></Claims></SheetPart> : null}
+      {open.length > 0 ? <SheetPart label="Still not met, or not checked" seen="What was seen"><Claims><SeenRows threadId={threadId} artifact={artifact} rows={open} above={above} /></Claims></SheetPart> : null}
       <Behind
         parts={[
           {
@@ -122,7 +164,7 @@ function ChangedRows({ threadId, artifact, change, differs, rest }: { threadId: 
             open: holdsRow([...known.flatMap((row) => (row.kind === "requirement" ? [doneWhenKey(row.answer.line)] : [])), ...(newDrifts ? [] : [DRIFTS_KEY])]),
             body: (
               <>
-                {known.length > 0 ? <Claims><SeenRows threadId={threadId} artifact={artifact} rows={known} /></Claims> : null}
+                {known.length > 0 ? <Claims><SeenRows threadId={threadId} artifact={artifact} rows={known} above={above} /></Claims> : null}
                 {change.drifts.same.length > 0 ? <SheetPart label={differs}><Claims>{driftRows(change.drifts.same, !newDrifts)}</Claims></SheetPart> : null}
                 {rest}
               </>
@@ -134,8 +176,9 @@ function ChangedRows({ threadId, artifact, change, differs, rest }: { threadId: 
   );
 }
 
-function changeSaid({ note, count: many }: ReportChange): ReactNode {
-  const changed = many === 0 ? "Nothing in it changed since you read it." : `${upperFirst(count(many, "thing"))} changed since you read it.`;
+function changeSaid({ note, count: many }: ReportChange, document: string | null): ReactNode {
+  // A document may be written again under its own name, which no version keeps.
+  const changed = many === 0 ? (document ? "No line changed since you read it. Its document may have." : "Nothing in it changed since you read it.") : `${upperFirst(count(many, "thing"))} changed since you read it.`;
   return <>{note ? <>You asked: <b className={cn("font-semibold", sheetInk[1])}>{note}</b>. </> : null}{changed}</>;
 }
 
@@ -174,14 +217,17 @@ function WholeRun({ ran, failed }: Pick<BuiltArtifact, "ran"> & { failed: Swarm[
   );
 }
 
-function checksSaid({ body, ran }: BuiltArtifact): Pick<FoldPart, "title" | "holds"> {
-  if (ran.length + body.checks.length === 0) return { title: "What the reviewers said", holds: count(body.reviewedBy.length, "reviewer") };
-  const failed = ran.filter((check) => check.exit !== 0).length + body.checks.filter((check) => !check.passed).length;
+const hasChecks = ({ body, ran }: BuiltArtifact) => body.checks.length > 0 || ran.some((check) => !runsNoCheck(check.command));
+
+function checksSaid(artifact: BuiltArtifact): Pick<FoldPart, "title" | "holds"> {
+  const { body, ran } = artifact;
+  if (!hasChecks(artifact)) return { title: "What the reviewers said", holds: count(body.reviewedBy.length, "reviewer") };
+  const failed = ran.filter((check) => check.exit !== 0 && !runsNoCheck(check.command)).length + body.checks.filter((check) => !check.passed).length;
   return { title: "Every check that ran", holds: failed > 0 ? `${failed} failed` : "All passed" };
 }
 
 function ranPart(rows: readonly ReportRow[]): FoldPart | null {
-  const requirements = rows.filter((row): row is RequirementRow => row.kind === "requirement");
+  const requirements = rows.filter(isRequirement);
   const kept = requirements.flatMap((row) => {
     const raw = row.state === Standing.unmet || (row.claim.raw?.length ?? 0) <= SHORT_PROOF ? null : row.claim.raw;
     const ran = row.answer.evidence.flatMap((each) => (each.kind === "run" || each.kind === "test" ? [each] : []));
@@ -245,59 +291,67 @@ function ReportBar({ threadId, task, artifact }: { threadId: string; task: Task;
   );
 }
 
+interface ReportOn {
+  /** It waits on the user, so what changed since they last read it is news. */
+  fresh: boolean;
+  /** The sheet's heading, or the line under it, says the outcome. */
+  outcomeSaid: boolean;
+}
+
 /** All of a report but its question and its press: what stands on its sheet, and the parts behind it. The sheet that waits and the calm one after it draw the same. */
-export function useReport(threadId: string, task: Task, artifact: BuiltArtifact, fresh: boolean): { proof: ReactNode; behind: readonly (FoldPart | null)[]; rows: readonly ReportRow[]; change: ReportChange | null } {
+export function useReport(threadId: string, task: Task, artifact: BuiltArtifact, { fresh, outcomeSaid }: ReportOn): { proof: ReactNode; behind: readonly (FoldPart | null)[]; rows: readonly ReportRow[]; change: ReportChange | null } {
   const { body, version, after } = artifact;
   const done = provenLines(task);
   const rows = reportRows(artifact, done);
-  const parts = body.structure.at(-1)?.elements ?? [];
-  // What changed since the user last read it is news only while it waits on them.
+  const asked = rows.filter(isRequirement);
+  const open = rows.filter((row) => !isRequirement(row));
+  const lead = leadPicture(body);
   const change = fresh ? reportChange(artifact, done) : null;
   const uncited = usePictures(threadId, body.media)(uncitedPictures(body));
   const holdsRow = useHoldsRow();
   const swarm = useSwarmParts(task);
   const differs = task.swarm ? "Differs from the split" : "Differs from the plan";
   const diff = useDiffPart(threadId);
-  const touched = parts.length > 0 ? <SheetPart label="What changed"><PartsLine parts={parts} /></SheetPart> : null;
   // The steps after the landing that are done since are on the task's Build.
   const pending = after.filter((title) => !task.steps.some((step) => step.title === title && step.state === "done"));
-  const checked = artifact.ran.length > 0 || body.checks.length > 0;
-  // The sheet's own words, and what the task is for, stand on the page already.
-  const said = [body.outcome, ...body.approach].filter((text) => text !== headOf(task));
+  const checked = hasChecks(artifact);
   return {
     rows,
     change,
     proof: (
       <>
-        {change || rows.length === 0 ? null : (
-          <SheetPart label="What you asked for" seen="What was seen"><Claims><SeenRows threadId={threadId} artifact={artifact} rows={rows} /></Claims></SheetPart>
+        <CameOut threadId={threadId} artifact={artifact} outcomeSaid={outcomeSaid} change={change} />
+        {change || asked.length === 0 ? null : (
+          <SheetPart label="What you asked for" seen="What was seen"><Claims><SeenRows threadId={threadId} artifact={artifact} rows={asked} above={lead} /></Claims></SheetPart>
         )}
+        {change || open.length === 0 ? null : <SheetPart label="Still open"><Claims><SeenRows threadId={threadId} artifact={artifact} rows={open} /></Claims></SheetPart>}
         {change ? (
           <ChangedRows
             threadId={threadId}
             artifact={artifact}
             change={change}
             differs={differs}
-            rest={<>{change.sameParts ? touched : null}<Told label="Could come later" items={change.followUps.same.map((text) => ({ text }))} /></>}
+            rest={<Told label="Could come later" items={change.followUps.same.map((text) => ({ text }))} />}
           />
         ) : null}
         {uncitedPictures(body).length > 0 ? <SheetPart label="Also seen">{uncited}</SheetPart> : null}
         {change ? null : <Told label={differs} items={body.drifts} item={DRIFTS_KEY} />}
         <DecidedForYou threadId={threadId} task={task} kinds={recordKindSchema.options} item={itemKey("built", version)} />
         {task.swarm ? <WholeRun ran={artifact.ran} failed={task.swarm.failedRuns} /> : null}
-        {change?.sameParts ? null : touched}
         <Told label="Left for after the merge" items={pending.map((text) => ({ text }))} toCome />
         <Told label="Could come later" items={(change ? change.followUps.changed : body.followUps).map((text) => ({ text }))} />
       </>
     ),
     behind: [
+      // A new version may rewrite the same file: keyed by it, the document reads again.
+      body.document ? { title: "The whole document", body: <Document key={version} threadId={threadId} of="built" /> } : null,
       partsFold(swarm),
-      said.length === 0 && !drawsAny(body) ? null : { title: "How it was done", holds: drawsAny(body) ? drawnOf(body) : null, body: <><SheetItems>{said.map((text, index) => <Words key={index}>{text}</Words>)}</SheetItems>{drawsAny(body) ? <Diagrams body={body} requirements={doneLines(task)} built /> : null}</> },
+      body.approach.length === 0 && !drawsAny(body) ? null : { title: "How it was done", holds: drawsAny(body) ? drawnOf(body) : null, body: <><SheetItems>{body.approach.map((text, index) => <Words key={index}>{text}</Words>)}</SheetItems>{drawsAny(body) ? <Diagrams body={body} requirements={doneLines(task)} built /> : null}</> },
       body.tryIt.length > 0 ? { title: "Try it yourself", holds: `In ${count(body.tryIt.length, "step")}`, body: <TryIt actions={body.tryIt} /> } : null,
       checked || body.reviewedBy.length > 0
         ? {
             ...checksSaid(artifact),
-            open: holdsRow(artifact.ran.map((_, index) => checkKey(index))),
+            open: holdsRow(artifact.ran.flatMap((check, index) => (runsNoCheck(check.command) ? [] : [checkKey(index)]))),
             body: (
               <>
                 {checked ? <Checks artifact={artifact} /> : null}
@@ -317,13 +371,15 @@ function ReportSheet({ threadId, task, artifact }: { threadId: string; task: Tas
   const { version } = artifact;
   const quiet = useQuietLine("Finished work", userPhaseSince(task), version > 1 ? `Version ${version}` : null, undoOf(task));
   const name = useWorkName(threadId, task);
-  const { proof, behind, rows, change } = useReport(threadId, task, artifact, true);
+  // An old record's outcome may be a log: it then stands with the result, never under the question.
+  const outcomeSaid = isPlain(artifact.body.outcome);
+  const { proof, behind, rows, change } = useReport(threadId, task, artifact, { fresh: true, outcomeSaid });
   const counts = reportCounts(rows);
   return (
     <Sheet
       quiet={quiet}
       question={reportQuestion(rows, name)}
-      why={change ? <><p>{changeSaid(change)}</p><p>{counts}</p></> : counts}
+      why={<>{outcomeSaid ? <p>{artifact.body.outcome}</p> : null}{change ? <p>{changeSaid(change, artifact.body.document)}</p> : null}<p>{counts}</p></>}
       proof={proof}
       behind={behind}
       bar={<ReportBar key={version} threadId={threadId} task={task} artifact={artifact} />}

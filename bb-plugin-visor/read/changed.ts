@@ -1,6 +1,6 @@
 // What of a report or a plan changed since the version the user last decided, read from the fields both versions hold:
 // a report that comes back after "Ask for changes" is read for what is new, and the rest is known.
-import type { BuiltArtifact, Plan, PlanArtifact } from "../model/index.js";
+import type { BuiltArtifact, Plan, PlanArtifact, Result } from "../model/index.js";
 import { reportRows, Standing, type ReportRow } from "./report.js";
 
 type Decidable = Pick<BuiltArtifact, "status" | "by" | "version" | "note" | "before">;
@@ -43,8 +43,10 @@ export interface ReportChange {
   rows: Split<ReportRow>;
   drifts: Split<Told>;
   followUps: Split<string>;
-  /** Whether the parts the work reaches are as they were. */
-  sameParts: boolean;
+  /** The rows of the result that are new or read otherwise; none when the version before held no result. */
+  result: readonly Result[];
+  /** The rows of the version before that name what this result no longer does. */
+  gone: readonly Result[];
 }
 
 /** What changed in a report since the one the user decided; null on a first report, and when no line of it is as it was. `done` holds the agreed requirements' words. */
@@ -55,7 +57,11 @@ export function reportChange(artifact: BuiltArtifact, done: readonly string[]): 
   const drifts = split(body.drifts, before.body.drifts, (each) => each);
   const followUps = split(body.followUps, before.body.followUps, (each) => each);
   if (rows.same.length + drifts.same.length === 0) return null;
-  return { note: before.note, count: rows.changed.length + drifts.changed.length, rows, drifts, followUps, sameParts: alike(body.structure.at(-1), before.body.structure.at(-1)) };
+  const result = before.body.result.length > 0 ? split(body.result, before.body.result, (each) => each).changed : [];
+  const named = new Set(body.result.map((row) => row.what));
+  const gone = before.body.result.filter((row) => !named.has(row.what));
+  const outcome = body.outcome === before.body.outcome ? 0 : 1;
+  return { note: before.note, count: outcome + result.length + gone.length + rows.changed.length + drifts.changed.length, result, gone, rows, drifts, followUps };
 }
 
 /** The rows that stay in sight though they are as they were: what is not met, or what nobody checked, is never behind a fold. */

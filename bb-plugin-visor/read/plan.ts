@@ -5,7 +5,7 @@
 import { MAX_MACHINES, MIN_STATES } from "../model/structure.js";
 import { plainProblems } from "./plain.js";
 import { DAY_MS } from "./timeline.js";
-import { caseKey, count, EndedBy, isDay, MAX_APPROACH, NO_WAIT, type Built, type C4, type Change, type Er, type Outline, type Plan, type Rules, type StateMachine, type Step, type TierLevel } from "../model/index.js";
+import { caseKey, count, EndedBy, isDay, MAX_APPROACH, MAX_RESULT, NO_WAIT, type Built, type C4, type Change, type Er, type Outline, type Plan, type Rules, type StateMachine, type Step, type TierLevel } from "../model/index.js";
 
 /** The new plan's steps, each carrying the state and proof of the held step of the same title, used once; and the held steps it leaves out. */
 export function mergeSteps(held: readonly Step[], planned: Plan["steps"]): { steps: Step[]; left: Step[] } {
@@ -239,6 +239,24 @@ export function plainRefusal(built: Pick<Built, "outcome" | "approach" | "doneWh
   ]);
 }
 
+/** Words that leave the reader to guess who is meant: they are the user, and a product has users of its own. */
+const NAMES_NOBODY = /\bthe user\b/i;
+
+/**
+ * Why a Built report's result is refused, or null: the page opens on what came out of the work, so a report gives it,
+ * and its title and its result say who they speak of and hold no log.
+ */
+export function resultRefusal(built: Pick<Built, "outcome" | "result">): string | null {
+  const told = [{ name: "outcome", texts: [built.outcome] }, ...built.result.map((row, index) => ({ name: `result row ${index + 1}`, texts: [row.what, row.now, row.was ?? ""] }))];
+  return problems([
+    built.result.length === 0
+      ? `Give result: what came out of the work, in 1 to ${MAX_RESULT} rows, each with what it is, what it is now, and what it was before. An answer gives what was found and its figures, a screen what it shows now, code what it does now.`
+      : null,
+    ...plainProblems(built.result.flatMap((row, index) => [row.what, row.now, row.was ?? ""].map((text) => ({ name: `result row ${index + 1}`, text }))), "the evidence's command and output"),
+    ...told.filter(({ texts }) => texts.some((text) => NAMES_NOBODY.test(text))).map(({ name }) => `${name} says "the user": say you for the person who reads it, or name who it is (a manager, a visitor).`),
+  ]);
+}
+
 const numbered = (lines: readonly string[]) => lines.map((line, index) => `${index + 1}. ${line}`).join(" ");
 
 /** The parts a plan or a report names in its C4 diagrams and its outline, by id, with the name each draws with. */
@@ -465,7 +483,7 @@ export function planProblems(plan: Pick<Plan, "changesData" | "er" | "steps" | "
 }
 
 export function builtProblems(
-  built: Pick<Built, "outcome" | "approach" | "doneWhen" | "media" | "visible" | "flow" | "structure" | "outline" | "er" | "diagram" | "rules" | "states">,
+  built: Pick<Built, "outcome" | "result" | "approach" | "doneWhen" | "media" | "visible" | "flow" | "structure" | "outline" | "er" | "diagram" | "rules" | "states">,
   proven: readonly string[],
   plan: Parameters<typeof asBuiltRefusal>[0],
 ): (string | null)[] {
@@ -473,6 +491,7 @@ export function builtProblems(
     doneWhenRefusal(built, proven),
     provenRefusal(built),
     plainRefusal(built),
+    resultRefusal(built),
     flowRefusal(built),
     rulesRefusal(built.rules, proven),
     statesRefusal(built),

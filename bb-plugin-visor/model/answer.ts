@@ -1,13 +1,7 @@
 import { z } from "zod";
 import { frame } from "./artifact.js";
-import { MAX_MEDIA, mediaSchema } from "./built.js";
+import { MAX_MEDIA, mediaSchema, storageMarkdown } from "./built.js";
 import { line } from "./line.js";
-
-const storageMarkdown = z
-  .string()
-  .trim()
-  .regex(/^[\w][\w./ -]*\.md$/i, "A Markdown file, by its path inside the thread's storage folder.")
-  .refine((file) => !file.split("/").includes(".."), "A path inside the storage folder, with no '..'.");
 
 /** A mockup page in the thread's storage folder, by its path inside it: the index.html that visual/page.mjs writes. */
 const storageHtml = z

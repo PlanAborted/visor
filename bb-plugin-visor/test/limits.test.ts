@@ -67,6 +67,7 @@ const overPlain = `The ${"export ".repeat(40)}`.slice(0, PLAIN_MAX + 1).trim().p
 const overPlainReport = (field: "outcome" | "approach" | "doneWhen") => ({
   drafts: [],
   outcome: field === "outcome" ? overPlain : "The shop exports its time entries.",
+  result: [{ what: "The page", now: "It shows each price", was: "No page" }],
   approach: [field === "approach" ? overPlain : "A button writes the month as a file."],
   doneWhen: [{ line: 1, met: true, proof: field === "doneWhen" ? overPlain : "The file opened in a sheet.", evidence: [] }],
   structure: [],

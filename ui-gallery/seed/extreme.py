@@ -96,6 +96,12 @@ long_intent = ("A customer who booked through the partner app and then changed t
                "move and cancel that booking on the web.")
 long_built = {
     "outcome": "A customer who changed their phone number still sees their partner app bookings on the web account page.",
+    "result": [{"what": "A partner booking after the customer changed their phone number in the profile of the web account page", "now": "It stays under Upcoming, with its bay, its slot and the shop it was made for, read by the customer's own id", "was": "It vanished from the page, and the customer called the shop to cancel it"},
+               {"what": "A partner booking that comes with no customer id", "now": "Refused, and the partner app reads why", "was": "Tied to whoever last had that phone number"},
+               {"what": "Cancel on a partner booking", "now": "Cancels it on both sides", "was": "No button"},
+               {"what": "Move on a partner booking", "now": "Works, but on a slot the partner app holds for more than ten minutes", "was": "No button"},
+               {"what": "Bookings made at the counter", "now": "In the same list", "was": "In a list of their own"},
+               {"what": "The order of the list", "now": "By slot time", "was": "By the time the booking was made"}],
     "changes": [{"text": "The account page reads bookings by the customer's id, not by the phone number they booked with.", "repo": None},
                 {"text": "A booking made through the partner app keeps the customer id the partner sends in its webhook.", "repo": None},
                 {"text": "The cancel and move buttons work on a partner booking the same way as on a web booking.", "repo": None}],
@@ -143,6 +149,7 @@ seeds["x-long"] = dict(project="kit", title="SHOP-1042 SHOP-1043 PARTNER-88 OPS-
 real_output = "".join(f"  ✓ packages/pkg-{i // 20 + 1}/file-{i}.ts lint, types and unit tests ({i % 7 + 1} ms)\n" for i in range(1, 401))[-4000:]
 diff_built = {
     "outcome": "The window sign prints every price with two decimals, so a bun at 2.50 no longer reads 2.5 outside.",
+    "result": [{"what": "A bun at 250 cents", "now": "2.50", "was": "2.5"}, {"what": "A price that is not whole cents", "now": "The sign keeps its last list", "was": "It printed the price cut short"}],
     "changes": [{"text": "The sign writes each price from whole cents, always with two decimals.", "repo": None},
                 {"text": "A price that is not whole cents stops the drawing, so the sign keeps its last list.", "repo": None}],
     "diagram": None, "structure": [], "outline": None,
@@ -189,6 +196,29 @@ seeds["x-built-empty"] = dict(project="kit", title="Hours on receipts", task=bas
            "body": empty_built, "ran": [{"repo": "kit", "command": "none", "commit": "", "exit": None, "output": "The project names no check, on purpose.", "at": NOW - 9 * M}]},
     # Its phase last changed 5 hours ago: Done lists it after the seeds done since.
     phases=[{"phase": "user", "at": NOW - 6 * H}, {"phase": "building", "at": NOW - 5 * H}]))
+
+# ── The result is an answer: its figures, the document that holds it, a project with no check, and a side note nobody checked ──
+flour_built = {
+    "outcome": "Buy flour from the mill at Saint-Roch: the shop saves 212 a month, and the rye comes a day fresher.",
+    "result": [{"what": "What to do", "now": "Order 3 pallets a month from Saint-Roch, from February on"},
+               {"what": "Flour, a month", "now": "1,640 (11% less)", "was": "1,852"},
+               {"what": "Age of the rye at delivery", "now": "2 days", "was": "3 days"},
+               {"what": "White flour", "now": "The same mill as today"}],
+    "document": "flour.md", "approach": ["The orders of six months were priced again on each mill's list."],
+    "doneWhen": [{"line": 1, "met": True, "proof": "Six months of orders cost 1,640 a month at Saint-Roch, against 1,852 today.", "evidence": [{"kind": "run", "command": "node bin/price-orders.mjs orders/2026", "output": "saint-roch 1640.20, today 1852.10"}]}],
+    "drifts": [{"text": "Three mills were compared, one more than asked.", "why": "The third delivers on the same day as the second."}],
+    "visible": False, "checks": [], "media": [], "tryIt": [], "notDone": [], "unverified": ["The price of a delivery in January was not read: the mill gives it by phone."], "reviewedBy": [{"agent": "verification-skeptic", "verdict": "The sums hold on the orders."}],
+}
+FLOUR = "# Which mill sells the shop its flour?\n\n**Saint-Roch**, for the rye and the whole wheat.\n\n| A month | Today | Saint-Roch |\n|---|---|---|\n| Flour | 1,852 | 1,640 |\n| Age of the rye | 3 days | 2 days |\n\n## What to order\n\n1. Two pallets of rye.\n2. One pallet of whole wheat.\n"
+_flour = lambda **more: base(
+    tier=LIGHT, intent="The shop knows which mill to buy its flour from.",
+    interview=interview("Which mill is cheaper for our flour?", "The shop knows which mill to buy its flour from.", ["One mill is named, with what the shop pays there and today."], asStated=True),
+    steps=[step("Price six months of orders on each mill's list", check="The sums match the invoices.", proof="The sums of today's mill match its six invoices.")], **more)
+_no_check = {"repo": "notes-folder", "command": "none", "commit": "", "exit": None, "output": "The project names no check, on purpose.", "at": NOW - 9 * M}
+_flour_report = lambda **more: {"kind": "built", "version": 1, "status": "waiting", "note": None, "by": "user", "body": flour_built, "ran": [_no_check], **more}
+seeds["x-built-answer"] = dict(project="notes-folder", title="Flour mill", files={"flour.md": FLOUR}, task=_flour(built=_flour_report()))
+# The same as the chief accepted it, in crunch mode, which skipped the check the project has.
+seeds["x-built-crunch"] = dict(project="notes-folder", title="Flour mill, crunch", files={"flour.md": FLOUR}, task=_flour(built=_flour_report(status="approved", by="chief", ran=[{**_no_check, "command": "crunch", "output": "Crunch mode: no check ran, on purpose."}])))
 
 # ── Accepted, and the landing waits on Claude's fix ──────────────────────
 seeds["x-land-blocked"] = dict(project="kit", title="Bay on receipts", task=base(

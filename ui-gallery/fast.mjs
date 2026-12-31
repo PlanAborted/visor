@@ -831,7 +831,7 @@ const ANCHOR_KIND = 'desktop';
 const ANCHOR_WAIT_MS = 2000;
 /** The seeds whose stage row the task's page presses, by surface. */
 const PAGE_ROWS = {
-  built: ['built', 'x-chief-kept', 'real-gift-card-balance'],
+  built: ['built', 'x-built-answer', 'x-built-back', 'x-built-crunch', 'x-chief-kept', 'real-gift-card-balance'],
   intent: ['built'],
   // Land through a pull request, and a landing on main in each of its states.
   land: ['waiting-review', 'x-land-rest', 'x-land-queued', 'x-land-rebasing', 'x-land-conflict', 'x-landing', 'x-land-check-failed', 'x-land-ff', 'x-land-landed', 'land-stopped', 'x-land-held'],
@@ -880,7 +880,10 @@ const TASK_LISTS = {
 };
 /** What the sheet of each pressed stage must say. */
 const PAGE_WORDS = {
-  'built/built': ['with 1 of 3 requirements not met', 'What you asked for', 'Differs from the plan', 'Left for after the merge', 'Could come later', 'Every check that ran'],
+  'built/built': ['with 1 of 3 requirements not met', 'What came out', 'What you asked for', 'Still open', 'Differs from the plan', 'Left for after the merge', 'Could come later', 'Every check that ran'],
+  'built/x-built-answer': ['1,640 (11% less)', 'Before: 1,852', 'Still open', 'The whole document'],
+  'built/x-built-back': ['Drawn on both days', 'Changed since you read it', 'The same as before'],
+  'built/x-built-crunch': ['Still open', 'Crunch mode: no check ran'],
   'built/x-chief-kept': ['Decided for you', 'Decide it myself'],
   'built/real-gift-card-balance': ['What you asked for'],
   'intent/built': ['It is done when', 'What was seen'],

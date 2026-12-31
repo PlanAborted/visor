@@ -66,6 +66,25 @@ test("visor_report_built refuses log prose in its plain lines and a report with 
   assert.equal(await report(), 1);
 });
 
+test("visor_report_built refuses a report with no result, and one that says the user, and keeps the result and its document", async (t) => {
+  const { harness, reported, report, taskNow } = await taskOnMain(t, undefined, (method, input, real) => (method === "readFiles" ? { files: [{ path: "prices.md", text: "# Prices" }] } : method === "missingFiles" ? { missing: (input as { files: string[] }).files.filter((file) => file === "gone.md") } : real(input)));
+  const context = { threadId: TASK };
+  assert.match(await refusal(harness, "visor_report_built", reported({ result: [] }), context), /Give result: what came out of the work/);
+  const unnamed = await refusal(harness, "visor_report_built", reported({ outcome: "The user sees each price.", result: [{ what: "The list", now: "Each price", was: "What the user typed" }] }), context);
+  assert.match(unnamed, /outcome says "the user": say you/);
+  assert.match(unnamed, /result row 1 says "the user"/);
+  assert.match(await refusal(harness, "visor_report_built", reported({ result: [{ what: "The list", now: "In app/Prices.tsx" }] }), context), /result row 1 holds a path/);
+  assert.match(await refusal(harness, "visor_report_built", reported({ document: "gone.md" }), context), /Not found, or empty.*gone\.md/);
+  await report({ document: "prices.md", result: [{ what: "Coffee", now: "2.00", was: "2.40" }, { what: "Tea", now: "1.50" }] });
+  const { body } = (await taskNow()).built!;
+  assert.deepEqual([body.document, body.result], ["prices.md", [{ what: "Coffee", now: "2.00", was: "2.40" }, { what: "Tea", now: "1.50", was: null }]]);
+  const read = () => harness.callRpc("answer_document", { threadId: TASK, of: "built" }) as Promise<{ file: string; text: string }>;
+  const { file, text } = await read();
+  assert.deepEqual([file, text], ["prices.md", "# Prices"]);
+  await report();
+  await assert.rejects(read(), /The report names no document/);
+});
+
 test("an answer task's step keeps the source it read as its proof: a path or a link", () => {
   const step = { title: "Read the module rules", owner: "claude", state: "doing" };
   const move = { threadId: TASK, number: 1, state: "done" as const, note: null, proof: "Read docs/adr/0001-domain-modules.md and https://github.com/acme/shop/pull/12.", waitsOn: null, quote: null, onUser: null, heard: true, openKeys: {} };

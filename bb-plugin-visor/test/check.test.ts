@@ -60,6 +60,7 @@ test("a project with no check sends the session to pick and set one, and never t
     "visor_report_built",
     {
       ...DRAWN, drafts: [], outcome: "The shop shows its price list.",
+      result: [{ what: "The page", now: "It shows each price", was: "No page" }],
       approach: ["The page reads the prices from the shop."],
       changes: [{ text: "The page lists each price." }],
       tryIt: ["Open the shop."],
@@ -139,6 +140,7 @@ test("a task in a worktree of another repo than its bb project runs that repo's 
     "visor_report_built",
     {
       ...DRAWN, drafts: [], outcome: "The shop shows its price list.",
+      result: [{ what: "The page", now: "It shows each price", was: "No page" }],
       approach: ["The page reads the prices from the shop."],
       changes: [{ text: "The page lists each price." }],
       tryIt: ["Open the shop."],
@@ -208,6 +210,7 @@ test("a report runs the project's quick check at every tier", async (t) => {
       "visor_report_built",
       {
         ...DRAWN, drafts: [], outcome: "The shop shows its price list.",
+        result: [{ what: "The page", now: "It shows each price", was: "No page" }],
         approach: ["The page reads the prices from the shop."],
         changes: [{ text: "The page lists each price." }],
         tryIt: ["Open the shop."],
