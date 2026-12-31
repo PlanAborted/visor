@@ -1,9 +1,9 @@
 // A path a session cites (a grounding source, a plan fact's source, a step's file, a finding's source, a changed
 // file), drawn as bb's own file link: it opens in bb's preview on the thread's machine, at its line when it names one.
-import { experimental_FileLink as FileLink, useRpc } from "@get-bb/plugin-sdk/app";
+import { experimental_FileLink as FileLink } from "@get-bb/plugin-sdk/app";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import type { rpcContract } from "../server";
+import { ask } from "./ask";
 import type { Ticket } from "../model";
 import { citedFileOf, type PathRoot } from "../read/paths";
 import { ticketUrlOf } from "../read/tickets";
@@ -21,10 +21,9 @@ export interface PathRoots {
  * that is not linked: the diff lists repos in landing order once the task landed, so no position names it.
  */
 export function usePathRoots(threadId: string): PathRoots {
-  const rpc = useRpc<typeof rpcContract>();
   const hostId = useThreadHost(threadId);
   const linked = useTask(threadId)?.repos ?? [];
-  const read = useRead(() => rpc.call("task_repos", { threadId }), [rpc, threadId]);
+  const read = useRead((signal) => ask("task_repos", { threadId }, signal), [threadId]);
   const isLinked = (repo: PathRoot) => linked.some((each) => each.name === repo.name);
   const own = read.at === "ready" ? (read.data.find((repo) => repo.missing === null && !isLinked(repo)) ?? null) : null;
   return { hostId, own, linked };

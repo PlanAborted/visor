@@ -17,16 +17,17 @@ import { longNowOf } from "../read/now";
 import { heldByAsk, whyFirst, whyFirstText, withBeside } from "../read/order";
 import { closedInReach, DONE_REACH_MS, isAside } from "../read/sidebar";
 import { createBesideCache, createOneCache, type BesideRead, type ChiefCache, type OneCache } from "./cache";
-import { showsResult, slotWaitOf, useAllTasks, useMinute, useNows, usePeople, useRanks, useSlotWaits, useThreadState, useTurnWaits } from "./data";
+import { readWhileOut, showsResult, slotWaitOf, useAllTasks, useMinute, useNows, usePeople, useRanks, useSlotWaits, useThreadState, useTurnWaits } from "./data";
 import { useShownDeferrals } from "./put-offs";
 import { useLive } from "./live";
+import { ask } from "./ask";
 import { outage } from "./outage";
 import { useSettling } from "./settling";
 
 let chiefCache: ChiefCache | null = null;
 
 function chiefCacheOver(rpc: ReturnType<typeof useRpc<typeof rpcContract>>): ChiefCache {
-  chiefCache ??= showsResult(rpc, createOneCache(() => outage.read(() => rpc.call("chief_get", null))));
+  chiefCache ??= readWhileOut(showsResult(rpc, createOneCache(() => outage.readSmall((signal) => ask("chief_get", null, signal)))));
   return chiefCache;
 }
 
@@ -156,11 +157,11 @@ export function useHeldBy(threadId: string): QueueItem | null {
 let besideCache: OneCache<BesideRead> | null = null;
 
 function besideCacheOver(rpc: ReturnType<typeof useRpc<typeof rpcContract>>): OneCache<BesideRead> {
-  besideCache ??= showsResult(rpc, createBesideCache({
-    reviews: () => outage.read(async () => (await rpc.call("reviews_list", { refresh: false })).reviews),
-    talks: () => outage.read(async () => ((await rpc.call("slack_on", {})) ? rpc.call("slack_talks", {}) : [])),
-    chief: () => outage.read(() => rpc.call("chief_get", null)),
-  }));
+  besideCache ??= readWhileOut(showsResult(rpc, createBesideCache({
+    reviews: () => outage.read(async (signal) => (await ask("reviews_list", { refresh: false }, signal)).reviews),
+    talks: () => outage.read(async (signal) => ((await ask("slack_on", {}, signal)) ? ask("slack_talks", {}, signal) : [])),
+    chief: () => outage.readSmall((signal) => ask("chief_get", null, signal)),
+  })));
   return besideCache;
 }
 

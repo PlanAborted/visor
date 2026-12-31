@@ -409,7 +409,7 @@ function Tasks({ activeThreadId: threadOnView, onNavigate, under: inPage = null 
       ) : (
         <>
           {/* The page this list stands in says it over the list. */}
-          {inPage ? null : <><GroupHead label="Needs you" count="?" /><ListNote sign="bad">{notKnownSince(lost.asOf, now)}</ListNote></>}
+          {inPage ? null : <><GroupHead label="Needs you" count="?" /><ListNote sign="bad">{notKnownSince(lost.asOf, lost.why, now)}</ListNote></>}
           <Stale>{goesOn}</Stale>
         </>
       )}

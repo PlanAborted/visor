@@ -11,6 +11,8 @@ export interface ThreadEvent {
   seq: number;
   type: string;
   createdAt: number;
+  /** Which turn the event is of: a message to the thread is of none. */
+  scope?: { kind: string; turnId?: string };
   data?: {
     item?: {
       type: string;
@@ -56,6 +58,8 @@ export interface Fold {
   /** The last event folded, so the next read asks only for the events after it. */
   seq: number;
   turn: TurnState;
+  /** bb's id of the turn that last started or did something. */
+  turnId: string | null;
   /** The event the last turn started at. */
   turnFrom: number;
   /** When the turn last started or ended; null while no event read says so. */
@@ -73,7 +77,7 @@ export interface Fold {
 }
 
 export function startFold(): Fold {
-  return { seq: 0, turn: TurnState.resting, turnFrom: 0, turnAt: null, said: [], thought: null, inTurn: new Map(), jobs: new Map(), quietSince: 0 };
+  return { seq: 0, turn: TurnState.resting, turnId: null, turnFrom: 0, turnAt: null, said: [], thought: null, inTurn: new Map(), jobs: new Map(), quietSince: 0 };
 }
 
 /** What a run is called when its session gave it no words. */
@@ -102,6 +106,8 @@ function jobOf(item: Item, since: number): Running {
 export function foldEvent(fold: Fold, event: ThreadEvent): void {
   fold.seq = Math.max(fold.seq, event.seq);
   const item = event.data?.item;
+  // The start of a turn can lie before the events read, and each thing the turn starts names it too.
+  if (event.type === EventType.turnStarted || event.type === EventType.itemStarted) fold.turnId = event.scope?.turnId ?? null;
   if (event.type === EventType.turnStarted || event.type === EventType.turnCompleted) {
     fold.turn = event.type === EventType.turnStarted ? TurnState.running : TurnState.resting;
     if (event.type === EventType.turnStarted) fold.turnFrom = event.seq;
@@ -150,6 +156,7 @@ export function nowOf(fold: Fold): Now {
   const saidLast = fold.said.at(-1)?.at === fold.quietSince;
   return {
     turn: fold.turn,
+    turnId: fold.turn === TurnState.running ? fold.turnId : null,
     since: fold.turnAt,
     said: fold.said.at(-1) ?? null,
     // A turn with nothing of its own in flight thinks, unless it waits: on a helper it sent, or on its background work

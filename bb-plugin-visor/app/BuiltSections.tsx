@@ -1,9 +1,8 @@
 // What a report holds beside its requirements, each drawn on a sheet or in a fold of one: the project's check, the
 // reviews, how to try it, the choices with their reasons, the pictures and what a command printed.
 import type { ReactNode } from "react";
-import { useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
-import type { rpcContract } from "../server";
+import { ask } from "./ask";
 import { CheckingState, noCheckSaid, runsNoCheck, shortCommit, type BuiltArtifact, type Checking, type Ran } from "../model";
 import { checkKey } from "../read/workflow";
 import { useRead } from "./data";
@@ -112,8 +111,7 @@ export function Choices({ items }: { items: readonly { text: string; why: string
  * thread's storage folder, drawn by bb's own renderer, so a press opens one at full size.
  */
 export function Seen({ threadId, media }: { threadId: string; media: BuiltArtifact["body"]["media"] }) {
-  const rpc = useRpc<typeof rpcContract>();
-  const read = useRead(() => rpc.call("storage_root", { threadId }), [rpc, threadId]);
+  const read = useRead((signal) => ask("storage_root", { threadId }, signal), [threadId]);
   if (read.at === "failed") return <ReadFailed what="The pictures and recordings" why={read.why} onRetry={read.retry} />;
   return <Media threadId={threadId} media={media} root={read.at === "ready" ? read.data.root : null} />;
 }

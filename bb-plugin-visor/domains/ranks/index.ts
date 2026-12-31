@@ -2,7 +2,7 @@
 // tasks it gives. The order itself is read/rank.ts; this keeps the user's and the chief's levels, and reads each open
 // task for it.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { HoldHow, PRIORITY, RANKS_CHANGED, SLOTS_CHANGED, prioritiesSchema, prioritySchema, warnAwake, type FitTag, type HostClient, type Priorities, type Priority, type Ranked, type RpcInput, type SlotRun, type Task, type TaskSlotWait } from "../../model/index.js";
+import { HoldHow, PRIORITY, RANKS_CHANGED, SLOTS_CHANGED, prioritiesSchema, prioritySchema, repeatedRead, warnAwake, type FitTag, type HostClient, type Priorities, type Priority, type Ranked, type RpcInput, type SlotRun, type Task, type TaskSlotWait } from "../../model/index.js";
 import type { Repos } from "../repos/index.js";
 import { listedThreads, mapAtOnce, type Command } from "../../kernel/index.js";
 import { code, type Notice } from "../../kernel/notice.js";
@@ -91,18 +91,24 @@ export function createRanks(bb: BbPluginApi, deps: RanksDeps) {
     return { threadId, stage: stageOf(task) + (building ? HALF_STAGE : 0), createdAt: thread.createdAt, waitsOn, lead: task?.part?.lead ?? null };
   }
 
+  const rankReads = repeatedRead(bb.log);
   /** Every open task the order can read, a few at a time: one that cannot be read holds no rank, and the log says why. */
   async function rows(): Promise<RankRow[]> {
     const mainWaits = await deps.mainWaits();
     const open = await deps.openThreads();
     const listed = await listedThreads(bb, open);
-    for (const threadId of open) if (!listed.has(threadId)) bb.log.warn(`${threadId} holds no rank: bb lists no such thread`);
-    const read = await mapAtOnce([...listed.values()], (thread) =>
-      rowOf(thread, mainWaits).catch((cause) => {
-        bb.log.warn(`${thread.id} holds no rank: it could not be read: ${String(cause)}`);
+    const unread = (threadId: string) => `${threadId} holds no rank`;
+    for (const threadId of open) if (!listed.has(threadId)) rankReads.failed(unread(threadId), "bb lists no such thread");
+    const read = await mapAtOnce([...listed.values()], async (thread) => {
+      try {
+        const row = await rowOf(thread, mainWaits);
+        rankReads.landed(unread(thread.id));
+        return row;
+      } catch (cause) {
+        rankReads.failed(unread(thread.id), cause);
         return null;
-      }),
-    );
+      }
+    });
     return read.filter((row) => row !== null);
   }
 
@@ -183,6 +189,7 @@ export function createRanks(bb: BbPluginApi, deps: RanksDeps) {
     },
   ];
 
+  const folderReads = repeatedRead(bb.log);
   /** Each folder an open task works in: its own worktree and each repo it linked. One that cannot be read is logged. */
   async function places(): Promise<Place[]> {
     const listed = await listedThreads(bb, await deps.openThreads());
@@ -190,14 +197,17 @@ export function createRanks(bb: BbPluginApi, deps: RanksDeps) {
       if (threadId === deps.chiefId()) return [];
       const task = await deps.readTask(threadId);
       if (!task) return [];
+      const unread = `${threadId}'s folders are not read for its rank`;
       if (!hostId || !path) {
-        bb.log.warn(`${threadId}'s folders are not read for its rank: its thread has no folder`);
+        folderReads.failed(unread, "its thread has no folder");
         return [];
       }
       const folders = await deps.foldersOf({ hostId, path }, task).catch((cause) => {
-        warnAwake(bb.log, `${threadId}'s folders are not read for its rank`, cause);
-        return [];
+        folderReads.failed(unread, cause);
+        return null;
       });
+      if (!folders) return [];
+      folderReads.landed(unread);
       return folders.map((folder) => ({ hostId, folder, threadId, swarm: task.part?.lead ?? (task.swarm ? threadId : "") }));
     });
     return found.flat();

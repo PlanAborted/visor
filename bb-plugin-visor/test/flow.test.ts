@@ -40,18 +40,10 @@ test("the flow reads every task that landed in the window, open or closed, and n
     // Closed after it landed: only the index of every task holds it.
     thr_closed: taskSchema.parse({ phases: phases(["building", now - 300], ["landed", now - 100]) }),
     thr_open: taskSchema.parse({ phases: phases(["building", now - 50]) }),
-    // Its thread was deleted from bb: no project to count it in, and the rest is still read.
-    thr_deleted: taskSchema.parse({ phases: phases(["building", now - 300], ["landed", now - 100]) }),
   };
   const asked: string[] = [];
   const bb = {
     sdk: {
-      threads: {
-        get: async ({ threadId }: { threadId: string }) => {
-          if (threadId === "thr_deleted") throw new Error("Thread thr_deleted not found");
-          return { id: threadId, projectId: "proj_cs" };
-        },
-      },
       projects: { list: async () => [{ id: "proj_cs", name: "Orbit", sources: [{ hostId: "host_1", path: "/a" }, { hostId: "host_2", path: "/b" }] }] },
     },
     log: { warn: () => undefined },
@@ -63,7 +55,7 @@ test("the flow reads every task that landed in the window, open or closed, and n
       return { waits: [{ start: now - 250, got: now - 200, folder: "/w/thr_closed-1/orbit" }] };
     },
   } as never;
-  const flow = createFlow(bb, { host, wholeTasks: async () => Object.entries(tasks).map(([threadId, task]) => ({ threadId, task })) });
+  const flow = createFlow(bb, { host, wholeTasks: async () => Object.entries(tasks).map(([threadId, task]) => ({ threadId, task, thread: { id: threadId, projectId: "proj_cs" } as never })) });
   const read = await flow.read(now);
   assert.deepEqual(read, {
     projects: [{ projectId: "proj_cs", tasks: 1, parts: { building: 150, user: 0, others: 0, slot: 50, landing: 0, stops: 0 }, median: 200 }],

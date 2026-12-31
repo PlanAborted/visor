@@ -3,11 +3,10 @@
 // nothing waits it says so, with what comes next and the last 7 days, and where that is not known it says that. Its
 // address opens the two pages behind it: /since, what went on since the user left, and /week, the last 7 days.
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { experimental_useProviders as useProviders, experimental_useSidebarThreads as useSidebarThreads, useBbNavigate, useRpc, type PluginNavPanelProps } from "@get-bb/plugin-sdk/app";
+import { experimental_useProviders as useProviders, experimental_useSidebarThreads as useSidebarThreads, useBbNavigate, type PluginNavPanelProps } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import type { rpcContract } from "../server";
 import { count, RANKS_CHANGED, TASKS_CHANGED, type Overview } from "../model";
 import { lastRead, lostWhy, NOT_KNOWN } from "../read/blind";
 import { faultsOf, type Fault } from "../read/faults";
@@ -28,6 +27,7 @@ import { createOverviewCache, type OverviewCache } from "./cache";
 import { useBeside, useChief, useFirstBecause, useTaskRows, useWaits, type TaskRow, type WaitsEntry } from "./chief";
 import { useMinute, usePeople, useRecords, useStands, type Read, type RecordsRead } from "./data";
 import { FirstRead, ReadFailed, WithAsOf } from "./frame";
+import { ask } from "./ask";
 import { outage, type Stands } from "./outage";
 import { useLive } from "./live";
 import { useKeptPlace, useWayBack } from "./route";
@@ -46,14 +46,14 @@ const HomePart = { since: "since", week: "week" } as const;
 const OVERVIEW_READ_MS = 60_000;
 
 let overviewCache: OverviewCache | null = null;
-function overviewCacheOver(rpc: ReturnType<typeof useRpc<typeof rpcContract>>): OverviewCache {
-  overviewCache ??= createOverviewCache(() => outage.read(() => rpc.call("overview_get", null)));
+function overviewCacheOver(): OverviewCache {
+  overviewCache ??= createOverviewCache(() => outage.read((signal) => ask("overview_get", null, signal)));
   return overviewCache;
 }
 
 /** What the Overview reads past the tasks, read anew at each visit, when a task or the order changes, and each minute, one read at a time. A press asks after the answer on its way, which can be from before what made the user press. */
 function useOverview(): { overview: Read<Overview>; reload: () => void } {
-  const cache = overviewCacheOver(useRpc<typeof rpcContract>());
+  const cache = overviewCacheOver();
   const { overview, failed } = useSyncExternalStore(cache.subscribe, cache.get);
   useEffect(() => {
     cache.came();

@@ -26,11 +26,11 @@ export function useLive(channels: readonly string[], read: () => void, heard: (p
  * Reads for one reader that asks more than once: while bb gives no answer, only the last read goes on asking, and none
  * does once the reader is gone. An answer older than the one that landed is dropped, and its read never settles.
  */
-export function useLastRead(): <T>(call: () => Promise<T>) => Promise<T> {
+export function useLastRead(): <T>(call: (signal: AbortSignal) => Promise<T>) => Promise<T> {
   const last = useRef(0);
   const landed = useRef(0);
   useEffect(() => () => void (last.current += 1), []);
-  return useCallback(<T>(call: () => Promise<T>) => {
+  return useCallback(<T>(call: (signal: AbortSignal) => Promise<T>) => {
     const mine = ++last.current;
     return new Promise<T>((resolve, reject) => {
       const land = (settle: () => void) => {
@@ -38,7 +38,7 @@ export function useLastRead(): <T>(call: () => Promise<T>) => Promise<T> {
         landed.current = mine;
         settle();
       };
-      outage.read(call, () => mine === last.current).then((answer) => land(() => resolve(answer)), (cause: unknown) => land(() => reject(cause)));
+      outage.readSmall(call, () => mine === last.current).then((answer) => land(() => resolve(answer)), (cause: unknown) => land(() => reject(cause)));
     });
   }, []);
 }

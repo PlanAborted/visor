@@ -44,17 +44,11 @@ export function createOverview(bb: BbPluginApi, deps: OverviewDeps) {
     const since = now - WEEK_MS;
     const open = new Set(await deps.openThreads());
     const done: DoneTask[] = [];
-    for (const { threadId, task } of await deps.wholeTasks()) {
+    for (const { threadId, task, thread } of await deps.wholeTasks()) {
       const last = task.phases.at(-1);
       if (!last || last.at < since) continue;
       const landed = [...task.phases].reverse().find((each) => each.phase === "landed");
       if (!(landed && landed.at >= since) && open.has(threadId)) continue;
-      // A thread deleted from bb keeps its stored task, but no title or project to draw it by.
-      const thread = await bb.sdk.threads.get({ threadId }).catch((cause) => {
-        bb.log.warn(`${threadId} is left out of the overview's week: its thread could not be read: ${String(cause)}`);
-        return null;
-      });
-      if (!thread) continue;
       const end = landed && landed.at >= since ? landed.at : thread.archivedAt;
       if (end == null || end < since) continue;
       done.push({

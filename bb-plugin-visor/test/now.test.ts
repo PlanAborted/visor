@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
-import { NOW_CHANGED, taskSchema } from "../model/index.js";
+import { NOW_CHANGED, TurnState, taskSchema } from "../model/index.js";
 import { countedNow, foldEvent, longNowOf, nowAt, nowOf, runsSaid, startFold, type ThreadEvent, liveLineOf } from "../read/now.js";
 import type { Move } from "../read/move.js";
 import { atStep } from "../read/row.js";
@@ -58,6 +58,22 @@ test("a fold keeps the seq of the last event it folded, for the next read to ask
   for (const event of EVENTS.slice(0, 40)) foldEvent(fold, event);
   assert.equal(fold.seq, EVENTS[39]!.seq);
   assert.equal(nowOf(fold).turn, "running");
+});
+
+test("the turn that runs is named by its start, else by what it starts, and none is at rest", () => {
+  const of = (seq: number, type: string, turnId: string, item?: { type: string; id: string }): ThreadEvent => ({ seq, type, createdAt: seq, scope: { kind: "turn", turnId }, ...(item ? { data: { item } } : {}) });
+  const fold = startFold();
+  foldEvent(fold, of(1, "turn/started", "t1"));
+  assert.equal(nowOf(fold).turnId, "t1");
+  foldEvent(fold, of(2, "turn/completed", "t1"));
+  assert.equal(nowOf(fold).turnId, null);
+  foldEvent(fold, of(3, "turn/started", "t2"));
+  // The end of a command that t1 left in the background is t1's own event.
+  foldEvent(fold, of(4, "item/backgroundTask/completed", "t1", { type: "backgroundTask", id: "job" }));
+  assert.equal(nowOf(fold).turnId, "t2");
+  const late = { ...startFold(), turn: TurnState.running };
+  foldEvent(late, of(5, "item/started", "t3", { type: "commandExecution", id: "c" }));
+  assert.equal(nowOf(late).turnId, "t3");
 });
 
 /** A fake bb serving these stored events, oldest first, and the thread's status. */

@@ -534,6 +534,21 @@ const quietOf = (tools, on) => tools.trial('the tool calls of a chat', on, async
   if (!(await until(async () => (await inFold.count()) > 0))) fault('a press on the folded turn opens no tool call');
 }, { holds: ['calls'], timeout: TRIAL_MS, set: async () => [`/plugins/visor/task/${tools.thread(on)}/chat`] });
 
+/** A reply stays in the chat once a turn that no message began calls a tool, and that turn hides its own lines before a call. */
+const wakesIn = (tools, on) => tools.trial('a turn that begins by itself', on, async (page, fault) => {
+  const { bb, thread } = tools;
+  // The last of each: the other width told the same thread, and bb keeps the last line of a turn it stopped in view.
+  const line = (text) => page.locator('[data-timeline-row-id]').filter({ hasText: text }).last();
+  const last = line('Two prices moved. I look at why.');
+  const before = await last.getAttribute('data-timeline-row-id', { timeout: LOOK_MS }).catch(() => null);
+  await bb('thread', 'tell', thread(on), 'Check the prices and tell me what they say.');
+  if (!(await until(async () => (await last.count()) > 0 && (await last.getAttribute('data-timeline-row-id')) !== before && !(await last.isVisible()), SCENE_MS))) fault('the turn that runs shows a line it said before a call');
+  if (await line('The check ended. I open what it wrote.').isVisible()) fault('the turn that runs shows its first line');
+  if (!(await line('The price check runs. I read it when it ends.').isVisible())) fault('the reply of the turn before it is hidden');
+  // Another walk's sheet of this sample says that Claude rests.
+  await bb('thread', 'stop', thread(on));
+}, { timeout: TRIAL_MS, set: async () => [`/plugins/visor/task/${tools.thread(on)}/chat`] });
+
 /** A reply with the block of how Claude got there: folded under it, with the wrong turn in view, and a reply with none. */
 const storyIn = (tools, on) => tools.trial('how Claude got to a reply', on, async (page, fault) => {
   const { bb, hit, thread } = tools;
@@ -951,6 +966,7 @@ export const screens = {
       () => quietOf(tools, 'day-tips'),
       // It gives the session a turn, so on a sample whose page may show one: 'accepted, no draft yet' must stay at rest.
       () => storyIn(tools, 'every step done, no report'),
+      () => wakesIn(tools, 'every step done, no report'),
       () => tabsOf(tools, 'accepted, no draft yet'),
       () => wholeOf(tools, 'day-tips'),
       () => showOf(tools, 'the answer is not written'),

@@ -152,3 +152,36 @@ test("a slot read that failed is said to the page, and its next try reads again"
   fails = false;
   assert.deepEqual(await ranks.handlers.slot_waits(), []);
 });
+
+test("a task whose folder is gone is logged once however often the order is written, and again once its folder came back and went", async () => {
+  const lines: string[] = [];
+  let gone = true;
+  const bb = {
+    storage: { kv: { get: async () => undefined, set: async () => undefined } },
+    realtime: { publish: () => undefined },
+    log: { info: () => undefined, warn: (line: string) => void lines.push(line) },
+    background: { schedule: () => undefined },
+    sdk: { threads: listing({ get: async ({ threadId }: { threadId: string }) => ({ id: threadId, archivedAt: null, createdAt: 1 }) }) },
+  } as unknown as BbPluginApi;
+  const ranks = createRanks(bb, {
+    readTask: async () => taskSchema.parse({}),
+    openThreads: async () => ["thr_a"],
+    chiefId: () => null,
+    mainWaits: async () => new Map(),
+    host: { call: async () => ({}) } as never,
+    heavySuite: async () => "heavy-suite",
+    foldersOf: async () => {
+      if (gone) throw new Error("no such folder");
+      return ["/a"];
+    },
+    changed: () => undefined,
+    notifyChief: async () => undefined,
+  });
+  for (let write = 0; write < 5; write += 1) await ranks.republish();
+  assert.deepEqual(lines, ["thr_a's folders are not read for its rank: Error: no such folder"]);
+  gone = false;
+  await ranks.republish();
+  gone = true;
+  await ranks.republish();
+  assert.equal(lines.length, 2);
+});

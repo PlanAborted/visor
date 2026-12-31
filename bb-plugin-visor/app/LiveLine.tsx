@@ -8,7 +8,7 @@ import { chatAsksOf } from "../read/beside";
 import { countedNow, liveLineOf } from "../read/now";
 import { clockedFor, clockStep, lastedFor } from "../read/time";
 import { useChief, useRowSaid } from "./chief";
-import { useClock, useMove, useNow, useTask, useThreadState } from "./data";
+import { useClock, useMove, useTask, useThreadState, type NowRead } from "./data";
 import { Mark, sheetInk, sheetType, space } from "./ui";
 
 // No slot of bb's reaches its own sign or rows (experimental_timelineRenderer draws the body of a plugin's own rows alone), so this
@@ -32,7 +32,7 @@ function placeOf(list: Element): Element | null {
   return null;
 }
 
-interface Chat {
+export interface Chat {
   threadId: string;
   host: Element;
 }
@@ -58,7 +58,7 @@ function chatsOf(): Chat[] {
 const same = (before: readonly Chat[], now: readonly Chat[]) => before.length === now.length && before.every((chat, index) => chat.host === now[index]!.host && chat.threadId === now[index]!.threadId);
 
 /** The chats the page shows now, looked for again at most once a frame as bb changes the page. */
-function useChats(): Chat[] {
+export function useChats(): Chat[] {
   const [chats, setChats] = useState<Chat[]>([]);
   useEffect(() => {
     let asked = 0;
@@ -79,8 +79,7 @@ function useChats(): Chat[] {
   return chats;
 }
 
-function LiveLine({ threadId }: { threadId: string }) {
-  const { now: read, failed } = useNow(threadId, true);
+export function LiveLine({ threadId, host, read: { now: read, failed } }: Chat & { read: NowRead }) {
   const { background, pending } = useThreadState(threadId);
   const task = useTask(threadId);
   const move = useMove(threadId, task);
@@ -94,7 +93,7 @@ function LiveLine({ threadId }: { threadId: string }) {
   const line = liveLineOf(now, asks && { ...asks, card: pending }, at);
   if (!line) return null;
   const time = line.since === null ? null : (line.waits ? lastedFor : clockedFor)(at - line.since);
-  return (
+  return createPortal(
     <div className={cn("flex", space.gap[2], space.py[2])}>
       <Mark name={line.waits ? "waits" : "thinks"} />
       {/* A turn that runs keeps the room of the longest line, so the next takes its place and nothing moves. */}
@@ -102,10 +101,7 @@ function LiveLine({ threadId }: { threadId: string }) {
         <div className="line-clamp-3">{line.text}</div>
         <div className={cn("tabular-nums", sheetType.small)}>{[time, line.notYours ? "nothing for you to do" : null].filter(Boolean).join(", ")}</div>
       </div>
-    </div>
+    </div>,
+    host,
   );
-}
-
-export function LiveLines() {
-  return useChats().map(({ threadId, host }) => createPortal(<LiveLine threadId={threadId} />, host, threadId));
 }

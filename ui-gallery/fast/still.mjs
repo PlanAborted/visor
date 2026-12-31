@@ -12,7 +12,7 @@ const STILL_MS = 15000;
 /**
  * In the page, before its own scripts: window.onItsWay() names what can still change what is drawn, within `soon` ms or
  * as it lands: a timer or an interval's first tick (each until the frame after it ran), a fetch past the plugin's own
- * reads (window.reads counts those), an image, and an animation. A lazy image out of view never lands, so none counts.
+ * reads (window.reads counts those in flight, by method), an image, and an animation. A lazy image out of view never lands, so none counts.
  * window.passSeconds(n) runs what the page does each few seconds as often as n seconds would, at once, for a scene that needs a long wait.
  */
 export function watchPage(soon) {
@@ -20,6 +20,7 @@ export function watchPage(soon) {
   const everySo = new Map();
   const waiting = new Set();
   let fetches = 0;
+  window.reads = {};
   const { setTimeout: set, clearTimeout: clear, setInterval: every, clearInterval: stop, fetch: read } = window;
   const counted = (start) => (run, ms = 0, ...args) => {
     const id = start((...given) => {
@@ -40,7 +41,13 @@ export function watchPage(soon) {
   window.clearInterval = (id) => { waiting.delete(id); everySo.delete(id); stop(id); };
   window.fetch = (...asked) => {
     const answer = read(...asked);
-    if (String(asked[0]?.url ?? asked[0]).includes('/rpc/')) return answer;
+    const [, method] = /\/rpc\/([\w.]+)$/.exec(String(asked[0]?.url ?? asked[0])) ?? [];
+    if (method) {
+      window.reads[method] = (window.reads[method] ?? 0) + 1;
+      const read = () => requestAnimationFrame(() => { window.reads[method] -= 1; });
+      answer.then((given) => given.clone().arrayBuffer()).then(read, read);
+      return answer;
+    }
     fetches += 1;
     const landed = () => requestAnimationFrame(() => { fetches -= 1; });
     answer.then(landed, landed);

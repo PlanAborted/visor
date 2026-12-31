@@ -22,20 +22,29 @@ const STORED: Record<string, object> = {
   thr_orphan: taskSchema.parse({ phases: [from(9), landed(7)], part: part("thr_gone", "receipt") }),
   thr_unread: { ...taskSchema.parse({ phases: [from(9), landed(6)] }), part: { lead: 7 } },
   thr_alone: taskSchema.parse({ phases: [from(5), landed(1)] }),
+  thr_deleted: taskSchema.parse({ phases: [from(5), landed(1)] }),
 };
 const ARCHIVED: Record<string, number> = { thr_closed: NOW - HOUR };
 
+/** Each thread asked of bb on its own. */
+let asked: string[] = [];
+
 async function counted(t: Parameters<typeof workHost>[0]) {
+  asked = [];
+  const threadOf = (threadId: string) => ({ id: threadId, title: threadId, projectId: "proj_shop", archivedAt: ARCHIVED[threadId] ?? null });
   const { bb } = workHost(t, {
     sdk: {
-      threads: { get: async ({ threadId }: { threadId: string }) => ({ id: threadId, title: threadId, projectId: "proj_shop", archivedAt: ARCHIVED[threadId] ?? null }) },
+      threads: { list: async ({ threadIds = [] }: { threadIds?: readonly string[] }) => threadIds.filter((id) => id !== "thr_deleted").map(threadOf) },
       projects: { list: async () => [] },
     } as never,
   });
   for (const [threadId, task] of Object.entries(STORED)) await bb.storage.kv.set(`task:${threadId}`, task);
   await bb.storage.kv.set("index", Object.keys(STORED));
   const store = createStore(bb, {
-    projectOf: async () => null as never,
+    projectOf: async (threadId) => {
+      asked.push(threadId);
+      return null as never;
+    },
     runAs: async () => undefined,
     waitFactsChanged: async () => undefined,
     keysChanged: async () => undefined,
@@ -64,4 +73,12 @@ test("the flow counts a swarm once, with its lead's time from start to landing",
   const { bb, store } = await counted(t);
   const { projects } = await createFlow(bb, { host: {} as never, wholeTasks: store.wholeTasks }).read(NOW);
   assert.deepEqual(projects.map(({ tasks, median }) => [tasks, median]), [[2, 6 * HOUR]]);
+});
+
+test("a task whose thread bb deleted counts nowhere, and nothing asks bb for that thread", async (t) => {
+  const { store } = await counted(t);
+  const whole = await store.wholeTasks();
+  assert.deepEqual(whole.map(({ threadId, thread }) => [threadId, thread.projectId]), [["thr_lead", "proj_shop"], ["thr_alone", "proj_shop"]]);
+  assert.equal(asked.includes("thr_alone"), true);
+  assert.equal(asked.includes("thr_deleted"), false);
 });

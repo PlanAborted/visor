@@ -22,14 +22,9 @@ export function createFlow(bb: BbPluginApi, deps: FlowDeps) {
   async function read(now = Date.now()): Promise<Flow> {
     const since = now - FLOW_WINDOW_MS;
     const tasks: { threadId: string; projectId: string; phases: Phase[] }[] = [];
-    for (const { threadId, task } of await deps.wholeTasks()) {
+    for (const { threadId, task, thread } of await deps.wholeTasks()) {
       if (!task.phases.some((each) => each.phase === "landed" && each.at >= since)) continue;
-      // A thread deleted from bb keeps its stored task, but no project to count it in.
-      const thread = await bb.sdk.threads.get({ threadId }).catch((cause) => {
-        bb.log.warn(`${threadId} is left out of the flow: its thread could not be read: ${String(cause)}`);
-        return null;
-      });
-      if (thread) tasks.push({ threadId, projectId: thread.projectId, phases: task.phases });
+      tasks.push({ threadId, projectId: thread.projectId, phases: task.phases });
     }
     // The slot waits sit on each machine that holds a project's folder.
     const hostIds = new Set((await bb.sdk.projects.list()).flatMap((project) => project.sources.flatMap((source) => ("hostId" in source ? [source.hostId] : []))));

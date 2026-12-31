@@ -2,6 +2,7 @@
 // that takes one off, and the search that puts one from the workspace on the list.
 import { useRef, useState, type ReactNode } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
+import { ask } from "./ask";
 import type { rpcContract } from "../server";
 import type { SlackColleague, SlackPerson } from "../model";
 import { nameHolds } from "../read/slack";
@@ -100,8 +101,7 @@ const MOST_FOUND = 8;
 
 /** The workspace's people a name matches, each drawn as `row` says; read once while the search shows, never on each key typed. */
 export function WorkspaceFound({ words, skip, row }: { words: string; skip: ReadonlySet<string>; row: (person: SlackPerson, handle: string) => ReactNode }) {
-  const rpc = useRpc<typeof rpcContract>();
-  const workspace = useRead(() => rpc.call("slack_people", {}), [rpc]);
+  const workspace = useRead((signal) => ask("slack_people", {}, signal), []);
   return (
     <Reading read={workspace} what="The workspace's people">
       {(all) => {

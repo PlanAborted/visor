@@ -72,3 +72,16 @@ export function warnAwake(log: PluginLogger, what: string, cause: unknown): void
   if (cause instanceof CutBySleep) log.info(`${what}: ${cause.message}; the next run reads it again`);
   else log.warn(`${what}: ${String(cause)}`);
 }
+
+/** Logs a read that runs again and again: a failure once, until its cause is another or a read of the same thing lands. */
+export function repeatedRead(log: PluginLogger) {
+  const said = new Map<string, string>();
+  return {
+    failed(what: string, cause: unknown): void {
+      if (said.get(what) === String(cause)) return;
+      said.set(what, String(cause));
+      warnAwake(log, what, cause);
+    },
+    landed: (what: string): void => void said.delete(what),
+  };
+}

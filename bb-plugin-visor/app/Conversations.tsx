@@ -3,6 +3,7 @@
 // out on one press.
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
+import { ask } from "./ask";
 import type { rpcContract } from "../server";
 import { NOT_LISTED, SlackHow, type SlackColleague, type SlackPerson, type SlackTalkPost, type SlackTalkRow, type SlackTask, type SlackThreadPost } from "../model";
 import { pagePath, TASK_PAGE_PATH } from "../read/page";
@@ -91,7 +92,7 @@ function Thread({ channel, post, onSent }: { channel: string; post: SlackTalkPos
   const task = post.route?.task ?? null;
   // An answer through a closed task would post to Slack, then fail on bb's refusal to tell its session.
   const closed = useTaskClosed(task?.threadId ?? null);
-  const [read, again] = useReadAgain(() => rpc.call("slack_thread", { thread }), [rpc, thread]);
+  const [read, again] = useReadAgain((signal) => ask("slack_thread", { thread }, signal), [thread]);
   const send = async (text: string) => {
     if (task) await rpc.call("outgoing_write", { threadId: task.threadId, channel, thread: post.ts, person: null, text });
     else await rpc.call("slack_write", { thread, channel: null, person: null, text });
@@ -187,7 +188,7 @@ export function TalkSheet({ talk, people, save }: { talk: SlackTalkRow; people: 
   const rpc = useRpc<typeof rpcContract>();
   const now = useMinute();
   // A move, a message sent or a change of the people list reads the conversation again.
-  const [read, again] = useReadAgain(() => rpc.call("slack_conversation", { channel: talk.channel }), [rpc, talk.channel]);
+  const [read, again] = useReadAgain((signal) => ask("slack_conversation", { channel: talk.channel }, signal), [talk.channel]);
   const keep = thenAgain(save, again);
   // Who wrote stays known while a later read fails: what is typed of them would go with their fields.
   const [author, setAuthor] = useState<string | null>(null);
@@ -234,8 +235,7 @@ export function TalkSheet({ talk, people, save }: { talk: SlackTalkRow; people: 
 }
 
 const useTaskPosts = (threadId: string, channel: string) => {
-  const rpc = useRpc<typeof rpcContract>();
-  return useReadAgain(() => rpc.call("slack_task_conversation", { threadId, channel }), [rpc, threadId, channel]);
+  return useReadAgain((signal) => ask("slack_task_conversation", { threadId, channel }, signal), [threadId, channel]);
 };
 
 /** The posts of a conversation that went to one task, oldest first, each under the posts right before it, in quiet ink. */
@@ -328,8 +328,7 @@ export function NewTalkSheet({ person, threadId = null, onSent }: { person: Slac
 
 /** The first message to someone the people list does not hold: the workspace names them. */
 function FirstToStranger({ id, onSent }: { id: string; onSent: () => void }) {
-  const rpc = useRpc<typeof rpcContract>();
-  const workspace = useRead(() => rpc.call("slack_people", {}), [rpc]);
+  const workspace = useRead((signal) => ask("slack_people", {}, signal), []);
   const person = workspace.at === "ready" ? workspace.data.find((each) => each.id === id) : undefined;
   if (person) return <NewTalkSheet person={person} onSent={onSent} />;
   return <Sheet calm quiet={["A new message"]} question="Who it goes to" proof={<Reading read={workspace} what="The workspace's people">{() => <EmptyState>No one in the workspace has this address.</EmptyState>}</Reading>} bar={null} />;

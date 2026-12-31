@@ -5,14 +5,14 @@ import type { PageSource } from "./ui";
 
 const FILES = "/thread-storage/files/";
 
-const answered = async (address: string): Promise<Response> => {
-  const answer = await fetch(address);
-  if (!answer.ok) throw new Error(`bb answered ${answer.status} for ${address}`);
+const answered = async (address: string, signal: AbortSignal): Promise<Response> => {
+  const answer = await fetch(address, { signal });
+  if (!answer.ok) throw Object.assign(new Error(`bb answered ${answer.status} for ${address}`), { status: answer.status });
   return answer;
 };
 
-const asData = async (address: string, kind = ""): Promise<string> => {
-  const file = await (await answered(address)).blob();
+const asData = async (address: string, signal: AbortSignal, kind = ""): Promise<string> => {
+  const file = await (await answered(address, signal)).blob();
   if (!file.type.startsWith(kind)) throw new Error(`${address} is ${file.type}, not ${kind}`);
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -27,7 +27,7 @@ const unquoted = (family: string) => family.trim().replace(/^["']|["']$/g, "");
 /** The face of bb's text font that holds the Latin letters, by its range: the others are for scripts no mockup is written in. */
 const LATIN = /^(?:U\+0+-0*FF\b|$)/i;
 
-async function textFont(): Promise<string> {
+async function textFont(signal: AbortSignal): Promise<string> {
   const family = unquoted(getComputedStyle(document.documentElement).getPropertyValue("--font-sans").split(",")[0] ?? "");
   const faces = [...document.styleSheets].flatMap((sheet) => {
     // The browser refuses to read a sheet of another site.
@@ -38,7 +38,7 @@ async function textFont(): Promise<string> {
     const [, address] = /url\(\s*["']?([^"')]+)/.exec(style.getPropertyValue("src")) ?? [];
     if (!address) return "";
     const kept = ["font-style", "font-weight"].map((name) => `${name}:${style.getPropertyValue(name) || "normal"};`).join("");
-    return `@font-face{font-family:"${family}";${kept}src:url("${await asData(new URL(address, parentStyleSheet?.href ?? document.baseURI).href)}")}`;
+    return `@font-face{font-family:"${family}";${kept}src:url("${await asData(new URL(address, parentStyleSheet?.href ?? document.baseURI).href, signal)}")}`;
   }))).join("");
 }
 
@@ -85,9 +85,9 @@ export async function withPictures(html: string, base: string, load: (address: s
   return named(html, (address) => read.get(address));
 }
 
-export async function readMockup(threadId: string, file: string): Promise<PageSource> {
+export async function readMockup(threadId: string, file: string, signal: AbortSignal): Promise<PageSource> {
   const base = new URL(`/api/v1/threads/${threadId}${FILES}${file.split("/").map(encodeURIComponent).join("/")}`, window.location.href).href;
   // Without its font the page stands in the browser's own, whole.
-  const [html, fonts] = await Promise.all([answered(base).then((answer) => answer.text()), textFont().catch(() => "")]);
-  return { html: await withPictures(html, base, (address) => asData(address, "image/")), base, css: fonts + KIT };
+  const [html, fonts] = await Promise.all([answered(base, signal).then((answer) => answer.text()), textFont(signal).catch(() => "")]);
+  return { html: await withPictures(html, base, (address) => asData(address, signal, "image/")), base, css: fonts + KIT };
 }

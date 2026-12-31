@@ -5,6 +5,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import { cn } from "@/lib/utils";
+import { ask } from "./ask";
 import type { rpcContract } from "../server";
 import { changeKey, count, type ChangeNote, type ChangeState, type Chapter, type Task } from "../model";
 import { lineSaid, NOTES_FOLLOW, notesWay, NotesWay } from "../read/notes";
@@ -50,7 +51,6 @@ function useRemoveNote(threadId: string): { remove: (id: string) => void; error:
 
 /** One file's lines. The whole file is read beside its patch, so bb can open the lines around a change; the patch does not wait for it. */
 function Lines({ threadId, file, wrap, state, chosen, onLine }: { threadId: string; file: OpenFile; wrap: boolean; state: Read<ChangeState>; chosen: DiffLine | null; onLine: ((line: DiffLine) => void) | null }) {
-  const rpc = useRpc<typeof rpcContract>();
   const compact = useIsCompactViewport();
   const roots = usePathRoots(threadId);
   // A cited path names a linked repo's file with the repo's name first.
@@ -58,7 +58,7 @@ function Lines({ threadId, file, wrap, state, chosen, onLine }: { threadId: stri
   const sides = bothSides(file.patch);
   const { was, now } = sides ?? { was: null, now: null };
   // The two sides stand with the patch they were read for: beside another one, their lines are not its lines.
-  const whole = useRead(async () => (was && now ? { patch: file.patch, ...(await rpc.call("file_sides", { threadId, path: file.root, was, now })) } : null), [rpc, threadId, file.root, file.patch, was, now]);
+  const whole = useRead(async (signal) => (was && now ? { patch: file.patch, ...(await ask("file_sides", { threadId, path: file.root, was, now }, signal)) } : null), [threadId, file.root, file.patch, was, now]);
   const contents = whole.at === "ready" && whole.data?.patch === file.patch && sides ? { old: { path: sides.was, content: whole.data.was }, new: { path: sides.now, content: whole.data.now } } : null;
   const { remove, error } = useRemoveNote(threadId);
   return (

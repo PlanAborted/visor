@@ -1,8 +1,8 @@
 // The parts of an answer that its sheet draws while it waits and once it is over: its mockups and pictures, and its draft or report whole.
 import { useState } from "react";
-import { experimental_FilePreview as FilePreview, useBbNavigate, useRpc, type PluginFileOpenerProps } from "@get-bb/plugin-sdk/app";
+import { experimental_FilePreview as FilePreview, useBbNavigate, type PluginFileOpenerProps } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
-import type { rpcContract } from "../server";
+import { ask } from "./ask";
 import type { AnswerArtifact } from "../model";
 import { useRead } from "./data";
 import { Reading, ReadFailed } from "./frame";
@@ -50,7 +50,7 @@ function Mockups({ threadId, artifact }: { threadId: string; artifact: AnswerArt
 
 function Mockup({ threadId, mockup: { file, caption } }: { threadId: string; mockup: AnswerArtifact["body"]["mockups"][number] }) {
   const navigate = useBbNavigate();
-  const read = useRead(() => readMockup(threadId, file), [threadId, file]);
+  const read = useRead((signal) => readMockup(threadId, file, signal), [threadId, file]);
   const press = ui.useAct();
   const open = async () => {
     if (!navigate.experimental_openFilePreview({ target: { kind: "thread-storage", threadId, path: file }, location: null, opener: MOCKUP_OPENER })) throw new Error("bb did not open the mockup.");
@@ -78,14 +78,13 @@ export function MockupTab({ path, source: { threadId }, Original }: PluginFileOp
 }
 
 function MockupAtSize({ threadId, file }: { threadId: string; file: string }) {
-  const read = useRead(() => readMockup(threadId, file), [threadId, file]);
+  const read = useRead((signal) => readMockup(threadId, file, signal), [threadId, file]);
   return <Reading read={read} what="The mockup">{(source) => <ui.PageAtSize title={file} source={source} />}</Reading>;
 }
 
 /** The draft or the report, a Markdown file in the thread's storage folder, drawn whole by bb's own renderer. */
 export function Document({ threadId, of = "answer" }: { threadId: string; of?: "answer" | "built" }) {
-  const rpc = useRpc<typeof rpcContract>();
-  const read = useRead(() => rpc.call("answer_document", { threadId, of }), [rpc, threadId, of]);
+  const read = useRead((signal) => ask("answer_document", { threadId, of }, signal), [threadId, of]);
   return <Reading read={read} what="The document">{(document) => <DocumentText threadId={threadId} read={document} />}</Reading>;
 }
 

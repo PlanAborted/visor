@@ -116,14 +116,15 @@ test("a main check whose job ended with no exit keeps the last health, and the n
     sdk: {
       threads: listing({
         interactions: { list: async () => [] },
-        get: async ({ threadId }: { threadId: string }) => ({ id: threadId, title: threadId, projectId: "proj_shop", environmentId: "env_fix", parentThreadId: threadId === CHIEF ? null : CHIEF, status: "idle", archivedAt: null, createdAt: 0 }),
+        get: async ({ threadId }: { threadId: string }) => ({ id: threadId, title: threadId, projectId: "proj_shop", environmentId: threadId === "thr_gone" ? "env_gone" : "env_fix", parentThreadId: threadId === CHIEF ? null : CHIEF, status: "idle", archivedAt: null, createdAt: 0 }),
       }),
-      environments: { get: async ({ environmentId }: { environmentId: string }) => ({ id: environmentId, hostId: "host_1", path: worktree }) },
+      environments: { get: async ({ environmentId }: { environmentId: string }) => ({ id: environmentId, hostId: "host_1", path: environmentId === "env_gone" ? join(dir, "gone") : worktree }) },
       projects: { list: async () => [{ id: "proj_shop", name: "shop", sources: [{ type: "local_path", hostId: "host_1", path: checkout }] }] },
     } as never,
   });
   await bb.storage.kv.set("chief", { threadId: CHIEF });
-  await bb.storage.kv.set("index", [FIX]);
+  await bb.storage.kv.set("index", [FIX, "thr_gone"]);
+  await bb.storage.kv.set("task:thr_gone", taskSchema.parse({ steps: [{ title: "Do it", owner: "claude" }] }));
   await bb.storage.kv.set(`task:${FIX}`, taskSchema.parse({ steps: [{ title: "Do it", owner: "claude" }] }));
   await plugin(bb);
   const health = () => bb.storage.kv.get(`main:${checkout}`);
@@ -137,6 +138,8 @@ test("a main check whose job ended with no exit keeps the last health, and the n
   assert.equal(checked, 3);
   // Each lost or ended job's scratch worktree is gone: the checkout and the task's worktree are left.
   assert.equal(git(checkout, "worktree", "list", "--porcelain").split("\n").filter((line) => line.startsWith("worktree ")).length, 2);
+  const unread = harness.logEntries.filter(({ message }) => message.startsWith("thr_gone's repos are not read"));
+  assert.equal(unread.length, 1, "a worktree that is gone is said once over the two reads");
 });
 
 /** A main checkout cloned from shop while shop's main was red, with a task worktree; shop's main then turns green. */

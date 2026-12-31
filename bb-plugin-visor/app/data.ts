@@ -9,7 +9,6 @@ import {
   useSdk,
 } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
-import type { z } from "zod";
 import { DEFERRALS_CHANGED, NOW_CHANGED, RANKS_CHANGED, RECORDS_CHANGED, SLACK_CHANGED, SLOTS_CHANGED, TASKS_CHANGED, TURNS_CHANGED, itemKey, type DecisionRecord, type Now, type Ranked, type SlackColleague, type SlackTalkRow, type Task, type TaskSlotWait, type TurnWait } from "../model";
 import { moveOf, threadStateOf, type Move, type ThreadState } from "../read/move";
 import { onChiefsCard } from "../read/decided";
@@ -17,6 +16,7 @@ import { PagePart, pagePath, TASK_PAGE_PATH } from "../read/page";
 import { openState, sentFor } from "../read/queue";
 import { clockStep } from "../read/time";
 import { createDeferralsCache, createKept, createKeptReads, createRanksCache, createTaskCache, createWaitsCache, type CopyCache, type DeferralsCache, type DeferralsState, type KeptState, type RanksCache, type TaskCache, type WaitsCache, type WaitsState } from "./cache";
+import { ask, type Answer, type Input, type Method } from "./ask";
 import { useLastRead, useLive } from "./live";
 import { outage, type Stands } from "./outage";
 import { useChief, useRowSaid } from "./chief";
@@ -41,6 +41,12 @@ export function showsResult<Copy extends Result>(rpc: Rpc, copy: Copy): Copy {
   return copy;
 }
 
+/** Reads a copy the list draws while bb's connection is out, when its signals cannot arrive. */
+export function readWhileOut<Copy extends { changed: () => void }>(copy: Copy): Copy {
+  outage.onOut(copy.changed);
+  return copy;
+}
+
 // The signals of what an act changed come on bb's socket, and its answer by HTTP, in no fixed order. A small read there and
 // back gives them the time to arrive, so the reads they start are among those the act waits for.
 endActsWith(() => {
@@ -59,8 +65,9 @@ let taskCache: TaskCache | null = null;
 
 function taskCacheOver(rpc: Rpc): TaskCache {
   if (taskCache === null) {
-    taskCache = showsResult(rpc, createTaskCache({ one: (threadId) => outage.read(() => rpc.call("task_get", { threadId })), all: () => outage.tasks(() => rpc.call("tasks_all", null)) }));
-    outage.onReturn(taskCache.returned);
+    taskCache = showsResult(rpc, createTaskCache({ one: (threadId) => outage.readSmall((signal) => ask("task_get", { threadId }, signal)), all: () => outage.tasks((signal) => ask("tasks_all", null, signal)) }));
+    const cache = taskCache;
+    outage.onTasksDue((returned) => (returned ? cache.returned() : cache.readAll(true)));
   }
   return taskCache;
 }
@@ -69,7 +76,7 @@ function useTaskCache(): TaskCache {
   return taskCacheOver(useRpc<typeof rpcContract>());
 }
 
-/** On the return of the connection the cache reads every copy again by itself (outage.onReturn). */
+/** On the return of the connection the cache reads every copy again by itself (outage.onTasksDue). */
 const readByCache = () => {};
 function useTaskChanges(cache: TaskCache): void {
   useLive([TASKS_CHANGED], readByCache, (payload) => cache.changed((payload as { threadId: string }).threadId));
@@ -136,14 +143,14 @@ export function useStands(): { stands: Stands; retry: () => void } {
 let slotWaitsCache: WaitsCache<TaskSlotWait> | null = null;
 let turnWaitsCache: WaitsCache<TurnWait> | null = null;
 
-function slotWaitsCacheOver(rpc: Rpc): WaitsCache<TaskSlotWait> {
-  slotWaitsCache ??= createWaitsCache(() => outage.read(() => rpc.call("slot_waits", null)));
+function slotWaitsCacheOver(): WaitsCache<TaskSlotWait> {
+  slotWaitsCache ??= readWhileOut(createWaitsCache(() => outage.readSmall((signal) => ask("slot_waits", null, signal))));
   return slotWaitsCache;
 }
 
 /** Each task that waits for a heavy-suite slot, from the window's one copy, read again when the server's read finds other waits. */
 export function useSlotWaits(): WaitsState<TaskSlotWait> & { retry: () => void } {
-  const cache = slotWaitsCacheOver(useRpc<typeof rpcContract>());
+  const cache = slotWaitsCacheOver();
   const state = useSyncExternalStore(cache.subscribe, cache.get);
   useEffect(() => cache.read(), [cache]);
   useLive([SLOTS_CHANGED], cache.changed);
@@ -151,8 +158,8 @@ export function useSlotWaits(): WaitsState<TaskSlotWait> & { retry: () => void }
   return useMemo(() => ({ ...state, retry }), [state, retry]);
 }
 
-function turnWaitsCacheOver(rpc: Rpc): WaitsCache<TurnWait> {
-  turnWaitsCache ??= createWaitsCache(() => outage.read(() => rpc.call("turn_waits", null)));
+function turnWaitsCacheOver(): WaitsCache<TurnWait> {
+  turnWaitsCache ??= createWaitsCache(() => outage.readSmall((signal) => ask("turn_waits", null, signal)));
   return turnWaitsCache;
 }
 
@@ -161,7 +168,7 @@ function turnWaitsCacheOver(rpc: Rpc): WaitsCache<TurnWait> {
  * more: the reason and the time are read again on each such push. Until they come, the row says what bb pushed.
  */
 export function useTurnWaits(): ReadonlyMap<string, TurnWait> {
-  const cache = turnWaitsCacheOver(useRpc<typeof rpcContract>());
+  const cache = turnWaitsCacheOver();
   const { threads } = useSidebarThreads();
   const held = threads
     .filter((thread) => thread.status === FAILED || thread.queuedWork === "waiting")
@@ -231,13 +238,13 @@ export type Read<T> = { at: "loading" } | { at: "failed"; why: string; retry: ()
  * Read once, and again when a value in deps changes, as useEffect does: the lint checks deps against the call
  * (.oxlintrc.json). An answer that arrives after deps changed, or after the pane closed, is dropped.
  */
-export function useRead<T>(call: () => Promise<T>, deps: DependencyList): Read<T> {
+export function useRead<T>(call: (signal: AbortSignal) => Promise<T>, deps: DependencyList): Read<T> {
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- deps are the caller's, checked at each call
   return useReadAgain(call, deps)[0];
 }
 
 /** The same, with the press that reads again: what was read stays in view until the new answer lands. */
-export function useReadAgain<T>(call: () => Promise<T>, deps: DependencyList): [Read<T>, () => void] {
+export function useReadAgain<T>(call: (signal: AbortSignal) => Promise<T>, deps: DependencyList): [Read<T>, () => void] {
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- deps are the caller's, checked at each call
   const read$ = useCallback(call, deps);
   const [attempt, setAttempt] = useState(0);
@@ -260,11 +267,6 @@ export function useReadAgain<T>(call: () => Promise<T>, deps: DependencyList): [
   return [read.at === "failed" ? { ...read, retry } : read, again];
 }
 
-type Contract = typeof rpcContract;
-type Method = keyof Contract & string;
-type Input<M extends Method> = z.input<Contract[M]["input"]>;
-type Answer<M extends Method> = z.output<Contract[M]["output"]>;
-
 let keptReads: ReturnType<typeof createKeptReads> | null = null;
 function keptReadsOver(rpc: Rpc): ReturnType<typeof createKeptReads> {
   keptReads ??= showsResult(rpc, createKeptReads());
@@ -276,9 +278,8 @@ function keptReadsOver(rpc: Rpc): ReturnType<typeof createKeptReads> {
  * mounts reads again, as a signal can pass while none listens. Views that mount together read once.
  */
 export function useKept<M extends Method>(method: M, input: Input<M>): [KeptState<Answer<M>>, CopyCache<KeptState<Answer<M>>>] {
-  const rpc = useRpc<Contract>();
-  const call = rpc.call as (method: M, input: Input<M>) => Promise<Answer<M>>;
-  const copy = keptReadsOver(rpc).of(`${method} ${JSON.stringify(input)}`, () => outage.read(() => call(method, input)));
+  const rpc = useRpc<typeof rpcContract>();
+  const copy = keptReadsOver(rpc).of(`${method} ${JSON.stringify(input)}`, () => outage.read((signal) => ask(method, input, signal)));
   const state = useSyncExternalStore(copy.subscribe, copy.get);
   // A read already on its way can be older than a signal no view heard: changed() asks again after it.
   useEffect(() => copy.changed(), [copy]);
@@ -301,8 +302,7 @@ export function useLastAnswer<M extends Method>(method: M, input: Input<M>): Rea
 
 /** What the panes say before an act that also moves a task's tickets. Read once per pane; without it, a pane says less. */
 export function useConfig(threadId: string): Config | null {
-  const rpc = useRpc<typeof rpcContract>();
-  const read = useRead(() => rpc.call("config", { threadId }), [rpc, threadId]);
+  const read = useRead((signal) => ask("config", { threadId }, signal), [threadId]);
   return read.at === "ready" ? read.data : null;
 }
 
@@ -339,14 +339,14 @@ export interface TalksRead {
 }
 
 let talksCache: CopyCache<KeptState<SlackTalkRow[]>> | null = null;
-function talksCacheOver(rpc: Rpc): CopyCache<KeptState<SlackTalkRow[]>> {
-  talksCache ??= createKept(() => outage.read(() => rpc.call("slack_talks", {})));
+function talksCacheOver(): CopyCache<KeptState<SlackTalkRow[]>> {
+  talksCache ??= createKept(() => outage.read((signal) => ask("slack_talks", {}, signal)));
   return talksCache;
 }
 
 /** The Slack conversations, from the window's one copy, for the rail's count, the page and a task's tab. No act waits for this read, as it is slow. */
 export function useTalks(): TalksRead {
-  const cache = talksCacheOver(useRpc<typeof rpcContract>());
+  const cache = talksCacheOver();
   const { answer, failed } = useSyncExternalStore(cache.subscribe, cache.get);
   useEffect(() => cache.changed(), [cache]);
   useLive([SLACK_CHANGED, TASKS_CHANGED], cache.changed);
@@ -376,7 +376,7 @@ export function useParts(threadId: string, task: Task | null | undefined): Part[
 /** The machine a thread runs on, null until bb answers: a path its session cites is a path there. */
 export function useThreadHost(threadId: string): string | null {
   const sdk = useSdk();
-  const read = useRead(async () => (await sdk.threads.storageLocation({ threadId })).hostId, [sdk, threadId]);
+  const read = useRead(async (signal) => (await sdk.threads.storageLocation({ threadId, signal })).hostId, [sdk, threadId]);
   return read.at === "ready" ? read.data : null;
 }
 
@@ -439,16 +439,15 @@ export interface NowRead {
 }
 
 export function useNow(threadId: string, reads: boolean): NowRead {
-  const rpc = useRpc<typeof rpcContract>();
   const [read, setRead] = useState<NowRead>({ now: null, failed: null });
   const lastRead = useLastRead();
   const load = useCallback(() => {
     if (!reads) return;
-    lastRead(() => rpc.call("sessions_now", { threadIds: [threadId] })).then(
+    lastRead((signal) => ask("sessions_now", { threadIds: [threadId] }, signal)).then(
       (nows) => setRead({ now: nows[threadId] ?? null, failed: null }),
       (cause: unknown) => setRead((before) => ({ now: before.now, failed: reasonOf(cause) })),
     );
-  }, [rpc, threadId, reads, lastRead]);
+  }, [threadId, reads, lastRead]);
   useEffect(load, [load]);
   useLive([NOW_CHANGED], load, (payload) => {
     if ((payload as { threadId?: string } | null)?.threadId === threadId) load();
@@ -477,10 +476,9 @@ export function useNows(threadIds: readonly string[], at: number): Record<string
  * until its read answers, and null when its use is not known or the read failed: never nothing used.
  */
 export function useUses(threadIds: readonly string[], closed: boolean): Record<string, number | null> {
-  const rpc = useRpc<typeof rpcContract>();
   const key = threadIds.join(" ");
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- closed is no input of the read: its change makes the read again
-  const read = useRead(() => (key === "" ? Promise.resolve({}) : rpc.call("token_uses", { threadIds: key.split(" ") })), [rpc, key, closed]);
+  const read = useRead((signal) => (key === "" ? Promise.resolve({}) : ask("token_uses", { threadIds: key.split(" ") }, signal)), [key, closed]);
   return useMemo(() => (read.at === "ready" ? read.data : read.at === "loading" ? {} : Object.fromEntries(key.split(" ").map((threadId) => [threadId, null]))), [read, key]);
 }
 
@@ -489,7 +487,7 @@ export type DeferralsRead = DeferralsState & { retry: () => void };
 
 let deferralsCache: DeferralsCache | null = null;
 function deferralsCacheOver(rpc: Rpc): DeferralsCache {
-  deferralsCache ??= showsResult(rpc, createDeferralsCache(() => outage.read(() => rpc.call("deferrals_all", null))));
+  deferralsCache ??= readWhileOut(showsResult(rpc, createDeferralsCache(() => outage.readSmall((signal) => ask("deferrals_all", null, signal)))));
   return deferralsCache;
 }
 
@@ -519,14 +517,14 @@ export interface RanksRead {
 
 let ranksCache: RanksCache | null = null;
 
-function ranksCacheOver(rpc: Rpc): RanksCache {
-  ranksCache ??= createRanksCache(() => outage.read(() => rpc.call("ranks_all", null)));
+function ranksCacheOver(): RanksCache {
+  ranksCache ??= readWhileOut(createRanksCache(() => outage.readSmall((signal) => ask("ranks_all", null, signal))));
   return ranksCache;
 }
 
 /** The order of open tasks, from the window's one copy, read again when it changes: a level set, or a task's stage or waits. */
 export function useRanks(): RanksRead {
-  const cache = ranksCacheOver(useRpc<typeof rpcContract>());
+  const cache = ranksCacheOver();
   const { ranks, failed } = useSyncExternalStore(cache.subscribe, cache.get);
   useEffect(() => cache.read(), [cache]);
   useLive([RANKS_CHANGED, TASKS_CHANGED], cache.changed);

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { hostClient } from "../model/index.js";
-import { CutBySleep, HOST_TIMEOUT, sleepAware, warnAwake } from "../model/sleep.js";
+import { CutBySleep, HOST_TIMEOUT, repeatedRead, sleepAware, warnAwake } from "../model/sleep.js";
 import entry from "../host.js";
 
 /** A host whose repoRoot call times out as bb reports it, on a machine last woken at `woke`. */
@@ -54,4 +54,13 @@ test("the host reads a full wake from pmset's capabilities: Graphics and Network
   const capabilities = /Current System Capabilities are:(.*)/.exec(execFileSync("pmset", ["-g", "systemstate"], { encoding: "utf8" }))?.[1]?.trim().split(/\s+/) ?? [];
   const { fullWake } = await handlers.lastWake!({});
   assert.equal(fullWake, capabilities.includes("Graphics") && capabilities.includes("Network"));
+});
+
+test("a read that fails again and again is logged once for each cause, and again once it landed", () => {
+  const lines: string[] = [];
+  const reads = repeatedRead({ warn: (line: string) => void lines.push(line), info: () => undefined } as never);
+  for (const cause of ["gone", "gone", "offline", "offline"]) reads.failed("the folder is not read", cause);
+  reads.landed("the folder is not read");
+  reads.failed("the folder is not read", "offline");
+  assert.deepEqual(lines, ["gone", "offline", "offline"].map((cause) => `the folder is not read: ${cause}`));
 });

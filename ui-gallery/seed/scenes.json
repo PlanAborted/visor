@@ -27,6 +27,19 @@
       {"say":"The two pages now open at the same speed.\n\n```how-i-got-here\nFound: each read asked again for a project that never changes.\nTried: a direct call.\nWrong turn: the guard refused my direct call.\nDecided: to ask once and keep the answer.\n```"}
     ]
   },
+  "wakes": {
+    "line": "Check the prices and tell me what they say.",
+    "acts": [
+      {"say":"The price check runs. I read it when it ends."}
+    ],
+    "wakes": [
+      {"seconds":3},
+      {"say":"The check ended. I open what it wrote."},
+      {"command":"cat prices.txt","seconds":2},
+      {"say":"Two prices moved. I look at why."},
+      {"command":"git log --oneline prices.txt","seconds":600}
+    ]
+  },
   "tests": {
     "line": "Run the whole suite before the flag goes on.",
     "loops": true,

@@ -99,10 +99,9 @@ async function pressMoves(t, late) {
   t.after(() => browser.close());
   const page = await browser.newPage();
   await page.addInitScript(watchPage, SOON_MS);
-  await page.addInitScript(() => { window.reads = {}; });
   // The script stands in the page, so its timers are the ones watchPage counts.
   await page.route('http://gallery/', (route) => route.fulfill({ contentType: 'text/html', body: `<div data-bb-plugin="visor"><button>Send</button></div><script>document.querySelector('button').onclick = () => { ${late} };</script>` }));
-  await page.route('http://gallery/late*', async (route) => { await new Promise((done) => setTimeout(done, 200)); return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"/>' }); });
+  await page.route('http://gallery/late**', async (route) => { await new Promise((done) => setTimeout(done, 200)); return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"/>' }); });
   await page.goto('http://gallery/');
   const move = await measurePress(page, page.locator('button'), 'send', null, 'press.png', () => still(page));
   return findings([], [move], { steps: {}, pictures: {} }).filter((line) => line.startsWith('moved: '));
@@ -112,6 +111,7 @@ for (const [name, late] of [
   ['a timer that another starts', `setTimeout(() => setTimeout(() => { ${DROP}; }, 200), 100)`],
   ['a read', `window.reads.task_get = 1; const channel = new MessageChannel(); const end = Date.now() + 300; channel.port1.onmessage = () => { if (Date.now() < end) return channel.port2.postMessage(0); window.reads.task_get = 0; ${DROP}; }; channel.port2.postMessage(0)`],
   ['the first tick of an interval', `setInterval(() => { ${DROP}; }, 100)`],
+  ["a read of the plugin's own", `fetch('/late/rpc/task_get').then((answer) => answer.text()).then(() => { ${DROP}; })`],
   ['a fetch past the plugin', `fetch('/late').then(() => { ${DROP}; })`],
   ['an image that lands', `const image = new Image(); image.style.display = 'block'; image.src = '/late.svg'; document.querySelector('div').prepend(image)`],
   ['an animation that starts late', `document.querySelector('button').animate([{ marginTop: '12px' }, { marginTop: '12px' }], { duration: 200, delay: 150, fill: 'forwards' })`],

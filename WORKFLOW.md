@@ -701,7 +701,8 @@ each account's usage and its pace (`read/usage.ts#windowReadOf`) and what landed
 nothing waits, the Overview says so, with what needs you next. At a desk it shows the 7 days under it, and on a phone the task list, with the
 7 days a press away. While bb reconnects, it stays as it was, with one quiet line
 that gives its time. Once bb gave no answer for 32 seconds in view, or refused the read, it says that what needs you is
-not known (`app/outage.ts#createOutage`). The task list, the chief's pane and a task's page do the same. What the app cannot read itself comes
+not known, and why. It asks bb again by itself until it knows, also while the live connection stays out but other
+requests get through (`app/outage.ts#createOutage`). The task list, the chief's pane and a task's page do the same. What the app cannot read itself comes
 from one read, each part on its own (`domains/overview/index.ts#createOverview`).
 
 A task that is over says the tokens it used in one quiet line on its page (`app/TaskUse.tsx#TaskUse`), its subagents' included, and
@@ -719,8 +720,8 @@ at its foot, whose press shows it on top. Another kind, another search or a retu
 (`app/ChiefSwitches.tsx#AttentionSwitches`, `read/switches.ts#automaticItemOf`, `#bellItemOf`, `#toolCallsItemOf`). One is Automatic: whether the chief
 takes the decisions a revert undoes. Another is a bell, which turns bb's phone, desktop and web notifications on or off. The third is an eye, which keeps
 the tool calls shown in every chat (the `showToolCalls` setting). It is off by default: a chat then hides the tool calls of a
-turn that runs, with the lines Claude said between them (`app/QuietChat.tsx#QuietChat`), and bb folds a finished turn into one row, whose press opens them
-(`domains/settings/tool-calls.ts#foldTurns`). In the place of bb's *Working* stands one line (`app/LiveLine.tsx#LiveLines`,
+turn that runs, with the lines Claude said between them (`app/QuietChat.tsx#QuietChat`), and keeps every reply of a turn that is over. bb folds a finished turn into one row, whose press opens them
+(`domains/settings/tool-calls.ts#foldTurns`). In the place of bb's *Working* stands one line (`app/LiveLine.tsx#LiveLine`,
 `read/now.ts#liveLineOf`): Claude's latest thought and how long the turn runs, or what it waits for. After the reply it
 stays only while a command or a helper still runs, or while the task waits on you. It leaves out each sentence that holds
 a key, a path, a common command or a name in code (`read/spoken.ts#tellable`). It also leaves out a quoted passage and a sentence that says who said what. A colleague's words told in any other way can still show.

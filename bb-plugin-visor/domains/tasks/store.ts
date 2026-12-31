@@ -2,7 +2,7 @@
 // and the index of the open ones.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { interviewSchema, storedTaskSchema, taskSchema, TASKS_CHANGED, type Interview, type Task } from "../../model/index.js";
-import { listedThreads, serial } from "../../kernel/index.js";
+import { listedThreads, serial, type ListedThread } from "../../kernel/index.js";
 import { isAgreed } from "../../read/interview.js";
 import { withPhase } from "../../read/flow.js";
 import { withoutPastRest } from "../../read/rest.js";
@@ -39,6 +39,7 @@ function droppedParts(stored: unknown): Map<Part, unknown> {
 export interface WholeTask {
   threadId: string;
   task: Task;
+  thread: ListedThread;
 }
 
 export interface StoreDeps {
@@ -280,12 +281,15 @@ export function createStore(bb: BbPluginApi, deps: StoreDeps) {
     return (await bb.storage.kv.get<string[]>(INDEX_KEY)) ?? [];
   }
 
-  /** Every task the plugin has kept, open or closed, a swarm once as its lead: what a count of tasks reads. */
+  /**
+   * Every task the plugin has kept, open or closed, a swarm once as its lead: what a count of tasks reads. A thread deleted
+   * from bb keeps its stored task, but no title or project to count it by, so it is left out.
+   */
   async function wholeTasks(): Promise<WholeTask[]> {
     const whole: WholeTask[] = [];
-    for (const threadId of await allThreads()) {
+    for (const [threadId, thread] of await listedThreads(bb, await allThreads())) {
       const task = await readTask(threadId);
-      if (task && !isPart(task)) whole.push({ threadId, task });
+      if (task && !isPart(task)) whole.push({ threadId, task, thread });
     }
     return whole;
   }

@@ -17,7 +17,7 @@ function useCard(threadId: string): CardRead & { again: () => void } {
   const asks = useSidebarThreads().threads.find((thread) => thread.id === threadId)?.hasPendingInteraction === true;
   const lastRead = useLastRead();
   const load = useCallback(() => {
-    lastRead(() => sdk.threads.interactions.list({ threadId })).then(
+    lastRead((signal) => sdk.threads.interactions.list({ threadId, signal })).then(
       // A card just answered stays drawn as answered until the next one comes or the ask leaves the list.
       (cards) => setRead((was) => ({ card: cardsWaiting(cards)[0] ?? was.card ?? null, failed: null })),
       (cause: unknown) => setRead((was) => ({ card: was.card, failed: reasonOf(cause) })),

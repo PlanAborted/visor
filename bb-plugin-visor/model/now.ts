@@ -35,6 +35,8 @@ export type Thought = z.infer<typeof thoughtSchema>;
 
 export const nowSchema = z.object({
   turn: z.enum([TurnState.running, TurnState.resting]),
+  /** bb's id of the turn that runs: null at rest. */
+  turnId: z.string().nullable(),
   /** Since when the turn runs, or Claude rests (epoch ms): null when that began before the events read. */
   since: z.number().nullable(),
   said: saidLineSchema.nullable(),

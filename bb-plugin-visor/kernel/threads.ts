@@ -4,7 +4,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 /** The most ids one list names, as they all go in its address. */
 const LISTED_AT_ONCE = 200;
 
-type ListedThread = Awaited<ReturnType<BbPluginApi["sdk"]["threads"]["list"]>>[number];
+export type ListedThread = Awaited<ReturnType<BbPluginApi["sdk"]["threads"]["list"]>>[number];
 
 /** Each of these threads as bb lists it, by its id and in the order given, hidden and archived ones included: one that bb deleted is not there. */
 export async function listedThreads(bb: BbPluginApi, threadIds: readonly string[]): Promise<Map<string, ListedThread>> {

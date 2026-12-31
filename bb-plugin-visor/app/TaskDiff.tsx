@@ -1,9 +1,9 @@
 // A task's diff, each changed file one row that opens on its own changes. A sheet holds it as its last part, and bb's
 // Diff tab on the task's page whole.
 import { useState, type ReactNode } from "react";
-import { useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
+import { useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
-import type { rpcContract } from "../server";
+import { ask } from "./ask";
 import { count, type DiffRepo, type RepoChanges, type Task } from "../model";
 import { FILES_IN_VIEW } from "../read/chapters";
 import { notesOf, useChangeState } from "./change";
@@ -77,9 +77,8 @@ function RepoFiles({ changes, base, roots }: { changes: RepoChanges; base: strin
  * diff is shown, so the closed part can say how much it holds; each file's diff draws only when its row opens. `known`: what was read of it already.
  */
 function RepoDiff({ threadId, repo, alone, only, own, known }: { threadId: string; known: RepoChanges | null; repo: DiffRepo; alone: boolean; only: readonly string[] | null; own: boolean }) {
-  const rpc = useRpc<typeof rpcContract>();
   const asks = known === null;
-  const answer = useRead(async () => (asks ? rpc.call("repo_changes", { threadId, path: repo.path }) : null), [rpc, threadId, repo.path, asks]);
+  const answer = useRead(async (signal) => (asks ? ask("repo_changes", { threadId, path: repo.path }, signal) : null), [threadId, repo.path, asks]);
   const read: Read<RepoChanges | null> = known ? { at: "ready", data: known } : answer;
   const hostId = useThreadHost(threadId);
   const roots: PathRoots = { hostId, own: repo, linked: [] };
@@ -156,18 +155,17 @@ const changeStamp = (task: Task | null | undefined): string => [task?.built?.ver
 
 /** Every repo of the task's change, read whole, and again once it is another one or bb's connection returns. */
 export function useChange(threadId: string, wanted = true): Read<ChangedRepo[]> {
-  const rpc = useRpc<typeof rpcContract>();
   const task = useTask(threadId);
   const stamp = changeStamp(task);
   // The change is read beside the task and not after it: the first version of the task is the one it was read for.
   const [first, setFirst] = useState<string | null>(null);
   if (task && first === null) setFirst(stamp);
   const later = first !== null && stamp !== first ? stamp : null;
-  const [read, again] = useReadAgain(async () => {
-    const repos = wanted ? await rpc.call("task_repos", { threadId }) : [];
-    return Promise.all(repos.map(async (repo) => ({ repo, changes: repo.missing ? null : await rpc.call("repo_changes", { threadId, path: repo.path }) })));
+  const [read, again] = useReadAgain(async (signal) => {
+    const repos = wanted ? await ask("task_repos", { threadId }, signal) : [];
+    return Promise.all(repos.map(async (repo) => ({ repo, changes: repo.missing ? null : await ask("repo_changes", { threadId, path: repo.path }, signal) })));
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- another stamp is another change to read
-  }, [rpc, threadId, wanted, later]);
+  }, [threadId, wanted, later]);
   useLive([], again);
   return read;
 }
@@ -212,8 +210,7 @@ export function TaskDiff({ threadId, only = null, known }: { threadId: string; o
 }
 
 function ReadDiff({ threadId, only }: { threadId: string; only: readonly string[] | null }) {
-  const rpc = useRpc<typeof rpcContract>();
-  const read = useRead(() => rpc.call("task_repos", { threadId }), [rpc, threadId]);
+  const read = useRead((signal) => ask("task_repos", { threadId }, signal), [threadId]);
   return <Reading read={read} what="The task's repos">{(repos) => <ReposDiff threadId={threadId} only={only} repos={repos.map((repo) => ({ repo, changes: null }))} />}</Reading>;
 }
 

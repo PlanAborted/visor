@@ -5,6 +5,7 @@
 import { useState, type ReactNode } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
+import { ask } from "../ask";
 import type { rpcContract } from "../../server";
 import { userPhaseSince } from "../../read/overview";
 import { count, itemKey, recordKindSchema, runsNoCheck, threadWaits, type BuiltArtifact, type Swarm, type Land, type Task } from "../../model";
@@ -76,9 +77,8 @@ function requirementProof(row: RequirementRow, draw: (pictures: RequirementRow["
 
 /** Draws a report's pictures from its thread's storage. The words are known before the folder is read: a row never waits for its picture. */
 function usePictures(threadId: string, media: BuiltArtifact["body"]["media"]) {
-  const rpc = useRpc<typeof rpcContract>();
   const pictured = media.length > 0;
-  const read = useRead(() => (pictured ? rpc.call("storage_root", { threadId }) : Promise.resolve({ root: "" })), [rpc, threadId, pictured]);
+  const read = useRead((signal) => (pictured ? ask("storage_root", { threadId }, signal) : Promise.resolve({ root: "" })), [threadId, pictured]);
   return (pictures: BuiltArtifact["body"]["media"], captioned = false) => (
     read.at === "failed" ? <ReadFailed what="The pictures" why={read.why} onRetry={read.retry} /> : <Media bare captioned={captioned} threadId={threadId} media={pictures} root={read.at === "ready" ? read.data.root : null} />
   );

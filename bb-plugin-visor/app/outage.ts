@@ -12,6 +12,16 @@ const LONG_S = 32;
 const SECOND_MS = 1000;
 /** Between two tries of a read that got no answer: a small read, so six of them fit in one outage that is not long. */
 const ASK_AGAIN_MS = 5000;
+/**
+ * How long a try of a read may take, as one sent on a network that is gone can hang for good. bb 0.52.1 ends its own reads
+ * after 75 s. A small read once waited 16 s behind three slow ones (app/cache.ts), so its first try is given 20 s, and each
+ * next one longer: a bb that is only slow gets its answer in.
+ */
+const SLOW_MS = 75_000;
+const SMALL_MS = 20_000;
+const LONGER = 2;
+/** While the socket stays out, the list is read this often, as other requests can still reach bb: twice before an outage is long. */
+const READ_OUT_MS = 15_000;
 /** How often the page notes that it runs. */
 const BEAT_MS = 10_000;
 /** A page that noted nothing for this long was frozen: a browser runs a hidden page's timers once a minute at the least. */
@@ -37,8 +47,8 @@ const GATEWAY: ReadonlySet<unknown> = new Set(Object.values(HttpStatus));
 /** bb's own answers under those statuses: a machine it cannot reach, which is an answer, and a plugin that does not run, which can come back. */
 const BbCode = { hostUnavailable: "host_unavailable", pluginStopped: "plugin_not_running" } as const;
 
-/** How each browser words a fetch that reached no server: bb's SDK passes that error on as it is, and bb's app reads the same words. */
-const NO_FETCH = /failed to fetch|load failed|networkerror|network connection was lost/i;
+/** How each browser words a fetch that reached no server or lost it midway: bb's SDK passes that error on as it is. */
+const NO_FETCH = /failed to fetch|load failed|network ?error|network connection was lost|appears to be offline|request timed out|could not connect to the server|hostname could not be found/i;
 
 /** Whether a call failed with no answer from bb: any other failure is an answer, and asking again would bring it again. */
 function isUnanswered(cause: unknown): boolean {
@@ -46,6 +56,9 @@ function isUnanswered(cause: unknown): boolean {
   if (typeof status === "number") return GATEWAY.has(status) && code !== BbCode.hostUnavailable;
   return code === NO_TRANSPORT || (cause instanceof TypeError && NO_FETCH.test(cause.message));
 }
+
+/** A request of bb, which ends once its signal aborts. */
+type Call<T> = (signal: AbortSignal) => Promise<T>;
 
 export function createOutage() {
   /** What the window has no answer to. The outage lasts while one is left. */
@@ -55,7 +68,11 @@ export function createOutage() {
   const listeners = new Set<() => void>();
   /** Each read that waits, by what makes it ask again at once. */
   const asking = new Set<() => void>();
-  const onReturn = new Set<() => void>();
+  const tasksDue = new Set<(returned: boolean) => void>();
+  const whileOut = new Set<() => void>();
+  /** The reads of the tasks under way, and when the last one ended. */
+  let reading = 0;
+  let readAt = 0;
   let wasConnected = false;
   let refusal: string | null = null;
   /** bb's words that the plugin does not run, while that is why it gives no answer. */
@@ -96,26 +113,39 @@ export function createOutage() {
   // Ticks and not the clock: a page that is frozen, or a laptop that sleeps, runs none, so that time is not counted.
   function tick(): void {
     beat();
-    if (document.visibilityState === "visible") seen += 1;
+    if (document.visibilityState === "visible") {
+      seen += 1;
+      readTasksIfDue();
+    }
     publish();
+  }
+
+  /** Nothing else asks for the tasks after a refusal, or while no signal of a change can arrive. */
+  function readTasksIfDue(): void {
+    if (reading > 0 || seen < QUIET_S || (refusal === null && !open.has(CONNECTION))) return;
+    if (Date.now() - readAt < (refusal === null ? READ_OUT_MS : ASK_AGAIN_MS)) return;
+    for (const read of tasksDue) read(false);
+    if (open.has(CONNECTION)) for (const read of whileOut) read();
   }
 
   function shown(): void {
     if (document.visibilityState !== "visible") return;
     giveTime();
+    askAgain();
     publish();
   }
 
   function change(by: () => void): void {
     beat();
-    const known = open.size === 0 && refusal === null;
+    const isKnown = () => open.size === 0 && refusal === null;
+    const wasKnown = isKnown();
     by();
-    if (known && (open.size > 0 || refusal !== null)) asOf = frozenAt > 0 && ranAt - wokeAt < WOKE_MS ? frozenAt : ranAt;
-    if (open.size > 0 && ticking === null) {
+    if (wasKnown && !isKnown()) asOf = frozenAt > 0 && ranAt - wokeAt < WOKE_MS ? frozenAt : ranAt;
+    if (!isKnown() && ticking === null) {
       seen = 0;
       ticking = setInterval(tick, SECOND_MS);
       document.addEventListener("visibilitychange", shown);
-    } else if (open.size === 0 && ticking !== null) {
+    } else if (isKnown() && ticking !== null) {
       clearInterval(ticking);
       ticking = null;
       stopped = null;
@@ -131,23 +161,37 @@ export function createOutage() {
 
   /**
    * One read of bb, asked again until bb answers it, so no reader takes a lost connection for a failure. An answer that
-   * refuses rejects at once. Once `wanted` says no, a read with no answer asks no more, and never settles.
+   * refuses rejects at once. Once `wanted` says no, a read with no answer asks no more, and never settles. A new try ends the
+   * request before it: one that hangs keeps its connection, and a browser gives a server six at once and holds the rest back.
+   * A try is given up after `limit` ms, and the next one is given longer.
    */
-  function read<T>(call: () => Promise<T>, wanted: () => boolean = () => true): Promise<T> {
+  function read<T>(call: Call<T>, wanted: () => boolean = () => true, limit = SLOW_MS): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const key = {};
       let tries = 0;
+      let request = new AbortController();
       let timer: ReturnType<typeof setTimeout> | undefined;
       const end = () => {
         clearTimeout(timer);
         asking.delete(ask);
         if (open.has(key)) change(() => open.delete(key));
       };
+      const unanswered = () => {
+        if (!open.has(key)) change(() => open.add(key));
+      };
       const ask = (): void => {
         clearTimeout(timer);
-        if (!wanted()) return end();
+        // The try before is no longer this read's, so the end of its request is not taken for an answer.
         const mine = ++tries;
-        call().then(
+        request.abort();
+        if (!wanted()) return end();
+        request = new AbortController();
+        timer = setTimeout(() => {
+          limit = Math.min(limit * LONGER, SLOW_MS);
+          unanswered();
+          ask();
+        }, limit);
+        call(request.signal).then(
           (answer) => {
             if (mine !== tries) return;
             end();
@@ -162,7 +206,8 @@ export function createOutage() {
             }
             if (!wanted()) return end();
             stopped = (cause as { code?: unknown } | null)?.code === BbCode.pluginStopped ? reasonOf(cause) : null;
-            if (!open.has(key)) change(() => open.add(key));
+            unanswered();
+            clearTimeout(timer);
             timer = setTimeout(ask, ASK_AGAIN_MS);
           },
         );
@@ -197,37 +242,46 @@ export function createOutage() {
           stopped = null;
         }
         // What is shown is as old as before until the tasks are read again.
-        if (returned && onReturn.size > 0) open.add(TASKS);
+        if (returned && tasksDue.size > 0) open.add(TASKS);
       });
       // A first connection that took long leaves reads that hang as a lost one does. On a quick one they are on their way.
       if (returned || (connected && seen >= QUIET_S)) askAgain();
       if (!returned) return;
-      for (const listener of onReturn) listener();
+      for (const read of tasksDue) read(true);
     },
-    /** Hears each return of the connection, to read the tasks again: `tasks` then ends the outage. */
-    onReturn: (listener: () => void): void => void onReturn.add(listener),
+    /** Hears each time the tasks must be read again, and whether that is as the connection returned: `tasks` then ends the outage. */
+    onTasksDue: (listener: (returned: boolean) => void): void => void tasksDue.add(listener),
+    /** Hears each time the rest of what the list draws must be read, while no signal of a change can arrive. */
+    onOut: (listener: () => void): void => void whileOut.add(listener),
     /** The read of every task: what the window shows is known once it lands, and is not once bb refuses it. */
-    async tasks<T>(call: () => Promise<T>): Promise<T> {
+    async tasks<T>(call: Call<T>): Promise<T> {
       const settle = (why: string | null) =>
         change(() => {
           open.delete(TASKS);
           refusal = why;
         });
+      reading += 1;
       try {
-        const answer = await read(call);
-        // Known as of now: an outage from here on began now, and one that goes on is as of now.
+        const answer = await read(call, undefined, SMALL_MS);
+        // An outage from here on began now. One whose connection is still out stays as old as it was: bb's own list of the
+        // threads, which says who works and what a card asks, comes on that connection alone.
         beat();
         frozenAt = 0;
-        asOf = ranAt;
+        if (!open.has(CONNECTION)) asOf = ranAt;
         giveTime();
         settle(null);
         return answer;
       } catch (cause) {
         settle(reasonOf(cause));
         throw cause;
+      } finally {
+        reading -= 1;
+        readAt = Date.now();
       }
     },
     read,
+    /** The same for a read the server answers at once: one that hangs is found sooner. */
+    readSmall: <T>(call: Call<T>, wanted?: () => boolean): Promise<T> => read(call, wanted, SMALL_MS),
     askAgain,
   };
 }

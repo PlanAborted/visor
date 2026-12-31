@@ -63,7 +63,7 @@ export function useThreadTerminals(threadId: string, task: Task | null | undefin
       // One that waits for bb's answer goes on asking by itself.
       if (asking) return;
       asking = true;
-      outage.read(() => sdk.terminals.list({ scope: { kind: "thread", threadId } }), () => !left).finally(() => (asking = false)).then(
+      outage.read((signal) => sdk.terminals.list({ scope: { kind: "thread", threadId }, signal }), () => !left).finally(() => (asking = false)).then(
         ({ sessions }) => {
           if (left) return;
           setFailed(null);

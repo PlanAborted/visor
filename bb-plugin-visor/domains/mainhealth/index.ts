@@ -2,7 +2,7 @@
 // last commit passes it. The host runs each check in a scratch worktree (host/mainhealth.ts), never in the main checkout.
 // A failing main makes every other open task in its repo wait on the tasks that fix it (the ranks domain reads waits).
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { CHECK_HOST_MARGIN_MS, CHECK_WAIT_SLICE_MS, CheckJobState, mainHealthSchema, MainScratchState, RANKS_CHANGED, shortCommit, warnAwake, type HostClient, type MainFix, type MainHealth, type Task } from "../../model/index.js";
+import { CHECK_HOST_MARGIN_MS, CHECK_WAIT_SLICE_MS, CheckJobState, mainHealthSchema, MainScratchState, RANKS_CHANGED, repeatedRead, shortCommit, warnAwake, type HostClient, type MainFix, type MainHealth, type Task } from "../../model/index.js";
 import { lastLines, SLOW_READ_CRON } from "../../kernel/index.js";
 import type { Repos } from "../repos/index.js";
 import type { Settings } from "../settings/index.js";
@@ -47,6 +47,7 @@ export function createMainHealth(bb: BbPluginApi, deps: MainHealthDeps) {
   }
 
   /** The open tasks by the main checkout of each repo they work in: a task in the checkout itself is main, not a fix. */
+  const repoReads = repeatedRead(bb.log);
   async function reposWithTasks(): Promise<Map<string, RepoTasks>> {
     const byCheckout = new Map<string, RepoTasks>();
     for (const threadId of await deps.openThreads()) {
@@ -55,10 +56,14 @@ export function createMainHealth(bb: BbPluginApi, deps: MainHealthDeps) {
       // Only a change task commits, so only one can fix main: an answer or mechanic task reads a worktree of its own.
       // A swarm's part lands on the swarm's branch, so it fixes no main either.
       if (!task || task.kind !== "change" || task.part) continue;
-      const { hostId, repos } = await deps.reposOf(threadId, task).catch((cause) => {
-        warnAwake(bb.log, `${threadId}'s repos are not read for main's health`, cause);
-        return { hostId: "", repos: [] };
+      const unread = `${threadId}'s repos are not read for main's health`;
+      const found = await deps.reposOf(threadId, task).catch((cause) => {
+        repoReads.failed(unread, cause);
+        return null;
       });
+      if (!found) continue;
+      repoReads.landed(unread);
+      const { hostId, repos } = found;
       for (const repo of repos) {
         const { checkout } = await deps.host.call("repoRoot", { path: repo.path }, { hostId });
         const base = task.repos.find((linked) => linked.path === repo.path)?.base ?? null;

@@ -12,6 +12,7 @@ import {
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { ask } from "./ask";
 import type { ChiefState } from "../model";
 import { PagePart, pagePath, partOfPage, TASK_PAGE_PATH, threadOfPage } from "../read/page";
 import { automaticItemOf, bellItemOf, toolCallsItemOf } from "../read/switches";
@@ -32,7 +33,7 @@ const windowBell = createBell();
  */
 function useBell() {
   const rpc = useRpc<typeof rpcContract>();
-  const read = useRead(() => rpc.call("notifications_get", null), [rpc]);
+  const read = useRead((signal) => ask("notifications_get", null, signal), []);
   const known = useSyncExternalStore(windowBell.subscribe, windowBell.get);
   useEffect(() => {
     const look = () => {

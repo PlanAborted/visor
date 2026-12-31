@@ -5,7 +5,7 @@
 // not know with a JSON-RPC error, so a bb that needs more than this fails loudly instead of waiting.
 //
 // On the second visor's sample day (day.py) a message that holds the line of a scene in scenes.json plays the scene instead: lines
-// said, commands that only seem to run, a card that asks, or a turn that ends on an error. It still runs nothing.
+// said, commands that only seem to run, a card that asks, a turn that ends on an error, or one that begins by itself. It still runs nothing.
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 import { setTimeout as after } from "node:timers/promises";
@@ -73,6 +73,8 @@ const answers = {
     const text = (prompt ?? []).map((part) => part.text ?? "").join("\n");
     const scene = SCENES.find(({ line }) => text.includes(line));
     if (scene?.error) broken = scene.error;
+    // As Claude does once its command in the background ends: the turn is over, and the next one begins with no message.
+    if (scene?.wakes) return play(sessionId, scene).finally(() => setTimeout(() => play(sessionId, { acts: scene.wakes })));
     if (scene) return play(sessionId, scene);
     // A session that stopped on an error stops again on what is sent after, so its sample keeps its place in the day.
     if (broken) throw new Error(broken);
