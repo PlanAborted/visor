@@ -98,7 +98,7 @@ export function createBackgroundWatch(bb: BbPluginApi, deps: BackgroundWatchDeps
   // watch still holds a record of, is read further.
   return async () => {
     const ids = (await deps.openThreads()).filter((id) => id !== deps.chiefId());
-    const listed = await bb.sdk.threads.list({ threadIds: ids, includeHidden: true, limit: ids.length });
+    const listed = ids.length === 0 ? [] : await bb.sdk.threads.list({ threadIds: ids, includeHidden: true, limit: ids.length });
     const busy = new Set(listed.filter((each) => each.activity.activeBackgroundCommandCount + each.activity.activeBackgroundAgentCount > 0).map((each) => each.id));
     for (const threadId of ids) {
       if (!busy.has(threadId) && (await bb.storage.kv.get<Seen>(seenKey(threadId))) === undefined) continue;

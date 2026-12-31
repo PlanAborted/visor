@@ -5,6 +5,7 @@
 //   it. A model or effort the user picks for a thread in bb, or names for a task the chief starts, wins over the setting.
 // - Resets: a full context is cleared, and the task's record is the session's memory.
 // - Send-on: a resting session whose move decides nothing is sent on (sendOn).
+// - Stalls: a resting session that nothing sends on is found on the 20-second clock, and sent on (stalled.ts).
 // - Waits: a step that waits on another thread, or a wait tied with visor_wait, ends once that thread's state ends it
 //   (read/waits.ts), read when that state changes: its task written, its thread resting, closed or deleted. A wait tied
 //   to a time ends on the plugin's 20-second clock (settleDue).
@@ -13,9 +14,10 @@
 // - A new task starts under the chief, running /run-task with its ask (startTask), or is saved for later (saved.ts).
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { CHIEF_CHANGED, HoldHow, NO_WAIT, type Hold, type HostClient, type Asked, type Part, type PermissionMode, type Task, type TaskKind, swarmSchema, threadWaits, UNTIL_TIME, type Tier } from "../../model/index.js";
+import { CHIEF_CHANGED, CheckingState, HoldHow, NO_WAIT, type Hold, type HostClient, type Asked, type Part, type PermissionMode, type Task, type TaskKind, swarmSchema, threadWaits, UNTIL_TIME, type Tier } from "../../model/index.js";
 import { code, messageOf, type Notice, type SendRule, reachedSince, reachedWith, userReachedSince, stoppedLast, typedSince, lastTalk, type TalkLine, type Kernel } from "../../kernel/index.js";
-import { alreadySent, hasLanded, isDeferredHold, isWorking, landingStopped, moveOf, sentKeyOf, SETUP_REFUSAL, UNNAMED_WAIT, TASK_COMMAND } from "../../read/move.js";
+import { alreadySent, awaitsLanding, hasLanded, isDeferredHold, isWorking, landingStopped, moveOf, sentKeyOf, SETUP_REFUSAL, UNNAMED_WAIT, TASK_COMMAND } from "../../read/move.js";
+import type { TurnFacts } from "../../read/turn.js";
 import { isDue, readTicketWaitEnd, readWaitEnd, ticketUntilText, untilText, waitedOn, waitOfStep, type WaitTarget } from "../../read/waits.js";
 import { readSetting } from "../../read/setting.js";
 import { swarmBranch } from "../../read/split.js";
@@ -27,6 +29,7 @@ export { createNow } from "./now.js";
 export { FolderGit, folderGitOf, freshWorktree, setupStale, whereTaskRuns, worktreeFrom, type FolderGitOf, type SetupReads, type WhereTaskRuns } from "./where.js";
 import { createSleepCuts } from "./sleep-cut.js";
 import { createSaved, SAVE_AHEAD_MS } from "./saved.js";
+import { createStalledWatch } from "./stalled.js";
 import { createTurns } from "./turns.js";
 import { restartForToolNames } from "./tool-names.js";
 
@@ -208,6 +211,12 @@ function sentOn(message: string): Notice {
 }
 /** What a session sent on does when nothing is left for it: it says why, so no surface has to guess it. */
 const OR_REST = `When nothing is left that you can do now, say whose word you wait for and why with ${code("visor_rest")}, and end your turn.`;
+const clearedNotice = (message: string, carry: readonly string[]): Notice => ({
+  title: "Your context was cleared to keep it small, and the task goes on",
+  lines: [`Call ${code("visor_show")} first: it holds the task and your notes.`, ...(carry.length > 0 ? ["Your notes:", ...carry.map((note) => `- ${note}`)] : [])],
+  next: `${message} ${OR_REST}`,
+});
+const unclearedNotice = (message: string): Notice => ({ title: "Your context was not cleared, and the task goes on", next: `${message} ${OR_REST}` });
 
 /** bb's kind of a queued row that re-submits a failed turn. */
 const RETRY = "retry";
@@ -290,6 +299,11 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     await bb.storage.kv.set(resetKey(threadId), "asked");
     return true;
   }
+  const resetAsked = async (threadId: string) => (await bb.storage.kv.get<string>(resetKey(threadId))) === "asked";
+  async function dropAsk(threadId: string): Promise<void> {
+    await bb.storage.kv.set(resetKey(threadId), "");
+    await bb.storage.kv.delete(askedAtKey(threadId));
+  }
   const askedAtKey = (threadId: string) => `reset-asked-at:${threadId}`;
   /** What the plugin's ask for notes before a reset holds: the titled ask and the older labelled one both hold it. */
   const RESET_MARK = "context is cleared at the end of this turn";
@@ -308,7 +322,7 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     if (!resetAt || resetAt <= 0) return;
     const isChief = threadId === deps.chiefId();
     if (!isChief && !(await readTask(threadId))) return;
-    const asked = (await bb.storage.kv.get<string>(resetKey(threadId))) === "asked";
+    const asked = await resetAsked(threadId);
     // While the session works, it is only told; its context is cleared when its turn ends.
     if (working && (asked || isChief)) return;
     // A clear starts a fresh provider conversation: a command or an agent the session started would end into the
@@ -336,8 +350,7 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
         bb.log.warn(`the context of ${threadId} is not cleared, and it goes on uncleared: ${String(cause)}`);
         cleared = false;
       }
-      await bb.storage.kv.set(resetKey(threadId), "");
-      await bb.storage.kv.delete(askedAtKey(threadId));
+      await dropAsk(threadId);
       // The chief, cleared, waits for no one: it is woken to read the tasks again from its notes. Uncleared, it keeps
       // its context and waits for its next wake.
       if (isChief) return cleared ? deps.wakeChiefFresh() : undefined;
@@ -350,13 +363,7 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
       const next = moveOf(task, { working: false, pending: false });
       if (next.action) {
         await markSent(threadId, sentKeyOf(next));
-        await notice(threadId, {
-          title: cleared ? "Your context was cleared to keep it small, and the task goes on" : "Your context was not cleared, and the task goes on",
-          lines: cleared
-            ? [`Call ${code("visor_show")} first: it holds the task and your notes.`, ...(task.carry.length > 0 ? ["Your notes:", ...task.carry.map((note) => `- ${note}`)] : [])]
-            : [],
-          next: `${next.action.message} ${OR_REST}`,
-        });
+        await notice(threadId, cleared ? clearedNotice(next.action.message, task.carry) : unclearedNotice(next.action.message));
       }
       return;
     }
@@ -395,32 +402,48 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
               : "Do nothing else, and end your turn with one line.",
           },
       { mode: working ? "steer-if-active" : "queue-if-active" },
-    );
+    ).catch(async (cause) => {
+      await dropAsk(threadId);
+      throw cause;
+    });
   }
+  /** What a rest settles before the chief hears of it, in this order: the user's word and stop, their answer, a clear, and the next move. True when it sent the session on. */
+  async function settleRest(threadId: string, restedAt: number): Promise<boolean> {
+    // A steer starts no turn, so the user's word in the turn that ended is read here, before a stop after it holds the task.
+    const resumed = await resumeOnWord(threadId, true);
+    await holdOwnStop(threadId);
+    // The landing read this rest while the hold stood, so it reads it again, once a stop after the steer holds the task.
+    if (resumed) deps.landRested(threadId);
+    await settleAnswer(threadId, restedAt);
+    await endRest(threadId);
+    await considerReset(threadId);
+    return sendOn(threadId);
+  }
+  /** When each thread last came to rest, as this load of the plugin heard it. */
+  const lastRest = new Map<string, number>();
+  /** The threads whose rest is being worked on. */
+  const restWork = new Set<string>();
   bb.events.on("thread.idle", ({ thread }) => {
     const restedAt = Date.now();
+    restWork.add(thread.id);
     void (async () => {
       // The plugin's own stop (its restart for the tools' new names) is no stop press of the user's, and the restart
       // sends the session on itself: a move sent now starts a turn before bb confirms the stop, which then fails.
       if (ownStops.delete(thread.id)) {
+        await stopsAnswered(thread.id, restedAt);
         deps.notify(thread.id);
         return;
       }
-      // A steer starts no turn, so the user's word in the turn that ended is read here, before a stop after it holds the task.
-      const resumed = await resumeOnWord(thread.id, true);
-      await holdOwnStop(thread.id);
-      // The landing read this rest while the hold stood, so it reads it again, once a stop after the steer holds the task.
-      if (resumed) deps.landRested(thread.id);
-      await settleAnswer(thread.id, restedAt);
-      await endRest(thread.id);
-      await considerReset(thread.id);
+      lastRest.set(thread.id, restedAt);
       // The chief is woken only when it can act, and never for a move the plugin just sent.
-      if (!(await sendOn(thread.id))) {
+      if (!(await settleRest(thread.id, restedAt))) {
         await deps.wakeChief(thread.id).catch((cause) => bb.log.warn(`the chief is not woken for ${thread.id}: ${String(cause)}`));
       }
       await settleWaiters(thread.id);
       deps.notify(thread.id);
-    })().catch((cause) => bb.log.warn(`idle work not done for ${thread.id}: ${String(cause)}`));
+    })()
+      .catch((cause) => bb.log.warn(`idle work not done for ${thread.id}: ${String(cause)}`))
+      .finally(() => restWork.delete(thread.id));
   });
   for (const event of ["thread.archived", "thread.deleted"] as const) {
     bb.events.on(event, ({ thread }) => {
@@ -448,13 +471,22 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     await updateTask(threadId, (latest) => (rested(latest) ? { ...latest, settling: null } : latest));
   }
 
+  /** Until when the stops of a thread are answered: one held its task, came while a hold stood, or was the plugin's own. */
+  const stopsAnsweredKey = (threadId: string) => `stops-answered:${threadId}`;
+  const stopsAnswered = (threadId: string, at: number) => bb.storage.kv.set(stopsAnsweredKey(threadId), at);
+
   /** The user's stop press in a task's thread holds the task, as the chief's stop does: the plugin sends it on no more. */
   async function holdOwnStop(threadId: string): Promise<void> {
     const task = await readTask(threadId);
-    if (!task || task.hold || !(await stoppedLast(bb, threadId))) return;
+    if (!task) return;
+    // The hold that stands answers every stop so far: its release is not undone by one of them.
+    if (task.hold) return stopsAnswered(threadId, Date.now());
+    const stoppedAt = await stoppedLast(bb, threadId);
+    if (stoppedAt === null || stoppedAt <= ((await bb.storage.kv.get<number>(stopsAnsweredKey(threadId))) ?? -1)) return;
     await updateTask(threadId, (latest) =>
       latest.hold ? latest : { ...latest, hold: { how: HoldHow.stopped, by: "user", why: "You stopped it in its thread.", at: Date.now(), resumes: "user", quote: null } },
     );
+    await stopsAnswered(threadId, stoppedAt);
   }
 
   /**
@@ -469,7 +501,7 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     const task = await readTask(threadId);
     if (!task?.hold) return false;
     const since = task.hold.at;
-    const reached = turnEnded || isDeferredHold(task.hold) ? await userReachedSince(bb, threadId, since) : await reachedSince(bb, threadId, since, [deps.chiefId(), task.part?.lead ?? null]);
+    const reached = turnEnded || isDeferredHold(task.hold) ? await userReachedSince(bb, threadId, since) : await reachedSince(bb, threadId, since, [deps.chiefId(), task.part?.lead ?? null], { startedTurn: true });
     if (!reached) return false;
     const released = task.hold;
     const after = await updateTask(threadId, (latest) => (latest.hold?.at === released.at ? { ...latest, hold: null } : latest));
@@ -552,44 +584,90 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
   }
 
   /**
+   * The task's move when a resting session is sent on with it: it only sends it on, decides nothing, and was not sent
+   * yet. A turn on its way already (a retry, a message in bb's queue, a sleep the plugin resumes from) goes on by itself,
+   * and a turn that failed for good is the user's, as their list says: neither gives one.
+   */
+  async function unsentMove(threadId: string, turn: TurnFacts | null) {
+    const task = await readTask(threadId);
+    const next = task && moveOf(task, { working: false, pending: false, turn });
+    if (!next?.action || next.group !== "needs-you" || next.fact) return null;
+    return alreadySent(await bb.storage.kv.get<string>(sentOnKey(threadId)), next) ? null : { key: sentKeyOf(next), message: next.action.message };
+  }
+
+  /**
    * Send a resting session on when its move only sends it on and decides
    * nothing: the next step, the report, a plan, the pull request draft, failing
    * checks, a review. Each move is sent once: a session that stops on the same
    * move again stopped for a reason, and the move stays with the user.
+   * A session whose clear is asked waits for it, unless it goes on uncleared.
    */
-  async function sendOn(threadId: string): Promise<boolean> {
+  async function sendOn(threadId: string, { uncleared = false } = {}): Promise<boolean> {
     if (deps.chiefId() === threadId) return false;
     const thread = await bb.sdk.threads.get({ threadId });
     if (thread.archivedAt || isWorking(thread)) return false;
     if (await syncSetup(thread, null)) return false;
-    if ((await bb.storage.kv.get<string>(resetKey(threadId))) === "asked") return false;
+    if (!uncleared && (await resetAsked(threadId))) return false;
     if (await waitsOnBackground(bb, threadId)) return false;
-    // A turn on its way already (a retry, a message in bb's queue, a sleep the plugin resumes from) goes on by itself. The
-    // task is read last: it can change while bb answers.
-    const turn = await turns.turnOf(threadId);
-    const task = await readTask(threadId);
-    if (!task) return false;
-    const next = moveOf(task, { working: false, pending: false, turn });
-    // Nor after a turn that failed for good: that stop is the user's, as their list says.
-    if (next.group !== "needs-you" || !next.action || next.fact) return false;
-    if (alreadySent(await bb.storage.kv.get<string>(sentOnKey(threadId)), next)) return false;
-    await markSent(threadId, sentKeyOf(next));
-    await notice(threadId, sentOn(next.action.message));
+    // The task is read last: it can change while bb answers.
+    const next = await unsentMove(threadId, await turns.turnOf(threadId));
+    if (!next) return false;
+    await markSent(threadId, next.key);
+    await notice(threadId, uncleared ? unclearedNotice(next.message) : sentOn(next.message));
     return true;
+  }
+
+  /** An accepted task whose landing the rest starts, which no hold and no later report's check keeps back. */
+  async function landingWaits(threadId: string): Promise<boolean> {
+    const task = await readTask(threadId);
+    return task !== null && awaitsLanding(task) && !task.hold && task.checking?.state !== CheckingState.running;
+  }
+
+  const CLEAR_ASKED = "a clear that is asked";
+  const LANDING_WAITS = "a landing that waits to start";
+  const watchStalled = createStalledWatch(bb, {
+    openThreads: deps.openThreads,
+    chiefId: deps.chiefId,
+    stalledOn: async (threadId) => {
+      if (await resetAsked(threadId)) return CLEAR_ASKED;
+      return (await unsentMove(threadId, null))?.key ?? ((await landingWaits(threadId)) ? LANDING_WAITS : null);
+    },
+    atRestWork: (threadId) => restWork.has(threadId) || ownStops.has(threadId),
+    retry: async (threadId) => {
+      // An answer given after a rest is not heard at that rest: a rest the plugin did not hear settles none.
+      if (!(await settleRest(threadId, lastRest.get(threadId) ?? 0)) && (await landingWaits(threadId))) deps.landRested(threadId);
+    },
+    goOnUncleared,
+  });
+  async function goOnUncleared(threadId: string): Promise<void> {
+    const uncleared = await resetAsked(threadId);
+    if (uncleared) {
+      await dropAsk(threadId);
+      bb.log.warn(`the context of ${threadId} is not cleared: its ask did not end in a clear, and is dropped`);
+    }
+    try {
+      // A stop that cannot be read throws, and sends nothing: the user can have stopped the session.
+      await holdOwnStop(threadId);
+      await sendOn(threadId, { uncleared });
+    } catch (cause) {
+      // Marked as sent, its row says it rests, so the user sees that it stopped.
+      const next = await unsentMove(threadId, null);
+      if (next) await markSent(threadId, next.key);
+      bb.log.warn(`${threadId} is not sent on, and its row says it rests: ${String(cause)}`);
+    }
   }
 
   /**
    * Send a resting session a notice once per key: a wait that only the session can check, such as checks that
    * waited on someone outside past an hour. A session that works or is held is not sent it, nor one that waits on its
-   * background work unless the notice is about that work.
+   * background work unless the notice is about that work: it is then sent it with a clear asked as well, which that work holds.
    */
   async function sendOnce(threadId: string, key: string, content: Notice, { despiteBackground = false } = {}): Promise<boolean> {
     if (deps.chiefId() === threadId) return false;
     const thread = await bb.sdk.threads.get({ threadId });
     if (thread.archivedAt || isWorking(thread)) return false;
     if (await syncSetup(thread, null)) return false;
-    if ((await bb.storage.kv.get<string>(resetKey(threadId))) === "asked") return false;
-    if (!despiteBackground && (await waitsOnBackground(bb, threadId))) return false;
+    if (!despiteBackground && ((await resetAsked(threadId)) || (await waitsOnBackground(bb, threadId)))) return false;
     const task = await readTask(threadId);
     if (!task || task.hold) return false;
     const sent = (await bb.storage.kv.get<string[]>(sentOnceKey(threadId))) ?? [];
@@ -754,5 +832,5 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     return threadId;
   }
 
-  return { read, runAs, startedAs, startTask: start, askBuildReset, askReset, resetAsked: async (threadId: string) => (await bb.storage.kv.get<string>(resetKey(threadId))) === "asked", moved, sendOnce, watchBackground, settleWaiters, settleAll, settleDue, taskChanged, markSent, forgetSent, sentMoves, sendMissed, takeUp: saved.takeUp, restartForNewNames, turnOf: turns.turnOf, turnHandlers: turns.handlers, waitsOnBackground: (threadId: string) => waitsOnBackground(bb, threadId) };
+  return { read, runAs, startedAs, startTask: start, askBuildReset, askReset, resetAsked, moved, sendOnce, watchBackground, watchStalled, settleWaiters, settleAll, settleDue, taskChanged, markSent, forgetSent, sentMoves, sendMissed, takeUp: saved.takeUp, restartForNewNames, turnOf: turns.turnOf, turnHandlers: turns.handlers, waitsOnBackground: (threadId: string) => waitsOnBackground(bb, threadId) };
 }

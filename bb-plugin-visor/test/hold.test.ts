@@ -7,6 +7,7 @@ import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import { taskSchema, type Task } from "../model/index.js";
 import plugin from "../server.js";
 import { workHost, listedOpen } from "./support/host.js";
+import { finishedTurn } from "./support/timeline.js";
 
 const TASK = "thr_task";
 const CHIEF = "thr_chief";
@@ -240,6 +241,11 @@ test("a task held while its session works resumes at the turn's end on the user'
 
     rows.push({ kind: "conversation", role: "user", initiator: "agent", senderThreadId: "thr_plugin", text: "A ticket changed", createdAt: at + 1 });
     await turnEnds();
+    await settled(() => false);
+    assert.equal((await task()).hold?.how, how);
+    // bb folds the notice into the turn that ended, and a later turn that nobody's message started finds it there.
+    rows.push(finishedTurn([rows.pop() as object]));
+    await harness.emitThreadEvent("thread.active", { thread: makeThreadResponse({ id: TASK, parentThreadId: CHIEF }) } as never);
     await settled(() => false);
     assert.equal((await task()).hold?.how, how);
 

@@ -56,7 +56,8 @@ test("a send-on waits while the session's background command runs, and goes out 
   assert.match(sent[0]?.text ?? "", /Carry out step 1: Run the gallery/);
 });
 
-test("a background task seen running past 45 minutes on the 20-second read sends the resting session to it once, then tells the chief once 30 minutes later", async (t) => {
+for (const clear of ["", "asked"])
+  test(`a background task seen running past 45 minutes on the 20-second read sends the resting session to it once, then tells the chief once 30 minutes later${clear && ", with a clear asked"}`, async (t) => {
   const sent: { threadId: string; text: string }[] = [];
   let running = [{ itemId: "item_1", taskType: "local_bash", description: "Watch for bin/check to end", stoppable: true, taskStatus: "running" }];
   // The slot read's clock runs on timers this test moves by hand.
@@ -84,6 +85,7 @@ test("a background task seen running past 45 minutes on the 20-second read sends
   await bb.storage.kv.set("chief", { threadId: CHIEF });
   await bb.storage.kv.set(`task:${TASK}`, taskSchema.parse({ steps: [{ title: "Run the check", owner: "claude", state: "doing" }] }));
   await bb.storage.kv.set("index", [TASK]);
+  await bb.storage.kv.set(`reset:${TASK}`, clear);
   await plugin(bb);
   const seen = async () => bb.storage.kv.get<Record<string, unknown>>(`background-seen:${TASK}`);
   /** Move the clock to a minute past the start, and let one slot read run to its end. */

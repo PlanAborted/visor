@@ -9,9 +9,11 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makePluginAgentConfigurationContext, makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import entry from "../host.js";
+import { taskSchema } from "../model/index.js";
 import plugin from "../server.js";
 import { REASONS, BRIEF, DRAWN, GROUNDING, call as answered, refusal, workHost } from "./support/host.js";
 import { tempDir } from "./support/repo.js";
+import { finishedTurn } from "./support/timeline.js";
 import { CHIEF_FIRST_PROMPT } from "../kernel/said.js";
 
 const CHIEF = "thr_chief";
@@ -37,6 +39,7 @@ function host(t: TestContext, settings: Record<string, number>, usedTokens: numb
   // A refused clear leaves the thread working, as bb refuses it while a queued message starts its turn: busy says so
   // until the test ends that turn.
   const cleared = { count: 0, refuse: 0, busy: false };
+  const failing = { sends: 0 };
   const { bb, harness } = workHost(t, {
     settings,
     sdk: {
@@ -44,9 +47,15 @@ function host(t: TestContext, settings: Record<string, number>, usedTokens: numb
         get: async ({ threadId }: { threadId: string }) => ({ id: threadId, projectId: "proj_1", environmentId: "env_1", title: threadId, status: cleared.busy ? "active" : "idle" }),
         update: async () => ({}),
         list: async () => [],
-        send: async ({ input, senderThreadId }: { input: { text: string }[]; senderThreadId?: string }) => (
-          sent.push(input[0]?.text ?? ""), queued.push({ text: input[0]?.text ?? "", sender: senderThreadId }), {}
-        ),
+        send: async ({ input, senderThreadId }: { input: { text: string }[]; senderThreadId?: string }) => {
+          if (failing.sends > 0) {
+            failing.sends -= 1;
+            throw new Error("bb did not take the message");
+          }
+          sent.push(input[0]?.text ?? "");
+          queued.push({ text: input[0]?.text ?? "", sender: senderThreadId });
+          return {};
+        },
         timeline: async () => ({ rows, timelinePage: { olderCursor: null } }),
         context: async () => ({ usage: { usedTokens, modelContextWindow: window } }),
         clearContext: async () => {
@@ -68,7 +77,7 @@ function host(t: TestContext, settings: Record<string, number>, usedTokens: numb
     const next = queued.shift() ?? { text: "" };
     rows.push(next.sender ? from(next.sender, next.text, Date.now() + 1) : said(next.text, Date.now() + 1));
   };
-  return { bb, harness, sent, cleared, start, rows };
+  return { bb, harness, sent, cleared, failing, start, rows };
 }
 
 test("the chief is asked for notes before its context is cleared, and its next context holds them", async (t) => {
@@ -480,4 +489,30 @@ test("a reset keeps a hold and an open question as they were, and sends the sess
   const shown = JSON.parse(await asking.call("visor_show", {}));
   assert.deepEqual(shown.openDecisions.map((each: { question: string }) => each.question), ["Which format does the export use?"]);
   assert.doesNotMatch(asking.state.sent.join("\n"), /Carry out step 1/);
+});
+
+test("a session asked for its notes inside a running turn is cleared at that turn's end, and goes on", async (t) => {
+  const { bb, harness, sent, cleared, rows } = host(t, { resetAt: 50 }, 600_000, 1_000_000, [said("Add the export", 1)]);
+  await bb.storage.kv.set("task:thr_task", taskSchema.parse({ steps: [{ title: "Write the export", owner: "claude" }] }));
+  await plugin(bb);
+  await harness.emitThreadEvent("experimental_thread.events", { thread: makeThreadResponse({ id: "thr_task", status: "active" }) } as never);
+  await settled(() => sent.length > 0);
+  assert.ok(sent[0]?.startsWith(ASK), sent[0]);
+  // The ask came into the turn that ran, and bb folds that turn once it ended.
+  rows.push(finishedTurn([from("thr_work_plugin", sent[0]!, Date.now() + 1)], 2) as never, replied("Notes kept.", Date.now() + 2));
+  await harness.emitThreadEvent("thread.idle", { thread: makeThreadResponse({ id: "thr_task" }) } as never);
+  await settled(() => sent.length > 1);
+  assert.equal(cleared.count, 1);
+  assert.match(sent[1] ?? "", /Your context was cleared[^]*Carry out step 1: Write the export/);
+});
+
+test("an ask for notes that bb does not take leaves no clear asked, so the session is sent on", async (t) => {
+  const { bb, harness, sent, cleared, failing } = host(t, { resetAt: 50 }, 600_000, 1_000_000);
+  await bb.storage.kv.set("task:thr_task", taskSchema.parse({ steps: [{ title: "Write the export", owner: "claude" }] }));
+  await plugin(bb);
+  failing.sends = 1;
+  await harness.emitThreadEvent("thread.idle", { thread: makeThreadResponse({ id: "thr_task" }) } as never);
+  await settled(() => failing.sends === 0);
+  await settled(() => false);
+  assert.deepEqual([sent, cleared.count, await bb.storage.kv.get("reset:thr_task")], [[], 0, ""]);
 });

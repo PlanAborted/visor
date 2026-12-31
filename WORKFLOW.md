@@ -486,7 +486,10 @@ A command typed into a terminal by hand, with no Go, shows nowhere: bb does not 
 
 When a session rests with work left and nothing to ask, the plugin sends it on by itself, on every task, whoever
 started it (`domains/sessions/index.ts#sendOn`, `read/queue.ts#chiefSendsOn`): its row reads as at work. It sends each
-move once, and tells the session to say why when nothing is left for it to do.
+move once, and tells the session to say why when nothing is left for it to do. A session that rests with nothing sending
+it on (a clear that did not come, a rest the plugin missed) goes on within two minutes, or its row says it rests
+(`domains/sessions/stalled.ts#createStalledWatch`). An accepted report whose landing did not start at the rest is
+tried again at least once a minute until it starts.
 
 **A session says why it rests** (`domains/tasks/index.ts#visor_rest`): whose word ends the rest (yours, the chief's or its
 lead's, or someone no link names), what it needs in the few words of its row, and why in a sentence, which its sheet
@@ -604,7 +607,8 @@ again every 2 minutes, for at most an hour per head commit, so a check that ends
 run starts or stops waiting (`domains/ranks/index.ts#SLOT_READ_MS`). The same read watches each task's background commands and agents
 (`domains/sessions/background.ts#createBackgroundWatch`). bb reports no output, progress or start time of one while it
 runs, so a resting session's background task seen running past 45 minutes sends the session once to read it and stop it
-if it hangs, and one still running 30 minutes after that tells the chief once. It also ends each wait on a time that came (`domains/sessions/index.ts#settleDue`). Everything else runs on an event: the ranks on a task's write
+if it hangs, and one still running 30 minutes after that tells the chief once. It also does a rest's work again for a session that nothing sent on
+(`domains/sessions/stalled.ts#createStalledWatch`), and ends each wait on a time that came (`domains/sessions/index.ts#settleDue`). Everything else runs on an event: the ranks on a task's write
 (`domains/ranks/index.ts#republish`), the chief's catch-up at the plugin's start and its values on a settings change
 (`domains/chief/index.ts#createChief`), the standing context on a settings change and the host's watch of its files
 (`domains/context/index.ts#createContext`), and a set-aside thread by one timer at its date
@@ -917,7 +921,8 @@ a reaction, a yes to the draft and the end of a brainstorm. `visor_switch` also 
   (`domains/chief/tools/carry.ts#visor_chief_carry_over`, `domains/sessions/index.ts#askReset`), the session saves carry-over notes,
   and `visor_show` gives back the record and your last 3 messages (`#LAST_WORDS`, `#lastWords`). The chief's next context holds the last 6 messages of its talk with you (`#LAST_TALK`). The clear comes
   at the end of the turn its ask started (`#considerReset`). The clear waits
-  for a background command or agent the session started.
+  for a background command or agent the session started. One that does not come within two minutes of the rest is dropped,
+  logged, and the session goes on in the context it has (`domains/sessions/stalled.ts#STALL_MS`).
 
 What each decision rests on, and who holds it. The principles are in `./claude/`, which `bin/install` links into `~/.claude`:
 

@@ -4,8 +4,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { CHIEF_FIRST_PROMPT, lastTalk, NOTICE_LABEL, ROUTINE_MARK, quoted, typedAfterAsk, typedEverywhere, typedSince, userSaid, wordsKeeper } from "../kernel/said.js";
+import { CHIEF_FIRST_PROMPT, lastTalk, NOTICE_LABEL, ROUTINE_MARK, quoted, typedAfterAsk, typedEverywhere, reachedSince, reachedWith, typedSince, userReachedSince, userSaid, wordsKeeper } from "../kernel/said.js";
 import { noticeText } from "../kernel/notice.js";
+import { DraftTool, unvoiced } from "../kernel/voice.js";
+import { finishedTurn, folding } from "./support/timeline.js";
 
 const CHIEF = "thr_chief";
 const SESSION = "thr_session";
@@ -19,14 +21,14 @@ function pagedBb(pages: Record<string, unknown[][]>, read: string[] = []): BbPlu
     storage: { kv: { get: async () => undefined, set: async () => undefined } },
     sdk: {
       threads: {
-        timeline: async ({ threadId, beforeAnchorId, beforeAnchorSeq }: { threadId: string; beforeAnchorId?: string; beforeAnchorSeq?: string }) => {
+        timeline: folding(async ({ threadId, beforeAnchorId, beforeAnchorSeq }: { threadId: string; beforeAnchorId?: string; beforeAnchorSeq?: string }) => {
           const all = pages[threadId] ?? [[]];
           const index = beforeAnchorSeq === undefined ? 0 : Number(beforeAnchorSeq);
           read.push(`${threadId}#${index}`);
           assert.equal(beforeAnchorId, beforeAnchorSeq === undefined ? undefined : `anchor-${index}`);
           const older = index + 1 < all.length ? { anchorId: `anchor-${index + 1}`, anchorSeq: index + 1 } : null;
-          return { rows: all[index], timelinePage: { olderCursor: older } };
-        },
+          return { rows: all[index]!, timelinePage: { olderCursor: older } };
+        }),
       },
     },
   } as unknown as BbPluginApi;
@@ -175,4 +177,47 @@ test("the chief's reply to a notice bb leaves out of the timeline is not part of
     (await lastTalk(bb, CHIEF, 10)).map((line) => line.text),
     ["Where do things stand?", "Two tasks wait on you.", "Thanks", "Noted."],
   );
+});
+
+test("a message another thread sent into a running turn is found once that turn ended, also on an older page", async () => {
+  const steer = { ...fromAgent(CHIEF, "Use the blue labels"), createdAt: 30 };
+  const turn = finishedTurn([{ kind: "work", workKind: "command", createdAt: 11 }, steer], 10);
+  // bb can fold a message into a turn of an older page than a row sent before it.
+  const bb = pagedBb({ [SESSION]: [[{ ...fromAgent(SESSION, "A later row"), createdAt: 20 }], [{ ...typed("Print the labels"), createdAt: 9 }, turn]] });
+  assert.equal(await reachedWith(bb, SESSION, 25, "Use the blue labels"), true);
+  assert.equal(await reachedWith(bb, SESSION, 30, "Use the blue labels"), false);
+  assert.equal(await reachedSince(bb, SESSION, 25, []), true);
+  assert.equal(await reachedSince(bb, SESSION, 25, [CHIEF]), false);
+  // It is another thread's message, so it is not the user's.
+  assert.equal(await userReachedSince(bb, SESSION, 25), false);
+});
+
+test("the user's words the chief passed on inside a turn are theirs once that turn ended", async () => {
+  const bb = pagedBb({
+    [CHIEF]: [[typed("Paint the yard door green")]],
+    [SESSION]: [[typed("Fix the door"), finishedTurn([fromAgent(CHIEF, "The user wants the door green.")])]],
+  });
+  assert.equal(await userSaid(bb, SESSION, "Paint the yard door green"), true);
+  assert.equal(await userSaid(bb, SESSION, "The user wants the door green."), false);
+});
+
+test("a message the user sent into a running turn is found once that turn ended: bb keeps it a top row", async () => {
+  const bb = pagedBb({ [SESSION]: [[{ ...typed("Fix the door"), createdAt: 1 }, finishedTurn([fromAgent(CHIEF, "Go on.")], 2), { ...typed("Make the door green"), createdAt: 5 }]] });
+  assert.equal(await userSaid(bb, SESSION, "Make the door green"), true);
+  assert.equal(await userReachedSince(bb, SESSION, 3), true);
+  assert.deepEqual(await typedSince(bb, SESSION, 3), ["Make the door green"]);
+});
+
+test("the talk with the user holds the final reply of a turn, and nothing the turn folds", async () => {
+  const reply = (text: string) => ({ kind: "conversation", role: "assistant", turnId: "t1", text });
+  const bb = pagedBb({
+    [CHIEF]: [[{ ...typed("Where do things stand?"), turnId: "t1" }, finishedTurn([reply("I read the tasks first."), fromAgent(SESSION, "A step is done.")]), reply("Two tasks wait on you.")]],
+  });
+  assert.deepEqual((await lastTalk(bb, CHIEF, 10)).map((line) => line.text), ["Where do things stand?", "Two tasks wait on you."]);
+});
+
+test("a draft is taken when the voice skill ran in a turn that ended", async () => {
+  const skill = { kind: "work", workKind: "tool", toolName: "Skill", toolArgs: { skill: "draft-copy" }, status: "completed" };
+  const bb = pagedBb({ [SESSION]: [[typed("Write to Omar"), finishedTurn([skill])]] });
+  assert.equal(await unvoiced(bb, SESSION, DraftTool.Message), null);
 });

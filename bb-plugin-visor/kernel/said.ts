@@ -34,6 +34,10 @@ export type Row = {
   turnId?: string | null;
   createdAt?: number;
   operationKind?: string;
+  /** The rows of a finished turn, which bb folds into one row of kind "turn". */
+  children?: Row[] | null;
+  /** Set by pagesOf on a row that stands inside a finished turn. */
+  folded?: true;
 };
 
 const squash = (text: string) =>
@@ -69,12 +73,22 @@ export function wordsKeeper(bb: BbPluginApi): (threadId: string, text: string, o
   };
 }
 
-/** A thread's timeline as bb gives it, a page at a time, newest page first; the rows of a page stay oldest first. */
+/**
+ * A page's rows with those of each finished turn laid after its own row. bb folds a finished turn, and with it each
+ * message an agent or the plugin sent into it as it ran; the user's own message stays a top row.
+ */
+const unfolded = (rows: readonly Row[]): Row[] => rows.flatMap((row) => [row, ...(row.children ?? []).map((child) => ({ ...child, folded: true as const }))]);
+
+/**
+ * A thread's timeline, a page at a time, newest page first; the rows of a page stay oldest first. An older page can
+ * hold a folded row newer than a row of a newer page, so a reader of folded rows after a moment reads every page.
+ * `deferContent` leaves out the tools' output, which no reader here takes.
+ */
 async function* pagesOf(bb: BbPluginApi, threadId: string): AsyncGenerator<Row[]> {
   let before: { beforeAnchorId: string; beforeAnchorSeq: string } | undefined;
   for (;;) {
-    const page = await bb.sdk.threads.timeline({ threadId, ...before });
-    yield page.rows;
+    const page = await bb.sdk.threads.timeline({ threadId, includeNestedRows: true, deferContent: true, ...before });
+    yield unfolded(page.rows as Row[]);
     const older = page.timelinePage.olderCursor;
     if (!older) return;
     before = { beforeAnchorId: older.anchorId, beforeAnchorSeq: String(older.anchorSeq) };
@@ -139,6 +153,7 @@ const fromAgent = (row: Row): row is Row & { text: string } => row.kind === "con
  * agent's replies to it. A reply to a notice or to another thread's message is not part of the talk. bb leaves a
  * message of agent-only text out of the timeline, so a reply in a turn that no row of the user's started answers
  * such a message: the reply's turn tells it. The thread's first prompt has no turn: the first reply's turn is its.
+ * What a finished turn folds (the agent's lines between its tools, a notice sent into it) is not part of the talk.
  */
 export async function lastTalk(bb: BbPluginApi, threadId: string, count: number): Promise<TalkLine[]> {
   const kept = await keptOf(bb, threadId);
@@ -146,6 +161,7 @@ export async function lastTalk(bb: BbPluginApi, threadId: string, count: number)
   let answersUser = false;
   let userTurn: string | null = null;
   for (const row of await rowsOf(bb, threadId)) {
+    if (row.folded) continue;
     const text = userTextOf(row, kept);
     if (text !== null) {
       answersUser = true;
@@ -204,7 +220,7 @@ export async function typedSince(bb: BbPluginApi, threadId: string, since: numbe
   for await (const rows of pagesOf(bb, threadId)) {
     pages.unshift(rows);
     // A page that reaches back to the moment is the last one that can hold a message after it.
-    if (since > 0 && rows.some((row) => row.createdAt !== undefined && row.createdAt <= since)) break;
+    if (since > 0 && rows.some((row) => !row.folded && row.createdAt !== undefined && row.createdAt <= since)) break;
   }
   return textsOf(typedIn(pages.flat(), since, kept));
 }
@@ -308,18 +324,21 @@ export async function typedAfterAsk(bb: BbPluginApi, threadId: string, quote: st
   return false;
 }
 
-/** Whether a stop interrupted the thread's last turn: a stop row comes after the last message that reached it. */
-export async function stoppedLast(bb: BbPluginApi, threadId: string): Promise<boolean> {
+/** When a stop interrupted the thread's last turn, or null: a stop row comes after the last message that reached it. */
+export async function stoppedLast(bb: BbPluginApi, threadId: string): Promise<number | null> {
   const rows = await rowsOf(bb, threadId);
   const last = (match: (row: Row) => boolean) => rows.reduce((found, row, index) => (match(row) ? index : found), -1);
   const stop = last((row) => row.kind === "system" && row.operationKind === "thread-interrupted");
-  return stop >= 0 && stop > last(fromUser);
+  return stop > last(fromUser) ? (rows[stop]?.createdAt ?? 0) : null;
 }
 
-/** Whether a message reached the thread after a moment from anyone but the given senders: the user typed it, or the plugin sent it on their press. */
-export async function reachedSince(bb: BbPluginApi, threadId: string, since: number, except: readonly (string | null)[]): Promise<boolean> {
+/**
+ * Whether a message reached the thread after a moment from anyone but the given senders: the user typed it, or the
+ * plugin sent it on their press. With `startedTurn`, one an agent or the plugin sent into a turn that ran does not count.
+ */
+export async function reachedSince(bb: BbPluginApi, threadId: string, since: number, except: readonly (string | null)[], { startedTurn = false } = {}): Promise<boolean> {
   return (await rowsOf(bb, threadId)).some(
-    (row) => fromUser(row) && (row.createdAt ?? 0) > since && (!row.senderThreadId || !except.includes(row.senderThreadId)),
+    (row) => fromUser(row) && !(startedTurn && row.folded) && (row.createdAt ?? 0) > since && (!row.senderThreadId || !except.includes(row.senderThreadId)),
   );
 }
 
@@ -331,7 +350,7 @@ export async function userReachedSince(bb: BbPluginApi, threadId: string, since:
   return (await rowsOf(bb, threadId)).some((row) => fromUser(row) && (row.createdAt ?? 0) > since && !row.senderThreadId);
 }
 
-/** Whether a message that holds `mark` reached the thread after a moment: it started a turn there. bb puts its sender's line before a sent message's text. */
+/** Whether a message that holds `mark` reached the thread after a moment: it started a turn there, or came into one that ran. bb puts its sender's line before a sent message's text. */
 export async function reachedWith(bb: BbPluginApi, threadId: string, since: number, mark: string): Promise<boolean> {
   return (await rowsOf(bb, threadId)).some((row) => fromUser(row) && (row.createdAt ?? 0) > since && (row.text ?? "").includes(mark));
 }

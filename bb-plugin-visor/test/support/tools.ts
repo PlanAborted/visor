@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import type { CreateFakePluginHostOptions, FakePluginHarness } from "@get-bb/plugin-sdk/testing";
+import { folding } from "./timeline.js";
 
 type ToolContext = Parameters<FakePluginHarness["callAgentTool"]>[2];
 type Refusal = Exclude<Awaited<ReturnType<FakePluginHarness["callAgentTool"]>>, string>;
@@ -88,6 +89,7 @@ export function fakeSdk(given: CreateFakePluginHostOptions["sdk"] = {}): never {
   const sdk = given as { threads?: Record<string, unknown>; plugins?: Record<string, unknown>; projects?: { list?: (args?: { includePersonal?: boolean }) => Promise<unknown[]> } };
   const listed = sdk.projects?.list;
   const get = sdk.threads?.get as ((args: unknown) => Promise<object>) | undefined;
+  const timeline = sdk.threads?.timeline as ((args: object) => Promise<{ rows: unknown[] }>) | undefined;
   return {
     ...sdk,
     plugins: { ...INSTALLED_HERE, ...sdk.plugins },
@@ -106,6 +108,7 @@ export function fakeSdk(given: CreateFakePluginHostOptions["sdk"] = {}): never {
       queuedMessages: { list: async () => [] },
       ...sdk.threads,
       ...(get ? { get: async (args: unknown) => ({ runtime: { failure: null }, ...(await get(args)) }) } : {}),
+      ...(timeline ? { timeline: folding(timeline) } : {}),
     },
   } as never;
 }
