@@ -63,6 +63,8 @@ import path from 'node:path';
 import { isGone } from './pictures.mjs';
 
 export const MIN_TARGET = 44;
+/** Ends the name of a capture whose reads fail on purpose (fast.mjs, AWAY), so none of its pictures shows. */
+export const AWAY_NAME = '-away';
 /** The longest a tab may take to draw from what the window holds, while a read of its task has not landed. */
 export const LAG_DRAW_MS = 2000;
 /** How far what a fold holds stands in from its title on a phone, in px (INSET in the plugin's app/ui/columns.ts). */
@@ -722,7 +724,7 @@ export function findings(captures, moves, { steps: stepsOf, pictures: picturesOf
     for (const d of c.read.doubled) lines.push(`doubled: the working line "${d.label}" shows twice (${at})`);
     for (const o of c.read.hostSpill) lines.push(`host: ${o.what} "${o.label}" spills ${o.by} px past bb's renderer (${at})`);
     if (c.surface === 'build' && c.variant === 'seen' && c.read.steps > 0 && c.read.steps < stepsOf[c.name]) lines.push(`folded: the Build sheet shows ${c.read.steps} of the seed's ${stepsOf[c.name]} steps (${at})`);
-    if (c.surface === 'built' && c.variant === 'full' && c.read.pictures !== picturesOf[c.name]) lines.push(`picture: the Evaluate sheet shows ${c.read.pictures} of the report's ${picturesOf[c.name]} pictures with its folds open (${at})`);
+    if (c.surface === 'built' && c.variant === 'full' && !c.name.endsWith(AWAY_NAME) && c.read.pictures !== picturesOf[c.name]) lines.push(`picture: the Evaluate sheet shows ${c.read.pictures} of the report's ${picturesOf[c.name]} pictures with its folds open (${at})`);
     if (c.surface === 'intent' && c.variant === 'seen' && c.name in intentPictures && c.read.pictures !== intentPictures[c.name]) lines.push(`picture: the Intent sheet shows ${c.read.pictures} of the question's ${intentPictures[c.name]} pictures without a press (${at})`);
     for (const file of c.read.failedPictures ?? []) if (!isGone(`/${file}`)) lines.push(`picture: ${file} does not load, and its sample does not mean it to (pictures.mjs) (${at})`);
     for (const u of c.read.unpictured ?? []) lines.push(`picture: the source "${u.label}" shows no picture under its line (${at})`);

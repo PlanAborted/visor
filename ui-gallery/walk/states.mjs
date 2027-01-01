@@ -54,8 +54,7 @@ export const PAGES = {
   'the plan was withdrawn, the session rests': ['Goes on by itself', 'Withdrawn: a step back took it back.'],
   'the plan was sent back, the session works': ['Changes the plan as asked', 'Too wide'],
   'the plan was sent back, the session rests': ['Goes on by itself', 'You asked for a change', 'Too wide'],
-  // Its page also lists what its session did, once another test's press gave it a turn.
-  'the intent is found, no step yet, at rest': ['Goes on by itself', 'Claude drafts the plan'],
+  'the intent is found, no step yet, at rest': ['Goes on by itself', 'Claude drafts the plan', { not: 'In this step' }],
   'the intent is found, no step yet, at work': ['Plans the change', 'In this step'],
   'on main: waits for Claude to rest': ['Merges once Claude is done', 'Landing: waits for Claude to rest', { not: 'Last check' }],
   'on main: behind another task': ['It lands after Staff calendar view'],
@@ -88,8 +87,7 @@ export const PAGES = {
   'the next step waits on someone, no link': [/Nobody is on it, for \d+ h/, 'The design team: did it come?', 'It came, go on'],
   'the next step waits for a time': [/Waits until \d+ \w+( \d{4})?, \d\d:\d\d/, 'Claude goes on by itself at that time.'],
   'the next step is yours': ['Yours to do', 'Build the export', 'I did it'],
-  // As the intent above: other tests give its session a turn.
-  'the next step is in doing, the session rests': ['Goes on by itself', 'Build the export'],
+  'the next step is in doing, the session rests': ['Goes on by itself', 'Build the export', { not: 'In this step' }],
   'the next step is to start': ['Goes on by itself', 'Build the export', { not: 'In this step' }],
   'the answer is agreed': ['You read it', 'Both apps sign in by email code.'],
   'the answer is not written': ['Goes on by itself', 'Claude writes the answer'],

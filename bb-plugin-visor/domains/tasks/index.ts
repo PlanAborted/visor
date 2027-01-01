@@ -839,12 +839,12 @@ export function createTasks(bb: BbPluginApi, deps: TasksDeps) {
       async run([threadId, json]) {
         const parsed = taskSchema.safeParse(parseJson(json));
         if (!parsed.success) return { exitCode: 1, stderr: parsed.error.message };
+        // First, so that a send on its way for the task before never reads the new one.
+        await deps.dropSent(threadId!);
         await store.replaceTask(threadId!, parsed.data);
         // The interview lives under its own key: a task set with one replaces it there too.
         const { interview } = parsed.data;
         if (interview) await store.updateInterview(threadId!, () => ({ interview, out: null }));
-        // What the session was sent on was a move of the task before.
-        await deps.dropSent(threadId!);
         return { exitCode: 0, stdout: "Set." };
       },
     },

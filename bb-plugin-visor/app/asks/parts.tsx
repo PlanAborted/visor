@@ -15,7 +15,7 @@ import { ago } from "../frame";
 import { titleKeysOf } from "../../read/tickets";
 import { SourceProof } from "../Grounding";
 import { RowSelector } from "../panel";
-import { ClaimRow, Claims, Late, NoteField, SheetLink, SheetPart, space, useHeldSign, Written, type FoldPart, type Loud } from "../ui";
+import { ClaimRow, Claims, Late, NoteField, NotRead, SheetLink, SheetPart, space, useHeldSign, Written, type FoldPart, type Loud } from "../ui";
 
 /**
  * The quiet line a sheet opens with: the kind of ask, since when, then what the kind adds. `since` is when a question was
@@ -96,7 +96,7 @@ function NamedDecision({ id }: { id: string }) {
     <SheetPart label="Decided before">
       {/* The room of the shortest one, so what stands under it hardly moves as it lands. */}
       {reading ? <Late><Claims><ClaimRow mark={<></>} claim="Reading it…" proof={<>&nbsp;</>} /></Claims></Late> : <Claims>
-        {record ? <DecidedRow record={record} replaced={replacedBy(record, records ?? [])} open={openOf(record)} now={now} /> : <ClaimRow state="unchecked" claim={failed ? `The earlier decision could not be read: ${failed}` : "Claude named an earlier decision that the record does not hold."} />}
+        {record ? <DecidedRow record={record} replaced={replacedBy(record, records ?? [])} open={openOf(record)} now={now} /> : <ClaimRow state="unchecked" claim={failed ? <NotRead said="The earlier decision could not be read" why={failed} /> : "Claude named an earlier decision that the record does not hold."} />}
       </Claims>}
     </SheetPart>
   );

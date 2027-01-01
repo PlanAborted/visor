@@ -13,7 +13,7 @@ import { useRead, useReadAgain, useTask, useThreadHost, type Read } from "./data
 import { useLive } from "./live";
 import { CitedPath, type PathRoots } from "./CitedPath";
 import { Reading } from "./frame";
-import { control, Counts, Diff, ExternalLink, Fold, line, radius, rhythm, sheetInk, sheetType, space, TextLink, tone, type, type FoldPart } from "./ui";
+import { Cause, control, Counts, Diff, ExternalLink, Fold, line, radius, rhythm, sheetInk, sheetType, space, TextLink, tone, type, useCause, type FoldPart } from "./ui";
 
 /** A file by its name, its folder quiet after it: the name is what a reader looks for. */
 function FileName({ path }: { path: string }) {
@@ -119,7 +119,7 @@ function RepoDiff({ threadId, repo, alone, only, own, known }: { threadId: strin
 /** One of several repos in a diff: its name and how much it changed, over its files. A heading and no fold, so a file opens one level in. */
 function RepoPart({ name, holds, children }: { name: string; holds: ReactNode; children: ReactNode }) {
   return (
-    <section className={cn("flex min-w-0 flex-col", space.gap[1], space.pb[3])}>
+    <section className={cn("flex min-w-0 flex-col", space.gap[1])}>
       <div className={cn("flex flex-wrap items-center", space.gapX[2])}>
         <h4 className={cn("font-semibold", sheetInk[1])}>{name}</h4>
         <span className={cn("flex items-center", space.gap[2], type.mono, sheetInk[2])}>{holds}</span>
@@ -130,9 +130,11 @@ function RepoPart({ name, holds, children }: { name: string; holds: ReactNode; c
 }
 
 function MissingDiff({ repo }: { repo: DiffRepo }) {
+  const why = repo.missing ?? "";
+  const [cause, at] = useCause<HTMLParagraphElement>(repo.name, null, why);
   return (
     <RepoPart name={repo.name} holds={<span className={tone.bad}>not read</span>}>
-      <p className={sheetInk[2]}>{repo.missing}</p>
+      <p ref={at} className={sheetInk[2]}>{cause === Cause.whole ? why : `What ${repo.name} changed is not read, for the same reason.`}</p>
     </RepoPart>
   );
 }
@@ -216,7 +218,7 @@ function ReadDiff({ threadId, only }: { threadId: string; only: readonly string[
 
 function ReposDiff({ threadId, only, repos }: { threadId: string; only: readonly string[] | null; repos: readonly ChangedRepo[] }) {
   return (
-    <div className={cn("flex min-w-0 flex-col", sheetType.aside, sheetInk[1])}>
+    <div className={cn("flex min-w-0 flex-col", rhythm.inner, sheetType.aside, sheetInk[1])}>
       {repos.length === 0 ? <p className={sheetInk[2]}>bb has no folder that holds these changes.</p> : null}
       {repos.map(({ repo, changes }, index) =>
         repo.missing ? (

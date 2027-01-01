@@ -1,9 +1,9 @@
 // A resting session that nothing sends on: its row says it goes on by itself, and no turn's end comes to make it true.
 // A clear whose ask never reached the session, a read or a send that threw at the rest, and a rest the plugin missed
 // while it reloaded all end there. The watch runs on the plugin's 20-second slot read (domains/ranks, watchSlots). Its
-// second look at the same stall does the rest's work again; past the bound it drops the clear and sends the session on
-// in the context it has. So the session goes on, or its row says it rests, within two minutes of the rest. A landing
-// that waits for the rest is started again at least once a minute until it runs.
+// second look at the same stall does the rest's work again; past the bound it drops the clear and sends the
+// session on in the context it has. So the session goes on, or its row says it rests, within two minutes of the rest. A
+// landing that waits for the rest is started again at least once a minute until it runs.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { isWorking } from "../../read/move.js";
 import { turnOf } from "../../read/turn.js";
@@ -24,7 +24,8 @@ export interface StalledWatchDeps {
   goOnUncleared(threadId: string): Promise<void>;
 }
 
-export function createStalledWatch(bb: BbPluginApi, deps: StalledWatchDeps): () => Promise<void> {
+/** `watch` looks at each resting session once. `forget`: the session's task was replaced, so what was seen of it before says nothing. */
+export function createStalledWatch(bb: BbPluginApi, deps: StalledWatchDeps): { watch: () => Promise<void>; forget: (threadId: string) => void } {
   const stalls = new Map<string, { on: string; since: number }>();
 
   async function look(threadId: string): Promise<void> {
@@ -40,7 +41,7 @@ export function createStalledWatch(bb: BbPluginApi, deps: StalledWatchDeps): () 
     if (!deps.atRestWork(threadId)) await deps.retry(threadId);
   }
 
-  return async () => {
+  async function watch(): Promise<void> {
     const ids = (await deps.openThreads()).filter((id) => id !== deps.chiefId());
     const listed = ids.length === 0 ? [] : await bb.sdk.threads.list({ threadIds: ids, includeHidden: true, limit: ids.length });
     const resting = new Set(
@@ -54,5 +55,7 @@ export function createStalledWatch(bb: BbPluginApi, deps: StalledWatchDeps): () 
     for (const threadId of resting) {
       await look(threadId).catch((cause) => bb.log.warn(`${threadId} rests with nothing sending it on, and is not sent on yet: ${String(cause)}`));
     }
-  };
+  }
+
+  return { watch, forget: (threadId) => void stalls.delete(threadId) };
 }

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import { NOW_CHANGED, TurnState, taskSchema } from "../model/index.js";
-import { countedNow, foldEvent, longNowOf, nowAt, nowOf, runsSaid, startFold, type ThreadEvent, liveLineOf } from "../read/now.js";
+import { countedNow, foldEvent, longNowOf, nowAt, nowOf, runsSaid, startFold, worksNow, type ThreadEvent, liveLineOf } from "../read/now.js";
 import type { Move } from "../read/move.js";
 import { atStep } from "../read/row.js";
 import { createNow } from "../domains/sessions/now.js";
@@ -381,4 +381,12 @@ test("a chat's line says what waits on the user once the turn is over, and at on
   assert.equal(liveLineOf(inTurn(ended(3)), { ...asks, since: M }, 4 * M)?.since, M);
   assert.equal(liveLineOf(inTurn(), asks, 4 * M)?.waits, false);
   assert.equal(liveLineOf(inTurn(), { ...asks, card: true }, 4 * M)?.waits, true);
+});
+
+test("a session at rest works on nothing, whatever it said before, until something runs beside it", () => {
+  const rests = { ...nowAt(EVENTS, at("10:26:30")), turn: TurnState.resting, doing: null };
+  assert.ok(rests.earlier.length > 0);
+  assert.equal(worksNow(rests), true);
+  assert.equal(worksNow({ ...rests, jobs: [] }), false);
+  assert.equal(worksNow({ ...rests, jobs: [], turn: TurnState.running }), true);
 });

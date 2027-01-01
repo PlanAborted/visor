@@ -18,7 +18,7 @@ import { ago } from "../frame";
 import { Button, ClaimRow, Claims, ExternalLink, Fold, line, Markdown, QuietPress, radius, Sheet, SheetBar, SheetPart, sheetInk, sheetType, space, surface, type, useAct, useLateSign, Words } from "../ui";
 import { useDiffPart } from "../TaskDiff";
 import { userPhaseSince } from "../../read/overview";
-import { SeenRows } from "./built";
+import { SeenRows, usePictures } from "./built";
 import { othersSee, undone, useQuietLine, useWorkName } from "./parts";
 import type { AskSheet } from "./sheet";
 import { TickedPress, useTick } from "./ticked";
@@ -55,6 +55,7 @@ export function MergeSheet({ threadId, task, pull, later = null }: { threadId: s
   const remarks = remarksOf(task, pull);
   const report = task.built;
   const diff = useDiffPart(threadId);
+  const draw = usePictures(threadId, report?.body.media ?? []);
   const tick = useTick(words.target);
   return (
     <Sheet
@@ -75,7 +76,7 @@ export function MergeSheet({ threadId, task, pull, later = null }: { threadId: s
                 proof={`By ${nameOf(people, thread.author)}, ${THREAD_TURN_TEXT[threadTurnOf(thread, pull.repo, task.replies)]}`}
               />
             ))}
-            {report ? <SeenRows threadId={threadId} artifact={report} rows={reportRows(report, provenLines(task)).filter((row) => row.kind === "requirement")} /> : null}
+            {report ? <SeenRows draw={draw} rows={reportRows(report, provenLines(task)).filter((row) => row.kind === "requirement")} /> : null}
           </Claims>
         </SheetPart>
       }

@@ -118,7 +118,7 @@ function Stacked({ shown, start, top = false, children }: { shown: boolean; star
 }
 
 /** Why a one-press act failed, under its press. A two-press act says it in its ConfirmHint, in the hint's place. */
-export function Failed({ reason, className }: { reason: string | null; className?: string }) {
+export function Failed({ reason, className }: { reason: ReactNode; className?: string }) {
   const onSheet = useContext(OnSheet);
   if (!reason) return null;
   return (

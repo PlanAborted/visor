@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { useMinute, useStands, type Read } from "./data";
 import { NO_ANSWER_YET, RECONNECTING, reconnectingSaid } from "../read/blind";
 import { agoAt } from "../read/time";
-import { AsOf, Button, EmptyState, ink, line, Loading, Markdown, OnSheet, radius, sheetType, space, surface, Text, tone, type, useArming, useLateSign } from "./ui";
+import { AsOf, Button, Cause, EmptyState, ink, line, Loading, Markdown, OnSheet, radius, sheetInk, sheetType, space, surface, Text, tone, type, useArming, useCause, useLateSign } from "./ui";
 
 export function Diagram({ source }: { source: string }) {
   return (
@@ -28,17 +28,21 @@ const TAKEN_MS = 500;
 
 /**
  * A read that failed, with its reason in full and the press that reads again: never drawn as an empty list.
- * The reason is text, not a hover title, as a phone shows no hover.
+ * The reason is text, not a hover title, as a phone shows no hover. A sheet says one reason once (ui/cause.ts), so
+ * `onRetry` is the same function each time one read is drawn. `again`: what a later place of the same part says, where
+ * its press stands above already.
  */
-export function ReadFailed({ what, said = `${what} did not load.`, why, onRetry, className }: { what: string; /** What the reader sees meanwhile, where something read before still stands. */ said?: string; why: string; onRetry: () => void; className?: string }) {
+export function ReadFailed({ what, said = `${what} did not load.`, why, onRetry, again = null, className }: { what: string; /** What the reader sees meanwhile, where something read before still stands. */ said?: string; why: string; onRetry: () => void; again?: string | null; className?: string }) {
   const onSheet = useContext(OnSheet);
   // The window's shared reads say nothing while they run again: the press shows that it was taken.
   const [taken, setTaken] = useArming(false, TAKEN_MS);
+  const [cause, at] = useCause<HTMLDivElement>(said, onRetry, why);
+  if (cause === Cause.said && again) return <div ref={at} className={cn("[overflow-wrap:anywhere]", sheetType.aside, sheetInk[2])}>{again}</div>;
   return (
-    <div role="alert" className={cn("flex items-start", space.gap[2], space.row, radius.box, line.bad, onSheet ? sheetType.aside : type.body, tone.bad, className)}>
+    <div ref={at} role="alert" className={cn("flex items-start", space.gap[2], space.row, radius.box, line.bad, onSheet ? sheetType.aside : type.body, tone.bad, className)}>
       <span className="flex min-w-0 flex-1 flex-col">
-        <span>{said}</span>
-        <span className={cn("break-words", ink[2])}>{why}</span>
+        <span>{cause === Cause.whole ? said : `${said.replace(/\.$/, "")}, for the same reason.`}</span>
+        {cause === Cause.whole ? <span className={cn("break-words", ink[2])}>{why}</span> : null}
       </span>
       <Button kind="quiet" className="shrink-0" pending={taken} disabled={taken} onClick={() => { setTaken(true); onRetry(); }}>
         Read again

@@ -7,7 +7,7 @@
 //
 // It draws what the full gallery draws: each seed on each pane its task shows (by the pane's own useVisible), drawn as
 // a pane alone where the full gallery draws it on the task's page, and each task's page once, the chief pane and its states (an interview item included), the sidebar's task list and its Done group, the Overview, Reviews and Decisions pages and their
-// fixtures (the Overview's top card unfolded, and each lower tile scrolled into view), the read states (loading, failed, empty, and the sidebar with every notification channel off), the first presses of the two-press acts, the show press held recording and held sending, and a pane whose task
+// fixtures (the Overview's top card unfolded, and each lower tile scrolled into view), the read states (loading, failed, empty, and the sidebar with every notification channel off), the sheets of several parts while the Mac gives no answer, the first presses of the two-press acts, the show press held recording and held sending, and a pane whose task
 // read lags; at 1440 and 390 wide and in light (each thread pane 700 wide too: bb's phone layout and text on a
 // window wider than a phone), as seen, and in
 // full (every fold open, a tall window). Each phone full
@@ -37,6 +37,7 @@
 //   or a read of the plugin failed (states.mjs, fetchFresh): the line names the read and its error.
 // - a sheet (states.mjs, SHEETS) that opens with an option picked or its bar out of view, whose press sends another
 //   option than the one picked, or whose first of two presses already sends.
+// - away: a sheet says more than once why its parts did not load, or names no part or no press to read it again.
 // - on you: the chief's page holds no interview question, or none of its sheets is reached by Next.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -46,7 +47,7 @@ import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { isSignedIn, pictureAt, SIGN_IN } from './pictures.mjs';
 import { openScenes } from './scenes.mjs';
-import { IN_ONE_PROCESS, LAG_DRAW_MS, MIN_TARGET, SIDEWAYS_WIDTH, askRooms, collect, collectSideways, findings, guarded, measureDock, measureFold, measurePress, openDisclosures, openWords, showGroup, writeReport } from './checks.mjs';
+import { AWAY_NAME, IN_ONE_PROCESS, LAG_DRAW_MS, MIN_TARGET, SIDEWAYS_WIDTH, askRooms, collect, collectSideways, findings, guarded, measureDock, measureFold, measurePress, openDisclosures, openWords, showGroup, writeReport } from './checks.mjs';
 import { patchMark } from '../bb-plugin-visor/model/patch.ts';
 import { clockStep } from '../bb-plugin-visor/read/time.ts';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
@@ -89,7 +90,7 @@ const LOOK_MS = 10;
  */
 const BUDGET = { intent: 150, build: 300, built: 300 };
 /** A seed counts when it is of real size: marked so in seeds.py, or every seed of a file given in UI_GALLERY_SEEDS. */
-const realSize = (name) => Boolean(process.env.UI_GALLERY_SEEDS) || Boolean(host.seeds[name].realSize);
+const realSize = (name) => Boolean(process.env.UI_GALLERY_SEEDS) || Boolean(host.seeds[name]?.realSize);
 /** The Intent sheet asks a question while the interview has branches and its understanding is not agreed yet. */
 const asks = (name) => { const interview = host.seeds[name].task.interview; return Boolean(interview?.branches?.length) && !interview.agreed; };
 /** Whether a capture's open words count: a pane with a budget, as first seen at a desk, on Intent only for a question. */
@@ -646,11 +647,11 @@ const NOTED = [
   { type: 'context', side: 'new', line: 8, says: 'line 8' },
 ];
 const DIFF_READS = /\/rpc\/(task_repos|repo_changes|file_sides)$/;
-const withDiff = (page, changed = CHANGED) => page.route(DIFF_READS, (route) => {
+const withDiff = (page, changed = CHANGED, missing = null) => page.route(DIFF_READS, (route) => {
   const { path: repo } = route.request().postDataJSON();
   // The fixture draws no line around a change, so either side of a file is any text.
   if (route.request().url().endsWith('file_sides')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result: { was: '', now: '' } }) });
-  const result = route.request().url().endsWith('task_repos') ? Object.keys(changed).map((name) => ({ name, path: `/code/${name}`, base: 'main', missing: null })) : { branch: 'fix/SHOP-52-double-bookings', link: null, files: changed[repo.split('/').at(-1)] };
+  const result = route.request().url().endsWith('task_repos') ? Object.keys(changed).map((name) => ({ name, path: `/code/${name}`, base: 'main', missing })) : { branch: 'fix/SHOP-52-double-bookings', link: null, files: changed[repo.split('/').at(-1)] };
   return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result }) });
 });
 /**
@@ -993,6 +994,71 @@ async function cardScenes(kind) {
 const FOLLOWS = 'follows';
 /** The mockup that needs no more than its room once it loaded, though it needed more before. */
 const SETTLES = 'settles';
+/** How bb refuses what it must ask of the machine, while that machine sleeps or is off: HostConnectionLostApiError in bb 0.52.1's server. */
+const MAC_AWAY = { code: 'host_unavailable', message: 'Host is not connected' };
+/**
+ * The reads that fail here. bb's server answers the last three with no machine, and they can still fail on the cause of
+ * the others, so they fail with them. task_repos and the files of a mockup are refused beside them.
+ */
+const AWAY_READS = /\/rpc\/(answer_document|repo_changes|file_sides|storage_root|sessions_now|overview_get)$/;
+/**
+ * The sheets that hold several of those parts: what each must say did not load, and where the sheet stands when it is not its tab: a `row` of the task's page, or a `page`. `repos`: the
+ * change is listed with no machine, as a landed task's is, and `missing` is why no repo of it can be read. `records`: the decisions fail too. `shuts`: the fold that holds the first part. */
+const AWAY = [
+  { seed: 'x-built-crunch', surface: 'built', parts: ['The document', 'The change'], shuts: 'The whole document' },
+  { seed: 'x-built-answer', surface: 'built', parts: ['The document', 'The change'] },
+  { seed: 'x-built-back', surface: 'built', parts: ['The pictures', 'The change'] },
+  { seed: 'real-day-at-a-glance', surface: 'built', parts: ['The pictures', 'The change'], lines: ['Did not load: ', 'What was decided for you could not be read, for the same reason'], repos: true, records: true },
+  { seed: 'landed', surface: 'built', parts: [], lines: ['What shop changed is not read, for the same reason'], repos: true, missing: 'The plugin did not record what it changed on main.' },
+  { seed: 'x-answer-draft', surface: 'answer', parts: ['The mockup', 'The pictures and recordings', 'The document'] },
+  { seed: 'working', surface: 'build', parts: ['The change'], lines: ['What Claude does now is not read'] },
+  { seed: 'x-steps-40q', surface: 'build', row: 'Test the loyalty staff screens', parts: ['The changes in kit', 'The changes in shop'], repos: true },
+  // Two parts of one read, each named.
+  { seed: 'week', surface: 'overview', page: ['page', 'overview', 'week'], parts: ['The tasks of the week', 'The usage limits'] },
+];
+
+/**
+ * Each sheet of AWAY with every fold open, while the machine gives no answer: the sheet says the cause once, names each
+ * part that did not load, and each has its own press to read again. `lines` are those it reads again by itself, with no press.
+ */
+async function awayScenes(kind, surfaces) {
+  await Promise.all(AWAY.filter(({ surface }) => surfaces.includes(surface)).map(({ seed, surface, parts, lines = [], row = null, page: on = null, repos = false, missing = null, records = false, shuts = null }) => {
+    const at = `${kind}/${seed}${AWAY_NAME}--${surface}`;
+    return scene(at, row ? [surface, 'task'] : [surface], () => withPage(kind, async (ctx) => {
+      const refused = { contentType: 'application/json', body: JSON.stringify({ ok: false, error: MAC_AWAY }), status: 502 };
+      if (repos) await withDiff(ctx, CHANGED, missing);
+      if (!missing) await ctx.route(AWAY_READS, (route) => route.fulfill(refused));
+      if (records) await ctx.route(/\/rpc\/records_all$/, (route) => route.fulfill(refused));
+      if (!repos) await ctx.route(/\/rpc\/task_repos$/, (route) => route.fulfill(refused));
+      await ctx.route(/\/thread-storage\/files\//, (route) => route.fulfill({ ...refused, body: JSON.stringify(MAC_AWAY) }));
+    }, async (page) => {
+      await show(page, ...(on ?? [...(row ? ['page', 'task'] : ['tab', PANES[surface]]), threadOf(seed)]));
+      await drawn(page);
+      if (row && !(await pressRow(page, kind, seed, '[data-row]', row))) return fail(page, `no capture: ${at}: no row ${row}`);
+      await shoot(page, kind, surface, `${seed}${AWAY_NAME}`);
+      await shootFull(page, kind, surface, `${seed}${AWAY_NAME}`);
+      const cause = missing ?? MAC_AWAY.message;
+      /** What the sheet shows, once the reason stands in it once and no part before it points at it. */
+      const saidOnce = async (when = '') => {
+        const text = await page.evaluate((plugin) => document.querySelector(`${plugin} [data-sheet]`)?.innerText ?? '', PLUGIN);
+        const [first, ...rest] = text.split(cause);
+        if (rest.length !== 1) await fail(page, `away: ${at}${when} says "${cause}" ${rest.length} times, not once`);
+        if (first.includes('for the same reason')) await fail(page, `away: ${at}${when} points at a reason that stands under it`);
+        return text;
+      };
+      const text = await saidOnce();
+      const unnamed = parts.filter((part) => !text.includes(`${part} did not load`)).concat(lines.filter((line) => !text.includes(line)));
+      if (unnamed.length) await fail(page, `away: ${at} does not say that these did not load: ${unnamed.join(', ')}`);
+      const presses = await page.locator(`${PLUGIN} [data-sheet]`).first().getByRole('button', { name: 'Read again' }).count();
+      if (presses !== parts.length) await fail(page, `away: ${at} has ${presses} presses to read again, for ${parts.length} parts`);
+      if (!shuts) return;
+      await page.locator(`${PLUGIN} [data-fold-row]`).filter({ hasText: shuts }).first().click();
+      await still(page);
+      await saidOnce(', with its first part folded away,');
+    }));
+  }));
+}
+
 /** How long a mockup must keep its height to count as one that stopped: past the wait its frame gives it (app/ui/drawn-page.ts, STILL_AFTER_MS). */
 const STOPS_MS = 1200;
 
@@ -2000,6 +2066,7 @@ if (!PRESSES_ONLY) {
   await timed('show presses', () => showingPresses(wanted));
   if (wanted.includes('land')) await timed('read lags', tabWhileReadLags);
   // These scenes stand on the gallery's own seeds, which a file of seeds lacks.
+  if (!process.env.UI_GALLERY_SEEDS) await timed('the Mac away', () => Promise.all([...PAGE_KINDS, 'mid'].map((kind) => awayScenes(kind, wanted))));
   if (wanted.includes('answer') && !process.env.UI_GALLERY_SEEDS) await timed('drawn pages', () => Promise.all(['desktop', 'phone', 'mid'].map(drawnPages)));
   if (wanted.includes('task') && !process.env.UI_GALLERY_SEEDS) {
     await timed('rests', () => Promise.all(PAGE_KINDS.map(restsOn)));

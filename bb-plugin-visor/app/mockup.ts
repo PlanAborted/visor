@@ -5,9 +5,13 @@ import type { PageSource } from "./ui";
 
 const FILES = "/thread-storage/files/";
 
-const answered = async (address: string, signal: AbortSignal): Promise<Response> => {
+export const answered = async (address: string, signal: AbortSignal): Promise<Response> => {
   const answer = await fetch(address, { signal });
-  if (!answer.ok) throw Object.assign(new Error(`bb answered ${answer.status} for ${address}`), { status: answer.status });
+  if (!answer.ok) {
+    // bb's own refusal says what stopped it, and its code tells a machine that is away from a bb that gives no answer (outage.ts).
+    const { code, message } = (await answer.json().catch(() => ({}))) as { code?: string; message?: string };
+    throw Object.assign(new Error(message ?? `bb answered ${answer.status} for ${address}`), { status: answer.status, ...(code ? { code } : {}) });
+  }
   return answer;
 };
 

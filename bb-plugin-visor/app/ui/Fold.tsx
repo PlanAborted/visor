@@ -7,6 +7,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode,
 import { Icon } from "@/components/ui/icon";
 import { motion } from "@/components/ui/motion";
 import { cn } from "@/lib/utils";
+import { InShutFold } from "./cause";
 import { BLED, BLEED, COLUMNS, INSET, PROOF } from "./columns";
 import { control, corner, edge, frame, rhythm, sheetInk, sheetType } from "./tokens";
 
@@ -98,6 +99,7 @@ export function Fold({ title, holds = null, under = null, defaultOpen = false, s
     }
   }
   const depth = useContext(FoldDepth);
+  const inShut = useContext(InShutFold);
   const place = useContext(HoldPlace);
   const row = useRef<HTMLButtonElement>(null);
   const turn = () => {
@@ -123,8 +125,10 @@ export function Fold({ title, holds = null, under = null, defaultOpen = false, s
         <div className="min-h-0 min-w-0 overflow-clip pr-2 pl-9">
           {drawn ? (
             <FoldDepth.Provider value={depth + 1}>
+            <InShutFold.Provider value={inShut || !open}>
               {/* A pointer over the row lays a ground behind it (FOLD_ROW), and the first line stands clear of it. */}
               <div data-fold-inside className={cn("flex min-w-0 flex-col pb-9 md:pt-2 [&_[data-item]]:scroll-mt-14", INSET, rhythm.inner, sheetType.aside, sheetInk[1])}>{children}</div>
+            </InShutFold.Provider>
             </FoldDepth.Provider>
           ) : null}
         </div>

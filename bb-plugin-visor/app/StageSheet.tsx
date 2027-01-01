@@ -16,7 +16,7 @@ import { stepProofOf } from "../read/proof";
 import { plainWords } from "../read/spoken";
 import { reportCounts, reportRows, reportTitle } from "../read/report";
 import { runningGo } from "../read/goes";
-import { countedNow, runsSaid } from "../read/now";
+import { countedNow, runsSaid, worksNow } from "../read/now";
 import { atStep, rowSaid, turnSaid, type RowSaid } from "../read/row";
 import { agoAt, clockOf, clockStep, lastedFor } from "../read/time";
 import { tookSaid } from "../read/timeline";
@@ -42,7 +42,7 @@ import { NobodySheet, RestSheet, UnlandedSheet } from "./StuckSheet";
 import { CloseNotice, useClose } from "./TaskClose";
 import { TaskDiff } from "./TaskDiff";
 import { MoveAction, pausedSaid } from "./TaskMove";
-import { Button, ClaimRow, Claims, Mark, rhythm, Sheet, SheetBar, SheetFoot, sheetInk, SheetPart, SheetTell, TellLine, type, useAct, Written } from "./ui";
+import { Button, ClaimRow, Claims, Mark, NotRead, rhythm, Sheet, SheetBar, SheetFoot, sheetInk, SheetPart, SheetTell, TellLine, type, useAct, Written } from "./ui";
 import { WholeMessage } from "./WholeMessage";
 
 const WAITS: Record<AskKind, string> = {
@@ -157,7 +157,7 @@ const IN_STEP = "In this step";
 function NowRows({ threadId, live }: { threadId: string; live: Now }) {
   const EARLIER = 3;
   const works = live.turn === TurnState.running;
-  if (!works && live.jobs.length + live.earlier.length === 0) return null;
+  if (!worksNow(live)) return null;
   return (
     <SheetPart label={IN_STEP}>
       <Claims>
@@ -173,7 +173,7 @@ function NowRows({ threadId, live }: { threadId: string; live: Now }) {
 function StillRuns({ threadId, stands = false }: { threadId: string; stands?: boolean }) {
   const background = useThreadState(threadId).background === true;
   const { now: live, failed } = useNow(threadId, background);
-  if (failed) return <SheetPart label={IN_STEP}><Claims><ClaimRow state="unchecked" claim={`What runs now is not read: ${failed}`} /></Claims></SheetPart>;
+  if (failed) return <SheetPart label={IN_STEP}><Claims><ClaimRow state="unchecked" claim={<NotRead said="What runs now is not read" why={failed} />} /></Claims></SheetPart>;
   if (!live || live.jobs.length === 0) return null;
   return <SheetPart label={IN_STEP}><Claims><RunRows live={live} stands={stands} /></Claims></SheetPart>;
 }
@@ -204,7 +204,7 @@ function WorkSheet({ threadId, task, part, move, stage }: { threadId: string; ta
       sign="work"
       quiet={[`${say}${since ? `, for ${agoAt(since, now)}` : ""}`]}
       question={question.replace(/\.$/, "")}
-      why={failed ? `What Claude does now is not read: ${failed}` : said ? <>Now: {said}<WholeMessage threadId={threadId} line={line} /></> : null}
+      why={failed ? <NotRead said="What Claude does now is not read" why={failed} /> : said ? <>{checking || (live && worksNow(live)) ? "Now" : "Claude last said"}: {said}<WholeMessage threadId={threadId} line={line} /></> : null}
       first={live && !checking ? <NowRows threadId={threadId} live={live} /> : null}
       end={step ? `The finished work comes to you after ${total > 1 ? `step ${total}` : "this step"}.` : null}
       bar={<TellFoot threadId={threadId} />}

@@ -408,7 +408,7 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     });
   }
   /** What a rest settles before the chief hears of it, in this order: the user's word and stop, their answer, a clear, and the next move. True when it sent the session on. */
-  async function settleRest(threadId: string, restedAt: number): Promise<boolean> {
+  async function settleRest(threadId: string, restedAt: number, of = replacedOf(threadId)): Promise<boolean> {
     // A steer starts no turn, so the user's word in the turn that ended is read here, before a stop after it holds the task.
     const resumed = await resumeOnWord(threadId, true);
     await holdOwnStop(threadId);
@@ -417,8 +417,13 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     await settleAnswer(threadId, restedAt);
     await endRest(threadId);
     await considerReset(threadId);
-    return sendOn(threadId);
+    return sendOn(threadId, { of });
   }
+  /** When each thread's task was last replaced whole: a send begun before, or for a rest before, is not made. */
+  const replaced = new Map<string, number>();
+  /** The move each thread is sent on with, while bb takes it. */
+  const handing = new Map<string, Promise<unknown>>();
+  const replacedOf = (threadId: string) => replaced.get(threadId) ?? 0;
   /** When each thread last came to rest, as this load of the plugin heard it. */
   const lastRest = new Map<string, number>();
   /** The threads whose rest is being worked on. */
@@ -436,7 +441,8 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
       }
       lastRest.set(thread.id, restedAt);
       // The chief is woken only when it can act, and never for a move the plugin just sent.
-      if (!(await settleRest(thread.id, restedAt))) {
+      // bb tells of a rest some time after it, and the thread it gives is as it was at the rest.
+      if (!(await settleRest(thread.id, restedAt, Math.min(replacedOf(thread.id), thread.updatedAt)))) {
         await deps.wakeChief(thread.id).catch((cause) => bb.log.warn(`the chief is not woken for ${thread.id}: ${String(cause)}`));
       }
       await settleWaiters(thread.id);
@@ -602,7 +608,7 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
    * move again stopped for a reason, and the move stays with the user.
    * A session whose clear is asked waits for it, unless it goes on uncleared.
    */
-  async function sendOn(threadId: string, { uncleared = false } = {}): Promise<boolean> {
+  async function sendOn(threadId: string, { uncleared = false, of = replacedOf(threadId) } = {}): Promise<boolean> {
     if (deps.chiefId() === threadId) return false;
     const thread = await bb.sdk.threads.get({ threadId });
     if (thread.archivedAt || isWorking(thread)) return false;
@@ -611,9 +617,10 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     if (await waitsOnBackground(bb, threadId)) return false;
     // The task is read last: it can change while bb answers.
     const next = await unsentMove(threadId, await turns.turnOf(threadId));
-    if (!next) return false;
-    await markSent(threadId, next.key);
-    await notice(threadId, uncleared ? unclearedNotice(next.message) : sentOn(next.message));
+    if (!next || replacedOf(threadId) !== of) return false;
+    const handed = markSent(threadId, next.key).then(() => notice(threadId, uncleared ? unclearedNotice(next.message) : sentOn(next.message)));
+    handing.set(threadId, handed);
+    await handed.finally(() => handing.delete(threadId));
     return true;
   }
 
@@ -625,7 +632,7 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
 
   const CLEAR_ASKED = "a clear that is asked";
   const LANDING_WAITS = "a landing that waits to start";
-  const watchStalled = createStalledWatch(bb, {
+  const stalled = createStalledWatch(bb, {
     openThreads: deps.openThreads,
     chiefId: deps.chiefId,
     stalledOn: async (threadId) => {
@@ -681,6 +688,15 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
 
   async function moved(threadId: string): Promise<void> {
     if (!(await sendOn(threadId))) await deps.wakeChief(threadId);
+  }
+  /** The task was replaced whole (`bb visor set`): what was sent, seen or is on its way for the one before says nothing of it. */
+  async function dropSent(threadId: string): Promise<void> {
+    replaced.set(threadId, Math.max(Date.now(), replacedOf(threadId) + 1));
+    // Whoever replaces the task then reads in bb whether that message came.
+    await handing.get(threadId)?.catch(() => undefined);
+    stalled.forget(threadId);
+    await stopsAnswered(threadId, Date.now());
+    await markSent(threadId, null);
   }
   /** Forget the move the session was last sent on, so the same move later is sent again, and the reason it rested with: the one given at `restAt`, or the one that stands. */
   async function forgetSent(threadId: string, restAt?: number): Promise<void> {
@@ -832,5 +848,5 @@ export function createSessions(bb: BbPluginApi, deps: SessionsDeps) {
     return threadId;
   }
 
-  return { read, runAs, startedAs, startTask: start, askBuildReset, askReset, resetAsked, moved, sendOnce, watchBackground, watchStalled, settleWaiters, settleAll, settleDue, taskChanged, markSent, forgetSent, sentMoves, sendMissed, takeUp: saved.takeUp, restartForNewNames, turnOf: turns.turnOf, turnHandlers: turns.handlers, waitsOnBackground: (threadId: string) => waitsOnBackground(bb, threadId) };
+  return { read, runAs, startedAs, startTask: start, askBuildReset, askReset, resetAsked, moved, sendOnce, watchBackground, watchStalled: stalled.watch, settleWaiters, settleAll, settleDue, taskChanged, dropSent, forgetSent, sentMoves, sendMissed, takeUp: saved.takeUp, restartForNewNames, turnOf: turns.turnOf, turnHandlers: turns.handlers, waitsOnBackground: (threadId: string) => waitsOnBackground(bb, threadId) };
 }

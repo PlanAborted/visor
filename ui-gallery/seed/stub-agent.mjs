@@ -78,8 +78,8 @@ const answers = {
     if (scene) return play(sessionId, scene);
     // A session that stopped on an error stops again on what is sent after, so its sample keeps its place in the day.
     if (broken) throw new Error(broken);
-    // The first prompt of a sample only makes its thread: no line of it stands in the task's own work.
-    if (text.trim() !== "Reply ready.") say(sessionId, REST);
+    // The first prompt of a sample only makes its thread: no line of it stands in the task's own work. bb puts its own instructions before it.
+    if (!text.trimEnd().endsWith("Reply ready.")) say(sessionId, REST);
     return { stopReason: "end_turn" };
   },
 };

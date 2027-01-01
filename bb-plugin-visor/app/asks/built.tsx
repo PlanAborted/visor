@@ -75,18 +75,19 @@ function requirementProof(row: RequirementRow, draw: (pictures: RequirementRow["
   );
 }
 
-/** Draws a report's pictures from its thread's storage. The words are known before the folder is read: a row never waits for its picture. */
-function usePictures(threadId: string, media: BuiltArtifact["body"]["media"]) {
+type DrawPictures = (pictures: BuiltArtifact["body"]["media"], captioned?: boolean) => ReactNode;
+
+/** Draws a report's pictures from its thread's storage, whose folder a sheet reads once. The words are known before it is read: a row never waits for its picture. */
+export function usePictures(threadId: string, media: BuiltArtifact["body"]["media"]): DrawPictures {
   const pictured = media.length > 0;
   const read = useRead((signal) => (pictured ? ask("storage_root", { threadId }, signal) : Promise.resolve({ root: "" })), [threadId, pictured]);
-  return (pictures: BuiltArtifact["body"]["media"], captioned = false) => (
-    read.at === "failed" ? <ReadFailed what="The pictures" why={read.why} onRetry={read.retry} /> : <Media bare captioned={captioned} threadId={threadId} media={pictures} root={read.at === "ready" ? read.data.root : null} />
+  return (pictures, captioned = false) => (
+    read.at === "failed" ? <ReadFailed what="The pictures" why={read.why} onRetry={read.retry} again={`Did not load: ${pictures.map((each) => each.caption).join(" ")}`} /> : <Media bare captioned={captioned} threadId={threadId} media={pictures} root={read.at === "ready" ? read.data.root : null} />
   );
 }
 
 /** The report's rows. `above` is the picture the sheet already drew over them, which no row draws again. */
-export function SeenRows({ threadId, artifact, rows, above = null }: { threadId: string; artifact: BuiltArtifact; rows: readonly ReportRow[]; above?: BuiltArtifact["body"]["media"][number] | null }) {
-  const draw = usePictures(threadId, artifact.body.media);
+export function SeenRows({ draw, rows, above = null }: { draw: DrawPictures; rows: readonly ReportRow[]; above?: BuiltArtifact["body"]["media"][number] | null }) {
   return rows.map((row, index) =>
     row.kind === "requirement" ? (
       <ClaimRow key={`line-${row.answer.line}`} state={row.state} item={doneWhenKey(row.answer.line)} claim={row.text} proof={requirementProof({ ...row, pictures: row.pictures.filter((item) => item !== above) }, draw)} />
@@ -97,10 +98,9 @@ export function SeenRows({ threadId, artifact, rows, above = null }: { threadId:
 }
 
 /** What came out of the work, the first thing the sheet draws: its outcome where no heading says it, each result with what it was before, and the picture that shows it. */
-function CameOut({ threadId, artifact, outcomeSaid, change }: { threadId: string; artifact: BuiltArtifact; outcomeSaid: boolean; change: ReportChange | null }) {
+function CameOut({ draw, artifact, outcomeSaid, change }: { draw: DrawPictures; artifact: BuiltArtifact; outcomeSaid: boolean; change: ReportChange | null }) {
   const { body } = artifact;
   const lead = leadPicture(body);
-  const draw = usePictures(threadId, body.media);
   const gone = change?.gone ?? [];
   if (outcomeSaid && body.result.length + gone.length === 0 && !lead) return null;
   return (
@@ -138,7 +138,7 @@ const driftRows = (drifts: readonly { text: string; why: string }[], listed = tr
  * A report that came back, for what is new in it: the lines that changed since the one the user decided, then those
  * still not met or not checked. The rest is as they know it, behind one fold.
  */
-function ChangedRows({ threadId, artifact, change, differs, rest }: { threadId: string; artifact: BuiltArtifact; change: ReportChange; differs: string; rest: ReactNode }) {
+function ChangedRows({ draw, artifact, change, differs, rest }: { draw: DrawPictures; artifact: BuiltArtifact; change: ReportChange; differs: string; rest: ReactNode }) {
   const open = openRows(change.rows.same);
   const above = leadPicture(artifact.body);
   const holdsRow = useHoldsRow();
@@ -150,12 +150,12 @@ function ChangedRows({ threadId, artifact, change, differs, rest }: { threadId: 
       {change.rows.changed.length + change.drifts.changed.length > 0 ? (
         <SheetPart label="Changed since you read it" seen="What was seen">
           <Claims>
-            <SeenRows threadId={threadId} artifact={artifact} rows={change.rows.changed} above={above} />
+            <SeenRows draw={draw} rows={change.rows.changed} above={above} />
             {driftRows(change.drifts.changed)}
           </Claims>
         </SheetPart>
       ) : null}
-      {open.length > 0 ? <SheetPart label="Still not met, or not checked" seen="What was seen"><Claims><SeenRows threadId={threadId} artifact={artifact} rows={open} above={above} /></Claims></SheetPart> : null}
+      {open.length > 0 ? <SheetPart label="Still not met, or not checked" seen="What was seen"><Claims><SeenRows draw={draw} rows={open} above={above} /></Claims></SheetPart> : null}
       <Behind
         parts={[
           {
@@ -164,7 +164,7 @@ function ChangedRows({ threadId, artifact, change, differs, rest }: { threadId: 
             open: holdsRow([...known.flatMap((row) => (row.kind === "requirement" ? [doneWhenKey(row.answer.line)] : [])), ...(newDrifts ? [] : [DRIFTS_KEY])]),
             body: (
               <>
-                {known.length > 0 ? <Claims><SeenRows threadId={threadId} artifact={artifact} rows={known} above={above} /></Claims> : null}
+                {known.length > 0 ? <Claims><SeenRows draw={draw} rows={known} above={above} /></Claims> : null}
                 {change.drifts.same.length > 0 ? <SheetPart label={differs}><Claims>{driftRows(change.drifts.same, !newDrifts)}</Claims></SheetPart> : null}
                 {rest}
               </>
@@ -307,7 +307,7 @@ export function useReport(threadId: string, task: Task, artifact: BuiltArtifact,
   const open = rows.filter((row) => !isRequirement(row));
   const lead = leadPicture(body);
   const change = fresh ? reportChange(artifact, done) : null;
-  const uncited = usePictures(threadId, body.media)(uncitedPictures(body));
+  const draw = usePictures(threadId, body.media);
   const holdsRow = useHoldsRow();
   const swarm = useSwarmParts(task);
   const differs = task.swarm ? "Differs from the split" : "Differs from the plan";
@@ -320,21 +320,21 @@ export function useReport(threadId: string, task: Task, artifact: BuiltArtifact,
     change,
     proof: (
       <>
-        <CameOut threadId={threadId} artifact={artifact} outcomeSaid={outcomeSaid} change={change} />
+        <CameOut draw={draw} artifact={artifact} outcomeSaid={outcomeSaid} change={change} />
         {change || asked.length === 0 ? null : (
-          <SheetPart label="What you asked for" seen="What was seen"><Claims><SeenRows threadId={threadId} artifact={artifact} rows={asked} above={lead} /></Claims></SheetPart>
+          <SheetPart label="What you asked for" seen="What was seen"><Claims><SeenRows draw={draw} rows={asked} above={lead} /></Claims></SheetPart>
         )}
-        {change || open.length === 0 ? null : <SheetPart label="Still open"><Claims><SeenRows threadId={threadId} artifact={artifact} rows={open} /></Claims></SheetPart>}
+        {change || open.length === 0 ? null : <SheetPart label="Still open"><Claims><SeenRows draw={draw} rows={open} /></Claims></SheetPart>}
         {change ? (
           <ChangedRows
-            threadId={threadId}
+            draw={draw}
             artifact={artifact}
             change={change}
             differs={differs}
             rest={<Told label="Could come later" items={change.followUps.same.map((text) => ({ text }))} />}
           />
         ) : null}
-        {uncitedPictures(body).length > 0 ? <SheetPart label="Also seen">{uncited}</SheetPart> : null}
+        {uncitedPictures(body).length > 0 ? <SheetPart label="Also seen">{draw(uncitedPictures(body))}</SheetPart> : null}
         {change ? null : <Told label={differs} items={body.drifts} item={DRIFTS_KEY} />}
         <DecidedForYou threadId={threadId} task={task} kinds={recordKindSchema.options} item={itemKey("built", version)} />
         {task.swarm ? <WholeRun ran={artifact.ran} failed={task.swarm.failedRuns} /> : null}

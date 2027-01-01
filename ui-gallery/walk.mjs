@@ -119,20 +119,28 @@ const until = async (holds, ms = ENDS_MS) => {
   return true;
 };
 
-/** Sets a sample as it began: its thread at rest, or in its scene, open or archived, and its record. */
+/** Sets a sample as it began: its thread at rest, or in its scene, open or archived, and its record. Gives back when its last turn before that was asked for. */
 async function fresh(name) {
   const { thread: id, task, line, live, archive } = sampleOf(name);
   const now = await threadOf(id);
   if (now.archivedAt) await bb('thread', 'unarchive', id);
-  if (!live && !['idle', 'error', 'pending'].includes(now.status)) {
-    await bb('thread', 'stop', id);
-    if (!(await until(async () => (await threadOf(id)).status === 'idle', DRAW_MS))) throw new Error(`${name} never came to rest`);
-  }
-  freshPulls(task);
-  if (task) await set(name, task);
+  if (!live && !['idle', 'error', 'pending'].includes(now.status)) await bb('thread', 'stop', id);
+  // It can read as at rest before a turn it was asked for starts, as the plugin can have sent it on after the last test, and while a stopped turn still ends.
+  const rests = async () => ['error', 'pending'].includes(now.status) || ((await threadOf(id)).status === 'idle' && (await lastTurn(id)).over);
+  let at = 0;
+  // A message the plugin was sending as the sample was set came all the same: its turn is let end, and the sample set again.
+  const undisturbed = async () => {
+    if (!live && !(await until(rests, DRAW_MS))) throw new Error(`${name} never came to rest`);
+    ({ at } = await lastTurn(id));
+    freshPulls(task);
+    if (task) await set(name, task);
+    return live || (await lastTurn(id)).at === at;
+  };
+  if (!(await until(undisturbed, DRAW_MS))) throw new Error(`${name} got a turn each time it was set`);
   await rpc('seen_set', { threadId: id, keys: [], waits: [] });
   if (live && live !== 'fails' && now.status === 'idle') await bb('thread', 'tell', id, line);
   if (archive) await bb('thread', 'archive', id);
+  return at;
 }
 
 /** What a call names of one sample alone: its command's ticket (practice/seeds.mjs) and its pull requests. */
@@ -275,9 +283,9 @@ export function toolsAt(width) {
     const lock = [...holds, ...(isPath(on) ? [] : [sampleOf(on).thread])];
     test(name, { ...(lock.length > 0 ? { lock } : {}), annotation: [{ type: 'kind', description: kind }, { type: 'on', description: on }] }, async () => {
       if (timeout) test.setTimeout(timeout);
-      if (!isPath(on)) await fresh(on);
+      const turnAt = isPath(on) ? null : await fresh(on);
       const began = Date.now();
-      try { await work(); } finally {
+      try { await work(turnAt); } finally {
         // The next test sets the sample anew: what this one asked of the server lands before.
         const asked = now.context.pages().flatMap((page) => [...(page.net?.asked.keys() ?? [])]).filter((request) => request.method() === 'POST');
         await Promise.race([Promise.all(asked.map((request) => request.response().catch(() => null))), new Promise((done) => { setTimeout(done, LANDS_MS); })]);
@@ -317,8 +325,18 @@ export function toolsAt(width) {
   });
 
   /** The words a task's page shows in a state (or a sample): each a string or a RegExp, or { not } for words it must not show. */
-  const reads = (state, ...words) => it(state, state, { kind: 'state' }, async () => {
-    const text = await shown(await open(state));
+  const reads = (state, ...words) => it(state, state, { kind: 'state' }, async (turnAt) => {
+    const page = await open(state);
+    let text = await shown(page);
+    const turned = async (since) => !sampleOf(state).live && (await lastTurn(sampleOf(state).thread)).at !== since;
+    // The plugin sends a session on some 20 seconds after its sample is set, and a message on its way at the set comes too: the page is then of another state.
+    if (await turned(turnAt)) {
+      const again = await fresh(state);
+      await page.reload();
+      await settled(page);
+      text = await shown(page);
+      expect(await turned(again), 'its session got a turn while the page was read, twice').toBe(false);
+    }
     const faults = words.flatMap((each) => (each.not ? (matches(text, each.not) ? [`shows ${each.not}`] : []) : matches(text, each) ? [] : [`does not show ${each}`]));
     expect(faults, 'the words of the page').toEqual([]);
   });

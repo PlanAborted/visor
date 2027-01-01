@@ -14,6 +14,8 @@ export { LinedDiff, NoteCard } from "./LinedDiff";
 export type { DiffLine } from "./lines";
 export { INSET } from "./columns";
 export { Idea, ReactionPress, Reactions, Scene, Scenes, SoFar, SoFarLine } from "./Scene";
+export { Cause, useCause } from "./cause";
+export { NotRead } from "./OneCause";
 export { Dialog } from "./Dialog";
 export { LastPost, Named, Post, Posts } from "./Talk";
 export { Field, NoteField, OnSheet } from "./Field";

@@ -19,7 +19,7 @@ const ANSWERED = TASK_STATES.find((each) => each.name === "ask: the report, land
 const STEP = taskSchema.parse({ steps: [{ title: "Bake the rye", owner: "claude" }] });
 
 async function resting(t: TestContext, { asked = false, rows = [] as object[] } = {}) {
-  const state = { sent: [] as string[], cleared: 0, status: "idle", queuedWork: "none", sendFails: false, readFails: false };
+  const state = { sent: [] as string[], cleared: 0, held: null as Promise<void> | null, taking: null as Promise<void> | null, status: "idle", queuedWork: "none", sendFails: false, readFails: false };
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() });
   const at = Date.now();
   const { bb, harness } = workHost(t, {
@@ -33,10 +33,12 @@ async function resting(t: TestContext, { asked = false, rows = [] as object[] } 
           return threadIds.map((id) => ({ id, archivedAt: null, status: state.status, queuedWork: state.queuedWork, activity: { activeBackgroundCommandCount: 0, activeBackgroundAgentCount: 0 } }));
         },
         send: async ({ input }: { input: { text: string }[] }) => {
+          await state.taking;
           if (state.sendFails) throw new Error("bb did not take the message");
           return state.sent.push(input[0]?.text ?? ""), {};
         },
         timeline: async () => {
+          await state.held;
           if (state.readFails) throw new Error("bb did not answer");
           return { rows, timelinePage: { olderCursor: null } };
         },
@@ -68,7 +70,7 @@ async function resting(t: TestContext, { asked = false, rows = [] as object[] } 
     await turns();
   };
   const kept = (key: string) => bb.storage.kv.get<string>(`${key}:${TASK}`);
-  return { bb, state, look, kept, harness, at };
+  return { bb, state, look, turns, kept, harness, at };
 }
 
 test("a clear whose ask never reached the session is dropped within two minutes, and the session goes on uncleared", async (t) => {
@@ -160,6 +162,65 @@ test("a move no event sent goes out at the second look, once", async (t) => {
   assert.equal(state.sent.length, 1);
   assert.match(state.sent[0]!, /Carry out step 1: Bake the rye/);
 });
+
+test("a task set to the same move again is looked at twice anew before its session is sent on", async (t) => {
+  const { state, look, harness } = await resting(t);
+  await look();
+  await harness.runCli(["set", TASK, JSON.stringify(STEP)]);
+  await look();
+  assert.deepEqual(state.sent, []);
+  await look();
+  assert.equal(state.sent.length, 1);
+});
+
+test("a rest from before the task was replaced, of which bb tells late, sends nothing and holds nothing", async (t) => {
+  const rows: object[] = [];
+  const { state, harness, turns, at } = await resting(t, { rows });
+  rows.push({ kind: "system", operationKind: "thread-interrupted", createdAt: at - 1 });
+  await harness.runCli(["set", TASK, JSON.stringify(STEP)]);
+  const rested = (updatedAt: number) => harness.emitThreadEvent("thread.idle", { thread: makeThreadResponse({ id: TASK, updatedAt }) } as never);
+  await rested(at - 1);
+  await turns();
+  assert.deepEqual(state.sent, []);
+  assert.equal(((await harness.callRpc("task_get", { threadId: TASK } as never)) as Task).hold, null);
+  await rested(at + 1);
+  await turns();
+  assert.equal(state.sent.length, 1);
+});
+
+test("a task is replaced only once bb took the message on its way for the one before", async (t) => {
+  const { state, harness, turns } = await resting(t);
+  let take = () => {};
+  state.taking = new Promise((resolve) => (take = resolve));
+  await harness.emitThreadEvent("thread.idle", { thread: makeThreadResponse({ id: TASK }) } as never);
+  await turns();
+  const order: string[] = [];
+  const replaced = harness.runCli(["set", TASK, JSON.stringify(STEP)]).then(() => order.push("replaced"));
+  await turns();
+  order.push("taken");
+  take();
+  await replaced;
+  assert.deepEqual([state.sent.length, order], [1, ["taken", "replaced"]]);
+});
+
+for (const [began, begin] of [
+  ["a rest", ({ harness }) => harness.emitThreadEvent("thread.idle", { thread: makeThreadResponse({ id: TASK }) } as never)],
+  ["the second look", async ({ look }) => (await look(), await look())],
+] as [string, (from: Awaited<ReturnType<typeof resting>>) => Promise<unknown>][]) {
+  test(`a send that ${began} began for a task is not made once the task is replaced`, async (t) => {
+    const from = await resting(t);
+    let answer = () => {};
+    from.state.held = new Promise((resolve) => (answer = resolve));
+    await begin(from);
+    await from.harness.runCli(["set", TASK, JSON.stringify(STEP)]);
+    answer();
+    await from.turns();
+    await from.look();
+    assert.deepEqual(from.state.sent, []);
+    await from.look();
+    assert.equal(from.state.sent.length, 1);
+  });
+}
 
 test("a send that fails leaves the row saying that the session rests, and the log says why", async (t) => {
   const { state, look, kept, harness } = await resting(t, { asked: true });

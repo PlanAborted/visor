@@ -557,7 +557,10 @@ const storyIn = (tools, on) => tools.trial('how Claude got to a reply', on, asyn
   const line = (text) => page.getByText(text).filter({ visible: true });
   // The other width asks in the same thread, so a block can stand there already.
   const before = await story().count();
-  if ((await page.locator('[data-timeline-row-id]').filter({ hasText: 'The work is done.' }).filter({ has: story() }).count()) > 0) fault('a reply with no block draws one');
+  const plain = page.locator('[data-timeline-row-id]').filter({ hasText: 'The work is done.' });
+  await bb('thread', 'tell', thread(on), 'Say hello.');
+  if (!(await until(async () => (await plain.count()) > 0, SCENE_MS))) fault('the reply with no block does not show');
+  if ((await plain.filter({ has: story() }).count()) > 0) fault('a reply with no block draws one');
   await bb('thread', 'tell', thread(on), ASK);
   if (!(await until(async () => (await story().count()) > before, SCENE_MS))) return fault('the block draws no fold');
   if ((await line('Wrong turn: the guard refused my direct call.').count()) <= before) fault('the wrong turn is not in view');

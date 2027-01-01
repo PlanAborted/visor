@@ -176,6 +176,9 @@ export function countedNow(now: Now, background: boolean): Now {
   return { ...now, jobs, doing: now.doing ?? (thinks ? thinksSince(thinks.at) : null) };
 }
 
+/** Whether something of Claude's work runs: at rest with nothing beside it, what it said before is no part of a step. */
+export const worksNow = (now: Now): boolean => now.turn === TurnState.running || now.jobs.length > 0;
+
 /** One thing that runs, as the page says it, on one cut line where a next one takes its place or its shell is long (`cut`): what it does, its shell or its tool's name where it has one, and what it is to Claude, for how long. */
 export interface RunSaid {
   id: string;

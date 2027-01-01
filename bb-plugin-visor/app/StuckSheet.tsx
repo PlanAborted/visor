@@ -14,7 +14,7 @@ import { GO_ON } from "./TaskMove";
 import { TELL } from "./panel";
 import { StageRecord, type StageId } from "./record";
 import { CloseNotice, useClose } from "./TaskClose";
-import { Button, NoteField, SheetBar, SheetFoot, useAct } from "./ui";
+import { Button, NoteField, NotRead, SheetBar, SheetFoot, useAct } from "./ui";
 import { WholeMessage } from "./WholeMessage";
 
 /** The foot of a session that rests: the user's words to it, or, where nobody said why it rests, the press that lets it go on. */
@@ -54,7 +54,7 @@ export function RestSheet({ threadId, task, move, stage }: { threadId: string; t
       sign="you"
       quiet={[`Claude rests${move.since ? `, for ${ago(move.since)}` : ""}`]}
       question={given ? given.needs : unsaidSaid(task, move)}
-      why={given ? given.why : failed ? `Its last words are not read: ${failed}` : said ? <>{LAST_WORDS} {said.text}<WholeMessage threadId={threadId} line={said} /></> : live === null ? LAST_WORDS : null}
+      why={given ? given.why : failed ? <NotRead said="Its last words are not read" why={failed} /> : said ? <>{LAST_WORDS} {said.text}<WholeMessage threadId={threadId} line={said} /></> : live === null ? LAST_WORDS : null}
       bar={<RestBar key={move.text} threadId={threadId} task={task} move={move} />}
     />
   );

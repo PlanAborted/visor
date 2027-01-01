@@ -17,6 +17,7 @@ import { OnSheet } from "./Field";
 import { Behind, FoldDepth, HoldPlace, type FoldPart } from "./Fold";
 import { useLateSign } from "./late";
 import { Mark, type MarkName } from "./Mark";
+import { OneCause } from "./OneCause";
 import { control, corner, edge, frame, line, rhythm, sheetInk, sheetType, tone } from "./tokens";
 import { Touch, touch } from "./touch";
 import { plainWords } from "../../read/spoken";
@@ -183,6 +184,7 @@ export function Sheet({ sign = null, quiet, question: asked, why = null, choice 
       <FoldDepth.Provider value={0}>
       {/* The page's sheet says it, and no sheet inside it does again. */}
       <AsOf.Provider value={null}>
+      <OneCause>
       <ScrollBody fades={follows}>
         <header ref={header}>
           {around?.over}
@@ -204,6 +206,7 @@ export function Sheet({ sign = null, quiet, question: asked, why = null, choice 
         {behindIt.some((part) => part !== null) || around?.after ? <div><Behind parts={behindIt} />{around?.after ? <div className="-mb-3 not-first:mt-3 first:-mt-3">{around.after}</div> : null}</div> : null}
         {end ? <p className={cn("text-pretty", sheetType.aside, sheetInk[2])}>{end}</p> : null}
       </ScrollBody>
+      </OneCause>
       </AsOf.Provider>
       <AsOfLine on="sheet" />
       {/* Kept behind the decided sheet's own bar: a press taken back finds the words that were typed. */}

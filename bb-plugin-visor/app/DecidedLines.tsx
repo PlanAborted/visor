@@ -6,7 +6,7 @@ import { DECIDED_BY_LEAD, type DecisionRecord, type RecordKind, type Task } from
 import { overrules } from "../read/takeback";
 import { plainWords } from "../read/spoken";
 import { useAllTasks, useRecords, useTaskClosed } from "./data";
-import { ClaimRow, Claims, Failed, Mark, QuietPress, SheetPart, useAct } from "./ui";
+import { ClaimRow, Claims, Failed, Mark, NotRead, QuietPress, SheetPart, useAct } from "./ui";
 
 /** The parts of the swarm a task leads, by their threads: their lead's answers are the user's to take back on its page. */
 const partsBy = (task: Task): ReadonlyMap<string, string> => new Map(Object.entries(task.swarm?.threads ?? {}).map(([name, thread]) => [thread, name]));
@@ -24,7 +24,7 @@ export function DecidedForYou({ threadId, task, kinds, item = null }: { threadId
   if (!failed && lines.length === 0) return null;
   return (
     <SheetPart label="Decided for you">
-      {failed ? <Failed reason={`What was decided for you could not be read: ${failed}`} /> : <Claims>{lines.map((record) => <DecidedLine key={record.id} record={record} part={parts.get(record.threadId ?? "") ?? null} />)}</Claims>}
+      {failed ? <Failed reason={<NotRead said="What was decided for you could not be read" why={failed} />} /> : <Claims>{lines.map((record) => <DecidedLine key={record.id} record={record} part={parts.get(record.threadId ?? "") ?? null} />)}</Claims>}
     </SheetPart>
   );
 }
