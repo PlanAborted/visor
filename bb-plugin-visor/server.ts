@@ -36,6 +36,7 @@ import { createActs, onThreadHost } from "./domains/acts/index.js";
 import { createGoals } from "./domains/goals/index.js";
 import { createRoutines } from "./domains/routines/index.js";
 import { createFlow } from "./domains/flow/index.js";
+import { withAside } from "./read/flow.js";
 import { createOverview } from "./domains/overview/index.js";
 import { createUsage } from "./domains/usage/index.js";
 import { createTokens } from "./domains/tokens/index.js";
@@ -338,6 +339,9 @@ export default async function plugin(bb: BbPluginApi) {
   // The threads the user set aside until a date, from a thread's right-click menu (domains/deferrals/).
   const deferrals = createDeferrals(bb, {
     readTask,
+    keepAside: async (threadId, from, back) => {
+      if (await readTask(threadId)) await updateTask(threadId, (task) => ({ ...task, phases: withAside(task.phases, from, back) }));
+    },
     notify: (threadId) => notifier.schedule(threadId),
     wakeChief: wakeSupervisor,
     forgetWake: async (threadId) => chief?.forgetWake(threadId),
@@ -360,7 +364,7 @@ export default async function plugin(bb: BbPluginApi) {
   // What the Overview page reads past the tasks: main's health, the usage limits and the week (domains/overview/).
   const overview = createOverview(bb, {
     mains: () => mainHealth.all(),
-    flow: async () => (await flow.read()).projects,
+    deferrals: () => deferrals.all(),
     usage: usage.read,
     wholeTasks: tasks.wholeTasks,
     openThreads,

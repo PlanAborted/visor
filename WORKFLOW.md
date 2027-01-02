@@ -603,7 +603,8 @@ The plugin keeps it as changeable state (`domains/goals/index.ts#createGoals`), 
 the goal only on your quoted word, and its limit and owner on its own read (`domains/chief/tools/goal.ts#visor_chief_goal`);
 `bb visor goals` prints them. Each task records when it entered each phase (`read/flow.ts#withPhase`), its building
 marked on others while its own record waits on someone else, a review, checks, another task, a ticket or a colleague
-(`read/flow.ts#waitsOnOthers`), but never while a part of a swarm it leads is out, and each wait for a heavy-suite slot is logged on its machine
+(`read/flow.ts#waitsOnOthers`), but never while a part of a swarm it leads is out. Its time on hold, or its wait on you or stopped landing while it is set aside until a date, is marked as held
+(`read/flow.ts#withHeld`, `read/flow.ts#withAside`), and no sum of time counts it. Each wait for a heavy-suite slot is logged on its machine
 (`./bin/heavy-suite#WAITS`, `host/flow.ts#slotWaits`). The chief reads per project the time from a task's
 start to its landing over 14 days, as building, waiting on you, waiting on others, waiting on the slot, landing and
 stops (`read/flow.ts#flowOf`, `domains/flow/index.ts#createFlow`). A swarm counts there and on the Overview once, as its
@@ -696,7 +697,7 @@ accounts that are all spent or soon will be (`read/faults.ts#faultsOf`). The usa
 can use, bb's account pool or the machine's own logins (`domains/usage/index.ts#createUsage`): one spent account is no
 stop while another of its provider has room (`read/usage.ts#stopsOf`). An account that cannot sign in shows with the usage and
 is no bold line, even when no other serves. Two pages stand behind it: what the chief
-decided for you and what is done since you left, and the last 7 days, with each task's time (`read/timeline.ts#stretchesOf`),
+decided for you and what is done since you left, and the last 7 days, with each project's done and open tasks and whose move its time was (`read/timeline.ts#weekOf`),
 each account's usage and its pace (`read/usage.ts#windowReadOf`) and what landed each day (`read/landed.ts#landedDays`). Where
 nothing waits, the Overview says so, with what needs you next. At a desk it shows the 7 days under it, and on a phone the task list, with the
 7 days a press away. While bb reconnects, it stays as it was, with one quiet line

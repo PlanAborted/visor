@@ -2,11 +2,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { doneTaskSchema, recordSchema, taskSchema, type ChiefState, type Task } from "../model/index.js";
+import { createOverview } from "../domains/overview/index.js";
 import { dayOf, daySaid, endSaid, githubReadAt, nextForYou, opensSaid, questionOf } from "../read/home.js";
 import { moveOf } from "../read/move.js";
 import { queueOf, type QueueRow } from "../read/queue.js";
 import { leftSaid } from "../read/time.js";
-import { DRAWN } from "./support/host.js";
+import { splitSaid, weekOf } from "../read/timeline.js";
+import { DRAWN, workHost } from "./support/host.js";
 
 const HOUR = 3_600_000;
 const NOW = new Date(2026, 11, 24, 15, 42).getTime();
@@ -80,4 +82,19 @@ test("GitHub's age is that of its oldest read of an open pull request", () => {
   const task = (...opened: object[]) => taskSchema.parse({ opened });
   assert.equal(githubReadAt([task(pull(NOW - HOUR)), task(pull(NOW), pull(1, "merged"))]), NOW - HOUR);
   assert.equal(githubReadAt([task(pull(NOW, "merged"))]), null);
+});
+
+test("a task closed while it is set aside until a date counts no wait on the user from when it was set aside", async (t) => {
+  const now = Date.now();
+  const task = taskSchema.parse({ phases: [{ phase: "building", at: now - 60 * HOUR }, { phase: "user", at: now - 50 * HOUR }] });
+  const overview = createOverview(workHost(t, {}).bb, {
+    mains: async () => [],
+    usage: async () => ({ accounts: [], failed: [] }),
+    wholeTasks: async () => [{ threadId: "thr_a", task, thread: { id: "thr_a", title: "Text the receipt", projectId: "p", archivedAt: now - HOUR } }] as never,
+    deferrals: async () => ({ thr_a: { until: now + 24 * HOUR, ownLevel: null, at: now - 48 * HOUR } }),
+    openThreads: async () => [],
+  });
+  const { done: ended } = await overview.handlers.overview_get();
+  assert.ok(ended.ok);
+  assert.equal(splitSaid(weekOf(ended.value, now)[0]!.parts), "Claude worked 10 h, waited on you 2 h");
 });

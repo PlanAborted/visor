@@ -441,8 +441,8 @@ export const screens = {
       press({ name: 'go on to what waits from the day', on: SINCE, press: /^Next/ }, { act: null, at: HOME });
       const done = (page) => page.locator(REGION).getByRole('button', { name: 'Text the receipt' });
       press({ name: 'open a task that ended', on: SINCE, steps: plays({ left }, done), press: done }, { act: null, at: `/plugins/visor/task/${thread('day-merged')}` });
-      const tape = (page) => page.locator(REGION).getByRole('button', { name: 'Add tips at checkout' });
-      press({ name: 'open a task of the week', on: WEEK, steps: plays({ keep: [thread('day-tips')] }, tape), press: tape }, { act: null, at: `/plugins/visor/task/${thread('day-tips')}` });
+      const openTask = (page) => page.locator(REGION).getByRole('button', { name: 'Add tips at checkout' });
+      press({ name: 'open a task of the week', on: WEEK, steps: plays({ keep: [thread('day-tips')] }, openTask), press: openTask }, { act: null, at: `/plugins/visor/task/${thread('day-tips')}` });
       const ended = (page) => page.locator('[role="listitem"], li').getByRole('button', { name: 'Text the receipt' });
       const every = async (page) => { page.setDefaultTimeout(STEP_MS); await visible(page.locator(ON_PAGE).getByRole('button', { name: /Every task that ended/ })).click(); await visible(ended(page)).waitFor(); };
       press({ name: 'open a task of all that ended', on: WEEK, steps: every, press: ended }, { act: null, at: `/plugins/visor/task/${thread('day-merged')}` });

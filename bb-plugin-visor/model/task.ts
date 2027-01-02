@@ -197,9 +197,10 @@ export const PHASES = ["building", "user", "landing", "stop", "landed"] as const
 /**
  * A phase entered at a time. A building entry marked on others is a wait on someone else (a review, checks, another
  * task, a ticket, a colleague): the mark is a key of its own, so a reader that knows only the five phases reads it as
- * building (read/flow.ts, partOf).
+ * building (read/flow.ts, partOf). An entry marked held is time the task was on hold or set aside, which is nobody's
+ * move: no sum counts it (read/flow.ts, withHeld).
  */
-export const phaseSchema = z.object({ phase: z.enum(PHASES), at: z.number(), on: z.literal("others").optional() });
+export const phaseSchema = z.object({ phase: z.enum(PHASES), at: z.number(), on: z.literal("others").optional(), held: z.literal(true).optional() });
 export type Phase = z.infer<typeof phaseSchema>;
 
 export const taskSchema = z.object({

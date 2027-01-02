@@ -3,13 +3,26 @@ import { useCallback, useEffect, useRef, useState, type ComponentProps } from "r
 import { cn } from "@/lib/utils";
 import { documentOf, fitAgain, fitIn, fitTo, fromPage, lookMessage, themeCss, vwOf, type PageSize } from "./drawn-page";
 import { Loading } from "./Loading";
-import { useWidth } from "./Timeline";
 
 /** The page's text, the address its relative files load from, and the styles it is given beside its own. */
 export interface PageSource {
   html: string;
   base: string;
   css: string;
+}
+
+/** The width of a box, kept as it is resized. */
+function useWidth<E extends HTMLElement>(): [React.RefObject<E | null>, number] {
+  const ref = useRef<E>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry?.contentRect.width ?? 0)));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width];
 }
 
 /** The room of a page this browser never drew: about half a phone's screen. */

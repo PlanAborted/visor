@@ -70,3 +70,9 @@ test("time marked on others counts as on others, no longer as building", () => {
     { projectId: "proj_cs", tasks: 1, parts: { building: 200, user: 0, others: 300, slot: 0, landing: 0, stops: 0 }, median: 500 },
   ]);
 });
+
+test("held time counts in no part, nor in the time to landing", () => {
+  const held: Phase[] = [{ phase: "building", at: 0 }, { phase: "user", at: 100, held: true }, { phase: "building", at: 400 }, { phase: "landed", at: 500 }];
+  const [flow] = flowOf([{ threadId: "thr_a", projectId: "proj_cs", phases: held }], [], NOW);
+  assert.deepEqual([flow!.parts.building, flow!.parts.user, flow!.median], [200, 0, 200]);
+});

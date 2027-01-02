@@ -52,7 +52,7 @@ import { patchMark } from '../bb-plugin-visor/model/patch.ts';
 import { clockStep } from '../bb-plugin-visor/read/time.ts';
 import { CHIEF, startFixtureHost, threadOf } from './fast/host.mjs';
 import { SOON_MS, still, watchPage } from './fast/still.mjs';
-import { taskTalkFixture, threadFixture } from './fixtures.mjs';
+import { overviewFixture, taskTalkFixture, threadFixture, WEEKS } from './fixtures.mjs';
 import { LIGHT_SEEDS, CHIEF_ANSWERS, CHIEF_ASKS, PAGE_PARTS, PAGE_READ, PAGES, PENDING, REFUSED, REVIEW_SHEETS, SHEETS, SHOWING, withFirst, withOnly, withPhases, withCard, withSent, withHands, withTask, TWO_PRESS, chiefStateList, closeBrowser, shootActs, shootAnswer, shootReview, shootTakeBack, stub, stubChief, withFixtures, SHOWN_VIEW, findPress } from './states.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
@@ -1505,6 +1505,39 @@ async function homeScenes(kind) {
     await show(page, 'page', p);
     await shoot(page, kind, p, name);
     await shootFull(page, kind, p, name);
+  }))));
+  if (!process.env.UI_GALLERY_SEEDS) await weekScenes(kind, p);
+}
+
+/**
+ * The last 7 days in a week of each kind: many projects with one long name, one project, a task on hold and one set
+ * aside until a date beside one that runs, and a week with nothing. Neither of the two has a row, and what each did before counts.
+ */
+async function weekScenes(kind, p) {
+  const open = { many: ['working', 'question', 'waiting-review'], one: ['working'], held: ['working', 'question', 'waiting-review'], none: [] };
+  const H = 3600_000;
+  const ASIDE = 'waiting-review';
+  const held = (threadId, task) => {
+    const now = Date.now();
+    const phases = [{ phase: 'building', at: now - 90 * H }, { phase: 'user', at: now - 80 * H }];
+    if (threadId === threadOf('working')) return { ...task, phases: [{ phase: 'building', at: now - 3 * H }] };
+    const at = now - 70 * H;
+    if (threadId === threadOf(ASIDE)) return { ...task, phases };
+    return { ...task, phases: [...phases, { phase: 'user', at, held: true }], hold: { how: 'deferred', by: 'user', why: 'Later', at, resumes: 'user', quote: null } };
+  };
+  const since = (_threadId, task) => ({ ...task, phases: [{ phase: 'building', at: Date.now() - 7 * H }, { phase: task.phases.at(-1)?.phase ?? 'building', at: Date.now() - 2 * H }] });
+  await Promise.all(Object.entries(WEEKS).map(([name, done]) => scene(`${kind}/week-${name}--${p}`, [p], () => withPage(kind, async (ctx) => {
+    await withFixtures(ctx, THREADS);
+    await withOnly(ctx, open[name].map(threadOf), failures, name === 'held' ? held : since);
+    const ids = Object.values(THREADS);
+    if (name === 'held') await ctx.route(/\/rpc\/deferrals_all/, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, result: { [threadOf(ASIDE)]: { until: Date.now() + 24 * H, ownLevel: null, at: Date.now() - 70 * H } } }) }));
+    await ctx.route(/\/rpc\/overview_get/, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, result: { ...overviewFixture(ids), done: { ok: true, value: done(ids) } } }) }));
+  }, async (page) => {
+    await show(page, 'page', p, 'week');
+    await shootFull(page, kind, p, `week-${name}`);
+    const text = await page.locator('#frame').innerText();
+    // 10 h of work and 10 on the user from each of the two, and 3 h of the one that runs.
+    for (const says of name === 'held' ? [/\b1 open\b/, /Claude worked 23 h, waited on you 20 h/] : []) if (!says.test(text)) await fail(page, `week: ${kind}/week-held--${p} does not say ${says}`);
   }))));
 }
 

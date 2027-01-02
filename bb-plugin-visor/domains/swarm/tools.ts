@@ -4,6 +4,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { messageOf, refuse } from "../../kernel/index.js";
 import { count, line, type Decision, type RpcInput, type Task } from "../../model/index.js";
+import { phaseUnderWay } from "../../read/flow.js";
 import { hasLanded, isWorking, itemOf, landingStopped, moveOf, progressOf, SETUP_REFUSAL } from "../../read/move.js";
 import { readPartsIn } from "../../read/swarm.js";
 import { sentOnKey } from "../sessions/index.js";
@@ -170,7 +171,7 @@ export function registerLeadTools(bb: BbPluginApi, deps: SwarmDeps, wake: LeadWa
       if (item.kind === "question" && question?.status !== "waiting") return refuse(`No question ${item.id} of ${call.part} waits.`);
       const theirs = call.decision === "send-back" ? null : partIsUsers(lead, task, item);
       const back = question && tookBack(lead, call.part, question.id);
-      const answer = userAnswer(lead, call, item, question?.askedAt ?? task.phases.at(-1)?.at ?? 0, back);
+      const answer = userAnswer(lead, call, item, question?.askedAt ?? phaseUnderWay(task.phases)?.at ?? 0, back);
       if (call.asked && !answer) return refuse(`${call.asked} is no question of yours for ${call.part} that the user answered about what waits now: visor_show lists yours. Ask again with visor_ask, with the part, when its plan or report is a new version.`);
       if (theirs && !answer) return refuse(`${theirs} It is the user's: ${back ? `once they answered, decide with asked "${back.id}".` : `ask them once with visor_ask, with part "${call.part}", then decide with asked, that question's id.`}`);
       if (back && answer?.choice != null && answer.choice !== call.choice) return refuse(`The user chose "${answer.options[answer.choice]?.label}" on ${back.id}: pass that on, with choice ${answer.choice}.`);

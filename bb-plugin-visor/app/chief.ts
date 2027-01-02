@@ -8,8 +8,10 @@ import {
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server";
-import { CHIEF_CHANGED, REVIEWS_CHANGED, SLACK_CHANGED, TASKS_CHANGED, type ChiefState, type Task, type TaskSlotWait, type TurnWait } from "../model";
-import { closedUnlanded, moveOf, threadStateOf, type Move, type ThreadState } from "../read/move";
+import { CHIEF_CHANGED, REVIEWS_CHANGED, SLACK_CHANGED, TASKS_CHANGED, type ChiefState, type Phase, type Task, type TaskSlotWait, type TurnWait } from "../model";
+import { withAside } from "../read/flow";
+import { isPart } from "../read/swarm";
+import { closedUnlanded, hasLanded, moveOf, threadStateOf, type Move, type ThreadState } from "../read/move";
 import { openMove, openState, queueOf, saidOf, type Queued } from "../read/queue";
 import { besideOf, isBeside, type Beside, type Waits } from "../read/beside";
 import { heldByYou, type RowSaid } from "../read/row";
@@ -133,6 +135,24 @@ export function useTaskRows({ closed = false } = {}): { rows: TaskRow[] | null; 
     retryDeferrals();
   }, [retry, retryDeferrals]);
   return { rows, failed: failed ?? deferralsFailed, retry: retryAll };
+}
+
+/** The open tasks the user set aside until a date, which are no row, with the phases their time is read from: their wait on the user since then is held. */
+export function useAsideTasks(): { threadId: string; projectId: string; phases: Phase[] }[] {
+  const { threads } = useSidebarThreads(LIFECYCLES);
+  const { tasks } = useAllTasks();
+  const { deferrals } = useShownDeferrals();
+  const now = useMinute();
+  return useMemo(
+    () =>
+      threads.flatMap((thread) => {
+        const task = tasks?.[thread.id];
+        const at = deferrals?.[thread.id]?.at ?? null;
+        if (!task || isPart(task) || hasLanded(task) || thread.isHidden || thread.isArchived || !isAside(thread, { deferrals: deferrals ?? {}, now })) return [];
+        return [{ threadId: thread.id, projectId: thread.projectId, phases: at === null ? task.phases : withAside(task.phases, at, null) }];
+      }),
+    [threads, tasks, deferrals, now],
+  );
 }
 
 /** What waits on the user across tasks, in the order they take it; null until the tasks and their order are read, so a page never opens on an item that is not the first. */

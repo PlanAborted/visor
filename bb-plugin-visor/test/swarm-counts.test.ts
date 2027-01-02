@@ -59,9 +59,9 @@ test("the week holds a swarm once, as its lead, and none of its parts", async (t
   const none = async () => [];
   const overview = createOverview(bb, {
     mains: none,
-    flow: none,
     usage: async () => ({ accounts: [] }) as never,
     wholeTasks: store.wholeTasks,
+    deferrals: async () => ({}),
     openThreads: async () => ["thr_works"],
   });
   const { done } = await overview.handlers.overview_get();

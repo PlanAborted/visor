@@ -18,6 +18,8 @@ const MAX_TIMER_MS = 2_147_483_647;
 
 export interface DeferralsDeps {
   readTask(threadId: string): Promise<Task | null>;
+  /** Mark a task's wait on the user since it was set aside, until it came back, as held time (read/flow.ts, withAside). */
+  keepAside(threadId: string, from: number, back: number): Promise<void>;
   /** Look at a thread's On you once it settles (the tasks domain's notifier). */
   notify(threadId: string): void;
   /** Wake the chief for a thread when it can act on it (the chief domain). */
@@ -71,6 +73,8 @@ export function createDeferrals(bb: BbPluginApi, deps: DeferralsDeps) {
       await setLevel(threadId, deferral.ownLevel).catch((cause) => bb.log.warn(`${threadId}'s own notices are not restored: ${String(cause)}`));
     }
     await bb.storage.kv.delete(deferralKey(threadId));
+    // After the deferral is gone: the task's write looks for one it outgrew.
+    if (deferral.at !== null) await deps.keepAside(threadId, deferral.at, Date.now()).catch((cause) => bb.log.warn(`${threadId}'s time aside is not marked as held: ${String(cause)}`));
     bb.realtime.publish(DEFERRALS_CHANGED, { threadId });
     bb.log.info(`${threadId} is back from its deferral`);
     rearm();
@@ -119,9 +123,10 @@ export function createDeferrals(bb: BbPluginApi, deps: DeferralsDeps) {
     deferrals_all: () => all(),
     defer_set: async ({ threadId, until }: RpcInput<"defer_set">) => {
       if (threadId === deps.chiefId()) throw new Error("The chief is never deferred: every task is its child");
-      // A thread deferred again keeps the level it had before its first deferral.
-      const ownLevel = (await read(threadId))?.ownLevel ?? (await muteOwn(threadId));
-      const deferral: Deferral = { until, ownLevel, at: Date.now() };
+      // A thread deferred again keeps the level it had before its first deferral, and its time aside counts from that one.
+      const first = await read(threadId);
+      const ownLevel = first?.ownLevel ?? (await muteOwn(threadId));
+      const deferral: Deferral = { until, ownLevel, at: first?.at ?? Date.now() };
       await bb.storage.kv.set(deferralKey(threadId), deferral);
       bb.realtime.publish(DEFERRALS_CHANGED, { threadId });
       rearm();

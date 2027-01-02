@@ -104,6 +104,9 @@ test("a deferral is outgrown once its task changes phase after it, and only then
   // A new Built report that waits on the user, and a landing that runs.
   assert.equal(deferralOutgrown(deferral, phased(["user", DEFERRED_AT - MINUTE], ["building", DEFERRED_AT + MINUTE], ["user", DEFERRED_AT + 2 * MINUTE])), true);
   assert.equal(deferralOutgrown(deferral, phased(["user", DEFERRED_AT - MINUTE], ["landing", DEFERRED_AT + MINUTE])), true);
+  // A hold of it, and its end, are no change of phase.
+  const paused = [{ phase: "user", at: DEFERRED_AT - MINUTE }, { phase: "user", at: DEFERRED_AT + MINUTE, held: true }, { phase: "user", at: DEFERRED_AT + 2 * MINUTE }];
+  assert.equal(deferralOutgrown(deferral, taskSchema.parse({ phases: paused })), false);
   // A thread with no task, and a deferral stored before it recorded its time, hold until their date.
   assert.equal(deferralOutgrown(deferral, null), false);
   assert.equal(deferralOutgrown({ ...deferral, at: null }, phased(["landing", DEFERRED_AT + MINUTE])), false);
@@ -117,6 +120,7 @@ test("a deferred task whose landing then runs reads as not deferred and leaves D
   });
   const deferrals = createDeferrals(bb, {
     readTask: async (threadId) => tasks[threadId] ?? null,
+    keepAside: async () => {},
     notify: () => {},
     wakeChief: async () => false,
     forgetWake: async () => {},
@@ -151,6 +155,24 @@ test("a task's write that changes its phase after its deferral brings it back at
   assert.deepEqual(Object.keys((await harness.callRpc("deferrals_all", null)) as object), [OTHER]);
 });
 
+test("the days a task was set aside until a date are held time once it is back, and a thread with no task gets none", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: DEFERRED_AT });
+  const { harness, bb } = await host(t);
+  const waits = { phase: "user", at: DEFERRED_AT - MINUTE };
+  await bb.storage.kv.set(`task:${THREAD}`, taskSchema.parse({ decisions: [{ id: "q1", question: "Which copy?", options: [{ label: "Short", effect: "The short one." }, { label: "Long", effect: "The long one." }], status: "waiting", askedAt: 1 }], phases: [waits] }));
+  await harness.callRpc("defer_set", { threadId: THREAD, until: MONDAY });
+  await harness.callRpc("defer_set", { threadId: OTHER, until: MONDAY });
+  t.mock.timers.setTime(DEFERRED_AT + MINUTE);
+  // Set aside for longer: the time aside still counts from the first press.
+  await harness.callRpc("defer_set", { threadId: THREAD, until: MONDAY + MINUTE });
+  t.mock.timers.setTime(DEFERRED_AT + 9 * MINUTE);
+  await harness.callRpc("defer_clear", { threadId: THREAD });
+  await harness.callRpc("defer_clear", { threadId: OTHER });
+  const stored = await bb.storage.kv.get<Task>(`task:${THREAD}`);
+  assert.deepEqual(stored?.phases, [waits, { phase: "user", at: DEFERRED_AT, held: true }, { phase: "user", at: DEFERRED_AT + 9 * MINUTE }]);
+  assert.equal(await bb.storage.kv.get(`task:${OTHER}`), undefined);
+});
+
 test("For later offers this evening until the evening begins, then an hour and Monday alone", async () => {
   const { laterChoices } = await import("../app/defer-dates.js");
   // A Thursday.
@@ -175,7 +197,7 @@ test("a swarm's part is set aside with its lead, and back with it", async (t) =>
     [THREAD]: taskSchema.parse({ swarm: { branch: "swarm/lead", split: [], threads: { page: OTHER } } }),
     [OTHER]: taskSchema.parse({ part: { lead: THREAD, branch: "swarm/lead", name: "page", repo: null, owns: ["src/page"], gives: [], needs: [] } }),
   };
-  const deferrals = createDeferrals(bb, { readTask: async (id) => tasks[id] ?? null, notify: () => undefined, wakeChief: async () => false, forgetWake: async () => undefined, chiefId: () => CHIEF });
+  const deferrals = createDeferrals(bb, { readTask: async (id) => tasks[id] ?? null, keepAside: async () => undefined, notify: () => undefined, wakeChief: async () => false, forgetWake: async () => undefined, chiefId: () => CHIEF });
   await deferrals.handlers.defer_set({ threadId: THREAD, until: Date.now() + MINUTE });
   assert.equal(await deferrals.isDeferred(OTHER), true);
   await deferrals.handlers.defer_clear({ threadId: THREAD });

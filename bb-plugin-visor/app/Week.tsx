@@ -1,22 +1,23 @@
-// The last 7 days, as parts of a sheet: the usage of each account, each task's time over one axis, and what landed each
-// day. The Overview draws them where nothing waits, and one press away where something does.
+// The last 7 days, as parts of a sheet: the usage of each account, each project's time and open tasks, and what landed
+// each day. The Overview draws them where nothing waits, and one press away where something does.
 import type { ReactNode } from "react";
 import { experimental_useProviders as useProviders, experimental_useSidebarThreads as useSidebarThreads, useBbNavigate } from "@get-bb/plugin-sdk/app";
-import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import { cn } from "@/lib/utils";
 import type { DoneTask, Overview, Usage, UsageAccount, UsageWindow } from "../model";
+import { timeUpTo } from "../read/flow";
 import { chipOf, landedDays, medianToLanding, todayWords, usualDayOf } from "../read/landed";
 import { hasLanded } from "../read/move";
-import { shownMoveOf } from "../read/queue";
+import { takenBy } from "../read/queue";
+import { RowMark, rowSaid } from "../read/row";
 import { pagePath, TASK_PAGE_PATH } from "../read/page";
 import { titleKeysOf } from "../read/tickets";
 import { lastedFor } from "../read/time";
-import { factsOf, lateOf, nightsOf, packed, sharesOf, spansOf, stretchesOf, ticksOf, timeScale, WEEK_MS, type Stretch, type TapeWho } from "../read/timeline";
+import { factsOf, hoursSaid, shareOf, shareSaid, splitSaid, weekOf, WHO_SAID, wholeWeek, WHOSE } from "../read/timeline";
 import { accountSaid, unreadSaid, windowLine, windowReadOf, type WindowRead } from "../read/usage";
-import { useChief, type TaskRow } from "./chief";
+import { useAsideTasks, useChief, type TaskRow } from "./chief";
 import type { Read } from "./data";
 import { Reading, ReadFailed } from "./frame";
-import { ClaimRow, Claims, DayStacks, Drawing, fill, LaneTapes, Legend, LIVE_ROOM, OpenTape, radius, rhythm, SheetLink, SheetPart, sheetInk, sheetType, space, TapeName, TapeRow, TimeAxis, tone, UsageBar, UsageMarks, UsualMark, useWidth, Words, type FoldPart, type LaneTape, type LiveTone, type UsageTone } from "./ui";
+import { ClaimRow, Claims, DayStacks, Drawing, Legend, Mark, ProjectWeek, radius, rhythm, SheetLink, SheetPart, sheetInk, sheetType, space, SPLIT_FILL, tone, UsageBar, UsageMarks, UsualMark, Words, type FoldPart, type UsageTone } from "./ui";
 
 interface WeekReads {
   overview: Read<Overview>;
@@ -106,125 +107,79 @@ export function UsagePart({ overview, reload, now }: WeekReads) {
   );
 }
 
-function liveOf(row: TaskRow): LiveTone {
-  if (row.thread.status === "error") return "bad";
-  if (row.task?.hold) return "warn";
-  return row.move.group === "needs-you" ? "you" : row.move.group === "working" ? "claude" : "other";
-}
-const LIVE_ORDER: LiveTone[] = ["you", "bad", "warn", "claude", "other"];
+/** The open tasks drawn under one project, those on the user first: a few run at once on a usual day; the rest are counted. */
+const OPEN_SHOWN = 6;
+const MARK_ORDER: readonly RowMark[] = [RowMark.stop, RowMark.you, RowMark.work, RowMark.wait];
 
-/** The drawing's pixels: a span narrower than this joins the one before; done tapes in a lane keep this gap; a name needs this room. */
-const LEAST_SPAN = 2;
-const LANE_GAP = 3;
-const END_ROOM = 5;
-const LABEL_ROOM = 46;
-/** The width a character of a lane's name takes at 11 px, near enough to cut a name to its room. */
-const CHAR_PX = 6.1;
-const LANE = { desk: { pitch: 13, bar: 6 }, phone: { pitch: 7, bar: 4 } } as const;
-/** The axis marks a tick every few hours of the last 24. */
-const TICK_HOURS = { desk: 6, phone: 12 } as const;
-/** A tick this close to the axis's end leaves its room to "now". */
-const NOW_ROOM = 44;
-/** A day on a phone's axis is its first two letters: Mo, Tu. */
-const DAY_LETTERS = 2;
-const PERCENT = 100;
-/**
- * The open tasks drawn, those on the user first: a few run at once on a usual day, so a dozen
- * holds a busy one at a desk, and half of it a phone's screen; the rest are counted.
- */
-const FLIGHT_SHOWN = { desk: 12, phone: 6 } as const;
+const isOpen = ({ task, move }: TaskRow): boolean => task !== undefined && move.group !== "resting" && !hasLanded(task);
 
-const cutTo = (text: string, chars: number) => (text.length > chars ? `${text.slice(0, Math.max(1, chars - 1)).trimEnd()}…` : text);
-
-function TimelinePart({ rows, overview, reload, now }: WeekReads & { rows: readonly TaskRow[] }) {
+/** A project's open tasks by name, each with its mark, what it does as its row in the list says it, and its time so far, on hold left out. */
+function OpenRows({ rows, now }: { rows: readonly TaskRow[]; now: number }) {
   const navigate = useBbNavigate();
-  const phone = useIsCompactViewport();
   const chief = useChief();
-  const { projects } = useSidebarThreads();
-  const [tapeRef, width] = useWidth<HTMLDivElement>();
-  const nameOf = (projectId: string) => projects.find((project) => project.id === projectId)?.name ?? projectId;
-  const data = overview.at === "ready" ? overview.data : null;
-  const done = data?.done.ok ? data.done.value : [];
-  const usual = new Map((data?.flow.ok ? data.flow.value : []).map((each) => [each.projectId, each.median] as const));
-  // Now stands where an open tape's live dot does, so a tape that ends now keeps its end dot inside the drawing.
-  const x = timeScale(width - LIVE_ROOM, now);
-  const nights = nightsOf(now - WEEK_MS, now).map((night) => ({ x0: x(night.from), x1: x(night.to) }));
-  const flight = rows
-    .filter((row) => row.task && row.move.group !== "resting" && !hasLanded(row.task))
-    .map((row) => {
-      const start = row.task!.phases[0]?.at ?? row.thread.createdAt;
-      const stretches: Stretch[] = row.task!.phases.length > 0 ? stretchesOf(row.task!.phases, now) : [{ from: start, to: now, who: "claude" }];
-      return { row, stretches, live: liveOf({ ...row, move: shownMoveOf(row, chief) }), late: lateOf(start, now, usual.get(row.thread.projectId) ?? null) };
-    })
-    .sort((a, b) => LIVE_ORDER.indexOf(a.live) - LIVE_ORDER.indexOf(b.live));
-  const doneTapes = done.map((task) => ({ task, stretches: stretchesOf(task.phases, task.end) }));
-  const shares = sharesOf([...flight.map((each) => each.stretches), ...doneTapes.map((each) => each.stretches)]);
-  const byProject = [...new Set(done.map((task) => task.projectId))].sort((a, b) => done.filter((task) => task.projectId === b).length - done.filter((task) => task.projectId === a).length);
-  const lane = phone ? LANE.phone : LANE.desk;
-  const shown = phone ? FLIGHT_SHOWN.phone : FLIGHT_SHOWN.desk;
-  const ticks = ticksOf(now, phone ? TICK_HOURS.phone : TICK_HOURS.desk)
-    .map((tick) => ({ x: x(tick.at), label: phone && tick.day ? tick.label.slice(0, DAY_LETTERS) : tick.label }))
-    .filter((tick) => tick.x < width - NOW_ROOM);
-  const percent = (who: TapeWho) => `${Math.round(shares[who] * PERCENT)}%`;
-  const square = (className: string) => <span className={cn("inline-block size-2.5", radius.box, className)} />;
+  const said = rows
+    .map((row) => ({ row, said: rowSaid(row, takenBy(row, chief)), time: timeUpTo(row.task?.phases ?? [], now) }))
+    .sort((a, b) => MARK_ORDER.indexOf(a.said.mark) - MARK_ORDER.indexOf(b.said.mark));
   return (
-    <SheetPart label="Where the time went" side="The last 24 hours take the wide end">
-      <Drawing>
-      <div className={cn("flex min-w-0 flex-col", rhythm.title)}>
-        {flight.length === 0 ? <Words quiet>No task is open.</Words> : null}
-        {flight.slice(0, shown).map(({ row, stretches, live, late }) => (
-          <TapeRow
+    <>
+      <Claims>
+        {said.slice(0, OPEN_SHOWN).map(({ row, said: { mark, say }, time }) => (
+          <ClaimRow
             key={row.thread.id}
-            name={<TapeName onOpen={() => navigate.toThread(row.thread.id)}><span className="min-w-0 truncate">{titleKeysOf(row.thread.displayTitle, row.task?.keys ?? []).rest}</span></TapeName>}
-            tape={width > 0 ? <OpenTape width={width} spans={spansOf(stretches, x, LEAST_SPAN)} nights={nights} live={live} lateX={late ? x(late.from) : null} /> : null}
+            mark={<Mark name={mark} />}
+            claim={<SheetLink onClick={() => navigate.toThread(row.thread.id)}>{titleKeysOf(row.thread.displayTitle, row.task?.keys ?? []).rest}</SheetLink>}
+            proof={time > 0 ? `${say} · ${hoursSaid(time)} so far` : say}
           />
         ))}
-        {flight.length > shown ? <Words quiet>{flight.length - shown} more are open: the list holds them.</Words> : null}
-        {data?.done.ok && done.length === 0 ? <Words quiet>No task ended in the last 7 days.</Words> : null}
-        {byProject.map((projectId) => {
-          const mine = doneTapes.filter(({ task }) => task.projectId === projectId);
-          const items = mine.map(({ task, stretches }) => {
-            const spans = spansOf(stretches, x, 1);
-            const x0 = spans[0]?.x0 ?? x(task.phases[0]?.at ?? task.end);
-            const endX = Math.max(x0 + LANE_GAP, spans.at(-1)?.x1 ?? x0);
-            return { task, spans, x0, endX, x1: endX + END_ROOM };
-          });
-          const { lanes, placed } = packed(items, LANE_GAP);
-          const tapes: LaneTape[] = placed.map((item) => {
-            const next = placed.filter((other) => other.lane === item.lane && other.x0 > item.x0).sort((a, b) => a.x0 - b.x0)[0];
-            const room = (next?.x0 ?? width) - item.x1 - END_ROOM;
-            return {
-              key: item.task.threadId,
-              spans: item.spans,
-              lane: item.lane,
-              endX: item.endX,
-              ended: item.task.ended,
-              label: !phone && room > LABEL_ROOM ? cutTo(item.task.title, Math.floor(room / CHAR_PX)) : null,
-              facts: `${item.task.title}: ${factsOf(item.task, now)}`,
-            };
-          });
-          return (
-            <TapeRow
-              key={projectId}
-              name={<p className={cn("flex min-w-0", space.gap[2], sheetType.aside, sheetInk[1])}><span className="min-w-0 truncate">{nameOf(projectId)}</span><span className={cn("shrink-0", sheetInk[2])}>{mine.length} done</span></p>}
-              tape={width > 0 ? <LaneTapes width={width} lanes={lanes} pitch={lane.pitch} bar={lane.bar} tapes={tapes} nights={nights} /> : null}
-            />
-          );
-        })}
+      </Claims>
+      {said.length > OPEN_SHOWN ? <Words quiet>{said.length - OPEN_SHOWN} more are open: the list holds them.</Words> : null}
+    </>
+  );
+}
+
+function ProjectsPart({ rows, overview, reload, now }: WeekReads & { rows: readonly TaskRow[] }) {
+  const { projects } = useSidebarThreads();
+  const aside = useAsideTasks();
+  const nameOf = (projectId: string) => projects.find((project) => project.id === projectId)?.name ?? projectId;
+  const data = overview.at === "ready" ? overview.data : null;
+  const open = rows.filter(isOpen);
+  // A task on hold is no row, and its time before the hold still counts.
+  const running = open.filter((row) => !row.task?.hold);
+  const openIn = (projectId: string) => running.filter((row) => row.thread.projectId === projectId);
+  const week = weekOf(
+    [
+      ...(data?.done.ok ? data.done.value : []),
+      ...open.map((row) => ({ threadId: row.thread.id, projectId: row.thread.projectId, phases: row.task?.phases ?? [], end: null })),
+      ...aside.map((each) => ({ ...each, end: null })),
+    ],
+    now,
+  ).filter((each) => each.all > 0 || each.done > 0 || openIn(each.projectId).length > 0);
+  const whole = shareOf(wholeWeek(week));
+  const legend = WHOSE.filter((who) => whole[who] > 0).map((who) => ({ mark: <span className={cn("inline-block size-2.5", radius.box, SPLIT_FILL[who])} />, label: `${WHO_SAID[who]} ${shareSaid(whole[who])}` }));
+  return (
+    <SheetPart label="Where the time went" side="Each task's own time, added up per project. Time on hold is left out.">
+      <Drawing>
+        {data?.done.ok && week.length === 0 ? <Words quiet>No task ran in the last 7 days.</Words> : null}
+        <div className={cn("flex min-w-0 flex-col", rhythm.inner)}>
+          {week.map(({ projectId, done, parts, all }) => {
+            const mine = openIn(projectId);
+            return (
+              <ProjectWeek
+                key={projectId}
+                name={nameOf(projectId)}
+                holds={[...(data?.done.ok && (done > 0 || mine.length === 0) ? [`${done} done`] : []), ...(mine.length > 0 ? [`${mine.length} open`] : [])].join(", ")}
+                time={all > 0 ? hoursSaid(all) : ""}
+                parts={all > 0 ? parts : null}
+                said={splitSaid(parts)}
+              >
+                {mine.length > 0 ? <OpenRows rows={mine} now={now} /> : null}
+              </ProjectWeek>
+            );
+          })}
+        </div>
         {data && !data.done.ok ? <ReadFailed what="The tasks of the week" why={data.done.why} onRetry={reload} /> : null}
         {overview.at === "failed" ? <ReadFailed what="The tasks of the week" why={overview.why} onRetry={overview.retry} /> : null}
-        <TapeRow name={null} tape={<div ref={tapeRef}>{width > 0 ? <TimeAxis width={width} ticks={ticks} /> : null}</div>} />
-      </div>
-      {shares.claude + shares.you + shares.other + shares.stop === 0 ? null : (
-        <Legend
-          items={[
-            { mark: square(fill.claude), label: `Claude worked ${percent("claude")}` },
-            { mark: square(fill.you), label: `waited on you ${percent("you")}` },
-            { mark: square(fill.other), label: `waited on someone else ${percent("other")}` },
-            { mark: square(fill.bad), label: `stood still ${percent("stop")}` },
-          ]}
-        />
-      )}
+        {legend.length > 0 ? <Legend items={legend} /> : null}
       </Drawing>
     </SheetPart>
   );
@@ -233,7 +188,7 @@ function TimelinePart({ rows, overview, reload, now }: WeekReads & { rows: reado
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function LandedPart({ overview, now }: WeekReads) {
-  // The timeline says it when the week's tasks are not read.
+  // The projects' part says it when the week's tasks are not read.
   if (overview.at !== "ready" || !overview.data.done.ok) return null;
   const done = overview.data.done.value;
   const days = landedDays(done, now);
@@ -243,7 +198,7 @@ function LandedPart({ overview, now }: WeekReads) {
   const median = medianToLanding(done);
   if (total === 0) return null;
   return (
-    <SheetPart label="What landed each day" side={`${today} today, ${todayWords(today, usual)}. ${total} in 7 days.${median === null ? "" : ` A task usually takes ${lastedFor(median)} from its start.`}`}>
+    <SheetPart label="What landed each day" side={`${today} today, ${todayWords(today, usual)}. ${total} in 7 days.${median === null ? "" : ` A task usually takes ${lastedFor(median)}, on hold left out.`}`}>
       <Drawing>
       <DayStacks
         usual={usual}
@@ -263,7 +218,7 @@ function LandedPart({ overview, now }: WeekReads) {
 export function WeekParts({ rows, ...reads }: WeekReads & { rows: readonly TaskRow[] }) {
   return (
     <>
-      <TimelinePart rows={rows} {...reads} />
+      <ProjectsPart rows={rows} {...reads} />
       <UsagePart {...reads} />
       <LandedPart {...reads} />
     </>

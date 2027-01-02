@@ -6,7 +6,7 @@ import { usageSchema } from "./usage.js";
 /** A part of the Overview that the server reads: what it read, or why it could not, so the tile says so. */
 const partOf = <T extends z.ZodType>(value: T) => z.union([z.object({ ok: z.literal(true), value }), z.object({ ok: z.literal(false), why: z.string() })]);
 
-/** A task that landed or closed in the last 7 days, open or archived: the timeline draws its tape in its project's lanes. */
+/** A task that landed or closed in the last 7 days, open or archived: its time counts in its project's week. */
 export const doneTaskSchema = z.object({
   threadId: z.string(),
   title: z.string(),
@@ -21,14 +21,10 @@ export const doneTaskSchema = z.object({
 });
 export type DoneTask = z.infer<typeof doneTaskSchema>;
 
-/** A project's flow over 14 days (read/flow.ts, ProjectFlow): its median start-to-landing time is the usual one. */
-export const projectFlowSchema = z.object({ projectId: z.string(), tasks: z.number(), parts: z.record(z.string(), z.number()), median: z.number() });
-
 export const overviewSchema = z.object({
   mains: partOf(z.array(mainHealthSchema)),
   usage: partOf(usageSchema),
   done: partOf(z.array(doneTaskSchema)),
-  flow: partOf(z.array(projectFlowSchema)),
 });
 export type Overview = z.infer<typeof overviewSchema>;
 export type OverviewPart<T> = { ok: true; value: T } | { ok: false; why: string };

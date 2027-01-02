@@ -4,7 +4,10 @@ import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { createStore } from "../domains/tasks/store.js";
 import { taskSchema } from "../model/index.js";
-import { phaseOf } from "../read/flow.js";
+import { phaseOf, phaseUnderWay, timeUpTo, withAside, withHeld, withPhase } from "../read/flow.js";
+import { userPhaseSince } from "../read/overview.js";
+import { doneAt } from "../read/sidebar.js";
+import { withoutTypedWaits } from "../read/typedwait.js";
 import { workHost } from "./support/host.js";
 
 const TASK = "thr_task";
@@ -56,17 +59,16 @@ test("the store writes each phase the task enters once, with when it entered it"
   ]);
 });
 
-test("a question to the user, or a hold only they resume, is time waiting on the user", () => {
+test("a question to the user is time waiting on the user, and a hold is no phase of its own", () => {
   const building = taskSchema.parse({ steps: [{ title: "Add the list", owner: "claude", state: "doing" }] });
   assert.equal(phaseOf(building), "building");
   assert.equal(phaseOf(taskSchema.parse({ ...building, decisions: [{ id: "q1", question: "Is the list up?", options: [{ label: "Yes", effect: "Claude goes on." }, { label: "No", effect: "Claude looks again." }], status: "waiting", askedAt: 1 }] })), "user");
-  assert.equal(phaseOf({ ...building, hold: { how: "paused", by: "user", why: "Later", at: 1, resumes: "user", quote: null } }), "user");
-  // The chief's own hold under Automatic, such as the session cap's, waits on nobody but the chief.
+  assert.equal(phaseOf({ ...building, hold: { how: "paused", by: "user", why: "Later", at: 1, resumes: "user", quote: null } }), "building");
   assert.equal(phaseOf({ ...building, hold: { how: "paused", by: "chief", why: "The cap", at: 1, resumes: "chief", quote: null } }), "building");
 });
 
 test("a task that waits on someone else gets a building entry marked on others, which goes when it builds again", async () => {
-  const { withPhase, waitsOnOthers, partOf } = await import("../read/flow.js");
+  const { waitsOnOthers, partOf } = await import("../read/flow.js");
   const doneStep = { title: "Add the list", owner: "claude", state: "done", proof: "seen" };
   const waiting = (step: Record<string, unknown>) => taskSchema.parse({ steps: [doneStep, { title: "Ship it", owner: "claude", state: "waiting", onUser: false, since: 1, ...step }] });
   const pull = (more: Record<string, unknown>) => ({ repo: "kit", url: "u", number: 1, state: "open", checks: "passing", review: "none", comments: [], ...more });
@@ -94,7 +96,6 @@ test("a task that waits on someone else gets a building entry marked on others, 
 });
 
 test("a swarm's lead that waits on its parts is at work, and waits on others only once every part is in", async () => {
-  const { withPhase } = await import("../read/flow.js");
   const part = (name: string) => ({ name, builds: `It builds the ${name}.`, repo: null, owns: [`src/${name}`], needs: [] });
   const split = [part("prices"), part("page")];
   const plan = { kind: "plan", version: 1, status: "approved", body: { purpose: "read one price", intent: "One price.", context: [], approach: [], diagram: null, steps: [{ title: "Bring the parts together", owner: "claude", check: "It runs.", serves: [1] }], risk: { reversible: true, undo: "A revert.", reach: "One page.", unverified: [] }, notDoing: [], stakes: { approachOpen: false, wideReach: false }, split } };
@@ -119,4 +120,70 @@ test("a phase entry marked on others reads as building to a reader that knows on
 test("a rest on the user's word is time spent waiting on them, and one on the chief's is not", () => {
   const rests = (on: string) => taskSchema.parse({ steps: [{ title: "Add the list", owner: "claude", state: "doing" }], rest: { on, needs: "Your reaction to the list", why: "It is on the page.", by: "session", at: 1, move: "Go on with step 1" } });
   assert.deepEqual(["user", "chief", "other"].map((on) => phaseOf(rests(on))), ["user", "building", "building"]);
+});
+
+const HOLDS = {
+  "the user's pause": { how: "paused", by: "user", resumes: "user" },
+  "the user's deferral": { how: "deferred", by: "user", resumes: "user" },
+  "the chief's pause at the session cap": { how: "paused", by: "chief", resumes: "chief" },
+  "a lead's hold of its part": { how: "paused", by: "lead", resumes: "lead" },
+} as const;
+const builds = (phases: object[], hold: object | null = null) =>
+  taskSchema.parse({ steps: [{ title: "Add the list", owner: "claude", state: "doing" }], phases, hold: hold && { why: "Later", quote: null, at: 100, ...hold } });
+
+test("each kind of hold marks its time as held, from its start to its end, and the time before and after counts", () => {
+  for (const [name, hold] of Object.entries(HOLDS)) {
+    const held = withPhase(builds([{ phase: "building", at: 0 }], hold), 105);
+    assert.deepEqual(held.phases, [{ phase: "building", at: 0 }, { phase: "building", at: 100, held: true }], name);
+    assert.equal(withPhase(held, 200), held, `${name}: a write while held adds nothing`);
+    const back = withPhase({ ...held, hold: null }, 300);
+    assert.deepEqual(back.phases, [...held.phases, { phase: "building", at: 300 }], name);
+    assert.equal(timeUpTo(back.phases, 350), 150, name);
+  }
+});
+
+test("a hold written as time on the user, before the mark was kept, reads as held", () => {
+  const old = builds([{ phase: "building", at: 0 }, { phase: "user", at: 102 }], HOLDS["the user's deferral"]);
+  const read = withHeld(old);
+  assert.deepEqual(read.phases, [{ phase: "building", at: 0 }, { phase: "building", at: 100, held: true }, { phase: "user", at: 102, held: true }]);
+  assert.deepEqual(withHeld(read).phases, read.phases);
+});
+
+test("a held task that lands is landed, and its held time is left out of its time to landing", () => {
+  const held = withPhase(builds([{ phase: "building", at: 0 }], HOLDS["the user's pause"]), 105);
+  const landed = withPhase({ ...held, land: land("landed") } as never, 400);
+  assert.deepEqual(landed.phases.at(-1), { phase: "landed", at: 400 });
+  assert.equal(timeUpTo(landed.phases, 400), 100);
+});
+
+test("a hold and its end change no phase: the phase under way began before them", () => {
+  const phases = [{ phase: "building", at: 0 }, { phase: "user", at: 50 }, { phase: "user", at: 100, held: true }, { phase: "user", at: 300 }] as const;
+  assert.equal(phaseUnderWay(phases)?.at, 50);
+  assert.equal(phaseUnderWay([...phases, { phase: "building", at: 400 }])?.at, 400);
+  // A hold written as time on the user, before the mark was kept.
+  assert.equal(phaseUnderWay([{ phase: "building", at: 0 }, { phase: "user", at: 100, held: true }, { phase: "building", at: 300 }])?.at, 0);
+});
+
+test("a task set aside until a date holds its wait on the user, and Claude's work meanwhile counts", () => {
+  const waits = [{ phase: "building", at: 0 }, { phase: "user", at: 50 }] as const;
+  assert.deepEqual(withAside(waits, 100, 300), [...waits, { phase: "user", at: 100, held: true }, { phase: "user", at: 300 }]);
+  assert.deepEqual(withAside(waits, 100, null), [...waits, { phase: "user", at: 100, held: true }]);
+  // A new phase brought it back: nothing is added after it.
+  assert.deepEqual(withAside([...waits, { phase: "landing", at: 200 }], 100, 201), [...waits, { phase: "user", at: 100, held: true }, { phase: "landing", at: 200 }]);
+  assert.deepEqual(withAside([waits[0]], 100, 300), [waits[0]]);
+  const stops = withAside([waits[0], { phase: "stop", at: 50 }], 100, 300);
+  assert.equal(timeUpTo(stops, 310), 110);
+  // Paused and resumed while it is aside: all of it is still held.
+  const paused = [...waits, { phase: "user", at: 120, held: true }, { phase: "user", at: 130 }] as const;
+  assert.deepEqual([timeUpTo(withAside(paused, 100, 300), 310), timeUpTo(withAside(paused, 100, null), 310)], [110, 100]);
+});
+
+test("since when a task waits on the user spans a hold, in every place that says it", () => {
+  const phases = [{ phase: "user", at: 50 }, { phase: "user", at: 100, held: true }, { phase: "user", at: 300 }];
+  assert.equal(userPhaseSince(taskSchema.parse({ phases })), 50);
+  const typed = withoutTypedWaits(taskSchema.parse({ steps: [{ title: "Land it", owner: "claude", state: "waiting", onUser: true }], phases }));
+  assert.equal(typed.decisions[0]?.askedAt, 50);
+  // A task done before its hold became done then, not as the hold ended.
+  const done = [{ phase: "user", at: 50 }, { phase: "building", at: 80 }, { phase: "building", at: 100, held: true }, { phase: "building", at: 300 }];
+  assert.equal(doneAt(taskSchema.parse({ phases: done }), { id: "thr_a", parentThreadId: null }), 80);
 });

@@ -1,9 +1,10 @@
 // Since when a thing waits on the user, and the Slack conversations that wait on their reply.
 import type { Task } from "../model/index.js";
+import { phaseUnderWay } from "./flow.js";
 import type { Queued, QueueRow } from "./queue.js";
 
 export function userPhaseSince(task: Pick<Task, "phases">): number | null {
-  const last = task.phases.at(-1);
+  const last = phaseUnderWay(task.phases);
   return last?.phase === "user" ? last.at : null;
 }
 

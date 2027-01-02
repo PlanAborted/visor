@@ -1,19 +1,19 @@
 // The overview domain: what the Overview page reads past the tasks, each part on its own, so a part that cannot be
 // read is said in its place while the others draw. The page's sums are read/overview.ts and read/faults.ts.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { warnAwake, type DoneTask, type MainHealth, type Overview, type OverviewPart, type Usage } from "../../model/index.js";
+import { withAside } from "../../read/flow.js";
+import { warnAwake, type Deferral, type DoneTask, type MainHealth, type Overview, type OverviewPart, type Usage } from "../../model/index.js";
 import type { Tasks } from "../tasks/index.js";
-import type { ProjectFlow } from "../../read/flow.js";
 
 export interface OverviewDeps {
   /** Main's health per repo (the main health domain). */
   mains(): Promise<MainHealth[]>;
-  /** Each project's flow over 14 days (the flow domain). */
-  flow(): Promise<ProjectFlow[]>;
   /** Every account's usage (the usage domain). */
   usage(): Promise<Usage>;
   /** Every task the plugin kept, open or closed, a swarm once as its lead (the tasks domain). */
   wholeTasks: Tasks["wholeTasks"];
+  /** The threads set aside until a date (the deferrals domain): one closed while it is aside keeps its deferral. */
+  deferrals(): Promise<Record<string, Deferral>>;
   /** The threads of the open tasks (the tasks domain). */
   openThreads(): Promise<string[]>;
 }
@@ -43,6 +43,7 @@ export function createOverview(bb: BbPluginApi, deps: OverviewDeps) {
   async function doneTasks(now: number): Promise<DoneTask[]> {
     const since = now - WEEK_MS;
     const open = new Set(await deps.openThreads());
+    const aside = await deps.deferrals();
     const done: DoneTask[] = [];
     for (const { threadId, task, thread } of await deps.wholeTasks()) {
       const last = task.phases.at(-1);
@@ -55,7 +56,7 @@ export function createOverview(bb: BbPluginApi, deps: OverviewDeps) {
         threadId,
         title: thread.title ?? threadId,
         projectId: thread.projectId,
-        phases: task.phases,
+        phases: aside[threadId]?.at ? withAside(task.phases, aside[threadId].at, null) : task.phases,
         ended: landed && landed.at >= since ? "landed" : "closed",
         end,
         how: task.landing === "main" ? "main" : "pulls",
@@ -67,13 +68,12 @@ export function createOverview(bb: BbPluginApi, deps: OverviewDeps) {
 
   async function overview_get(): Promise<Overview> {
     const now = Date.now();
-    const [mains, usage, done, flow] = await Promise.all([
+    const [mains, usage, done] = await Promise.all([
       part("main checks", deps.mains),
       part("usage limits", deps.usage),
       part("tasks of the week", () => doneTasks(now)),
-      part("flow", deps.flow),
     ]);
-    return { mains, usage, done, flow };
+    return { mains, usage, done };
   }
 
   return { handlers: { overview_get } };

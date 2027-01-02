@@ -28,8 +28,8 @@ export { ColumnBody, ColumnFoot, ColumnHead, ColumnNote, ColumnRow, FactLine, Pa
 export { ChiefLine, GroupHead, RowCover, TaskRow, type RowShape } from "./TaskRow";
 export { BackBar, BackRow, Pager, SheetRoom } from "./Queue";
 export { DayLine, DayOver, Hero, HeroCalm, HomeFrame, HomeScroll, HomeSheet, ListNote, ListUnder, NextUp, Stale } from "./Home";
-export { DayStacks, UsualMark, type ChipParts } from "./Landed";
-export { Drawing, LaneTapes, Legend, LIVE_ROOM, OpenTape, TapeName, TapeRow, TimeAxis, useWidth, type LaneTape, type LiveTone, type TapeSpan, type TapeTone } from "./Timeline";
+export { DayStacks, UsualMark } from "./Landed";
+export { Drawing, Legend, ProjectWeek, SPLIT_FILL, type SplitParts } from "./Drawing";
 export { UsageBar, UsageMarks, type UsageTone } from "./UsageBar";
 export * from "./tokens";
 export { DrawnPage, PageAtSize, type PageSource } from "./DrawnPage";

@@ -1,5 +1,6 @@
 // The sidebar's groups of threads, by each task's move.
 import type { Deferral, Task } from "../model/index.js";
+import { phaseUnderWay } from "./flow.js";
 import { isDeferredHold, landedAt, pausedByUser, startsTask, type Move, type MoveGroup } from "./move.js";
 
 /** How far back Done reaches: a task closed within the last seven days. Older ones stay in bb's own archive. */
@@ -33,7 +34,8 @@ export const closedInReach = (thread: ListedThread, chiefId: string | null, clos
 export function doneAt(task: Task, thread: ListedThread): number | null {
   const landed = landedAt(task);
   if (landed !== null) return landed;
-  const signals = [task.finished?.at ?? null, task.phases.length > 1 ? task.phases.at(-1)!.at : null, thread.archivedAt ?? null].filter((at): at is number => Boolean(at));
+  const last = phaseUnderWay(task.phases);
+  const signals = [task.finished?.at ?? null, last && last.at !== task.phases[0]!.at ? last.at : null, thread.archivedAt ?? null].filter((at): at is number => Boolean(at));
   return signals.length > 0 ? Math.max(...signals) : null;
 }
 
@@ -45,10 +47,10 @@ function newestDoneFirst<Row extends { thread: ListedThread; task: Task | undefi
 
 /**
  * Whether a deferral is outgrown: its task changed phase after the user set it aside (a new ask of theirs, a build, a
- * landing), so what the user set aside is no longer what the task does.
+ * landing), so what the user set aside is no longer what the task does. A hold of it, and its end, change no phase.
  */
 export const deferralOutgrown = (deferral: Deferral, task: Task | null): boolean =>
-  deferral.at !== null && task !== null && (task.phases.at(-1)?.at ?? 0) > deferral.at;
+  deferral.at !== null && task !== null && (phaseUnderWay(task.phases)?.at ?? 0) > deferral.at;
 
 /** The threads set aside, and the moment the list reads them at: a thread is set aside until its date passes. */
 export interface Aside {

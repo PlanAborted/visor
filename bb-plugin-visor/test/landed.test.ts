@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { DoneTask, Phase } from "../model/index.js";
-import { chipOf, landedDays, lastLandings, medianToLanding, todayWords, usualDayOf, weekShare } from "../read/landed.js";
+import { chipOf, landedDays, medianToLanding, todayWords, usualDayOf } from "../read/landed.js";
 
 const HOUR = 3_600_000;
 const NOW = new Date(2026, 11, 15, 21, 10).getTime();
@@ -27,19 +27,17 @@ test("the week's landings fall in 7 day columns, today last, and a close is no l
 test("a landing's chip splits its time between Claude, the user and others, a stop counted with others", () => {
   const phases: Phase[] = [{ phase: "building", at: 0 }, { phase: "user", at: 50 }, { phase: "building", at: 75, on: "others" }, { phase: "stop", at: 90 }, { phase: "landing", at: 95 }, { phase: "landed", at: 100 }];
   assert.deepEqual(chipOf(task("a", 100, phases)), { claude: 0.55, you: 0.25, other: 0.2 });
-  assert.deepEqual(weekShare([task("a", 100, phases), task("b", 100, phases, "closed")]), { claude: 0.55, you: 0.25, other: 0.2 });
 });
 
-test("the median start-to-landing time, and the last landings newest first with how long each took", () => {
+test("the median time to landing leaves time on hold out", () => {
   const done = [simple("a", NOW - HOUR, HOUR), simple("b", NOW - 2 * HOUR, 3 * HOUR), simple("c", NOW - 3 * HOUR, 5 * HOUR), simple("d", NOW - 4 * HOUR, 30 * HOUR)];
   assert.equal(medianToLanding(done), 4 * HOUR);
-  assert.deepEqual(lastLandings(done, 3).map((each) => [each.threadId, each.took]), [["a", "1 h"], ["b", "3 h"], ["c", "5 h"]]);
+  const held: Phase[] = [{ phase: "building", at: NOW - 50 * HOUR }, { phase: "building", at: NOW - 49 * HOUR, held: true }, { phase: "building", at: NOW - HOUR }, { phase: "landed", at: NOW }];
+  assert.equal(medianToLanding([task("e", NOW, held)]), 2 * HOUR);
 });
 
-test("a week with no landing has empty days, no median and nothing landed last", () => {
+test("a week with no landing has empty days, no median", () => {
   const days = landedDays([], NOW);
   assert.deepEqual(days.map((day) => day.landings.length), [0, 0, 0, 0, 0, 0, 0]);
   assert.equal(medianToLanding([]), null);
-  assert.deepEqual(lastLandings([], 3), []);
-  assert.deepEqual(weekShare([]), { claude: 0, you: 0, other: 0 });
 });

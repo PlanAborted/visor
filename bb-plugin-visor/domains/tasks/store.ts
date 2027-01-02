@@ -4,7 +4,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { interviewSchema, storedTaskSchema, taskSchema, TASKS_CHANGED, type Interview, type Task } from "../../model/index.js";
 import { listedThreads, serial, type ListedThread } from "../../kernel/index.js";
 import { isAgreed } from "../../read/interview.js";
-import { withPhase } from "../../read/flow.js";
+import { withHeld, withPhase } from "../../read/flow.js";
 import { withoutPastRest } from "../../read/rest.js";
 import { withLandTrail } from "../../read/landing.js";
 import { settlingOf } from "../../read/held.js";
@@ -141,7 +141,7 @@ export function createStore(bb: BbPluginApi, deps: StoreDeps) {
     const interview = await readInterview(threadId, stored);
     // The intent the user agreed is the task's intent: a plan's or a step list's own line never replaces it.
     const intent = isAgreed(interview) ? (interview?.understanding?.purpose ?? parsed.data.intent) : parsed.data.intent;
-    return withoutTypedWaits({ ...parsed.data, landing, work, interview, intent });
+    return withoutTypedWaits(withHeld({ ...parsed.data, landing, work, interview, intent }));
   }
   /** Write a thread's task. Runs inside the thread's turn. */
   async function putTask(threadId: string, given: Task): Promise<Task> {

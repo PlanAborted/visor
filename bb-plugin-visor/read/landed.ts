@@ -1,9 +1,8 @@
 // The Overview's Recently landed tile: the week's landings in a column per day, each a chip split by where its time
-// went, the usual day and today against it, and the median time from start to landing.
+// went, the usual day and today against it, and the median time to landing, on hold left out.
 import type { DoneTask } from "../model/index.js";
-import { median } from "./flow.js";
+import { median, timeUpTo } from "./flow.js";
 import { sharesOf, stretchesOf } from "./timeline.js";
-import { lastedFor } from "./time.js";
 
 const WEEK_DAYS = 7;
 /** Today reads as a busy day past half again the usual one. */
@@ -43,11 +42,6 @@ export function chipOf(task: DoneTask): ChipShare {
   return { claude: shares.claude, you: shares.you, other: shares.other + shares.stop };
 }
 
-export function weekShare(done: readonly DoneTask[]): ChipShare {
-  const shares = sharesOf(done.filter((task) => task.ended === "landed").map((task) => stretchesOf(task.phases, task.end)));
-  return { claude: shares.claude, you: shares.you, other: shares.other + shares.stop };
-}
-
 export const usualDayOf = (days: readonly LandedDay[]): number => days.reduce((sum, day) => sum + day.landings.length, 0) / WEEK_DAYS;
 
 export function todayWords(today: number, usual: number): string {
@@ -56,14 +50,6 @@ export function todayWords(today: number, usual: number): string {
 }
 
 export function medianToLanding(done: readonly DoneTask[]): number | null {
-  const times = done.filter((task) => task.ended === "landed" && task.phases.length > 0).map((task) => task.end - task.phases[0]!.at);
+  const times = done.filter((task) => task.ended === "landed" && task.phases.length > 0).map((task) => timeUpTo(task.phases, task.end));
   return times.length === 0 ? null : median(times);
-}
-
-export function lastLandings(done: readonly DoneTask[], count: number): (DoneTask & { took: string })[] {
-  return done
-    .filter((task) => task.ended === "landed")
-    .sort((a, b) => b.end - a.end)
-    .slice(0, count)
-    .map((task) => ({ ...task, took: lastedFor(task.end - (task.phases[0]?.at ?? task.end)) }));
 }

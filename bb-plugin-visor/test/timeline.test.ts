@@ -1,8 +1,9 @@
-// The Overview's timeline: a task's tape, the time scale, the packing of done tasks into lanes, and the late mark.
+// A task's time as stretches of whose move it was, and each project's week summed from them.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { DoneTask, Phase } from "../model/index.js";
-import { DAY_MS, factsOf, lateOf, nightsOf, packed, RECENT_SHARE, sharesOf, spansOf, stretchesOf, timeScale, tookSaid, WEEK_MS } from "../read/timeline.js";
+import { timeUpTo } from "../read/flow.js";
+import { DAY_MS, factsOf, shareSaid, sharesOf, splitSaid, stretchesOf, tookSaid, weekOf, wholeWeek, type WeekTask } from "../read/timeline.js";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -34,41 +35,32 @@ test("a task's tape: building, on you, on others, landing and a stop, up to its 
   assert.deepEqual([shares.claude, shares.you, shares.other, shares.stop].map((share) => Math.round(share * 70)), [40, 10, 10, 10]);
 });
 
-test("the time scale gives the last 24 hours 60% of the width, and the six days before them the rest", () => {
-  const x = timeScale(1000, NOW);
-  assert.equal(x(NOW), 1000);
-  assert.equal(x(NOW + HOUR), 1000);
-  assert.equal(x(NOW - DAY_MS), 1000 * (1 - RECENT_SHARE));
-  assert.equal(x(NOW - 12 * HOUR), 700);
-  assert.equal(x(NOW - WEEK_MS), 0);
-  assert.equal(x(NOW - 2 * WEEK_MS), 0);
+test("a project's week counts only what falls in the last 7 days, held time in no part, with the most time first", () => {
+  const ended = (projectId: string, hours: number): WeekTask => ({ threadId: `thr_${projectId}_${hours}`, projectId, phases: [{ phase: "building", at: NOW - hours * HOUR }, { phase: "landed", at: NOW }], end: NOW });
+  const old: WeekTask = { threadId: "thr_old", projectId: "proj_shop", phases: [{ phase: "user", at: NOW - 30 * DAY_MS }], end: null };
+  const putOff: WeekTask = { threadId: "thr_talk", projectId: "proj_talk", phases: [{ phase: "building", at: NOW - 30 * DAY_MS }, { phase: "building", at: NOW - 20 * DAY_MS, held: true }], end: null };
+  const week = weekOf([ended("proj_kit", 2), ended("proj_kit", 3), old, putOff], NOW);
+  assert.deepEqual(week.map(({ projectId, done, parts }) => [projectId, done, parts.claude / HOUR, parts.you / HOUR]), [["proj_shop", 0, 0, 7 * 24], ["proj_kit", 2, 5, 0], ["proj_talk", 0, 0, 0]]);
+  assert.deepEqual(wholeWeek(week), { claude: 5 * HOUR, you: 7 * DAY_MS, other: 0, stop: 0 });
 });
 
-test("a stretch too narrow to see joins the one before it, as does one of the same move", () => {
-  const x = (at: number) => at;
-  assert.deepEqual(spansOf([{ from: 0, to: 10, who: "claude" }, { from: 10, to: 11, who: "you" }, { from: 11, to: 30, who: "other" }], x, 2), [
-    { x0: 0, x1: 11, who: "claude" },
-    { x0: 11, x1: 30, who: "other" },
-  ]);
+test("a task that landed in the week and was opened again counts once, as open", () => {
+  const phases: Phase[] = [{ phase: "building", at: NOW - 100 * HOUR }, { phase: "landed", at: NOW - 80 * HOUR }, { phase: "building", at: NOW - 10 * HOUR }];
+  const given = { threadId: "thr_a", projectId: "proj_kit", phases };
+  const [kit] = weekOf([{ ...given, end: NOW - 80 * HOUR }, { ...given, end: null }], NOW);
+  assert.deepEqual([kit!.done, kit!.all / HOUR], [0, 30]);
+  assert.equal(timeUpTo(phases, NOW) / HOUR, 30);
 });
 
-test("done tasks pack into the fewest lanes with no overlap", () => {
-  const items = [{ x0: 0, x1: 50 }, { x0: 10, x1: 20 }, { x0: 52, x1: 60 }, { x0: 24, x1: 40 }, { x0: 55, x1: 90 }];
-  const { lanes, placed } = packed(items, 3);
-  assert.equal(lanes, 2);
-  for (const a of placed) for (const b of placed) if (a !== b && a.lane === b.lane) assert.ok(a.x1 + 3 <= b.x0 || b.x1 + 3 <= a.x0, `${JSON.stringify(a)} overlaps ${JSON.stringify(b)}`);
+test("a split is said in words, with no part under a minute", () => {
+  assert.equal(splitSaid({ claude: 42 * HOUR, you: 7 * MIN, other: MIN / 2, stop: 0 }), "Claude worked 42 h, waited on you 7 min");
+  // Hours past two days too, so the parts compare.
+  assert.equal(splitSaid({ claude: 2 * HOUR, you: 73 * HOUR, other: 0, stop: 0 }), "Claude worked 2 h, waited on you 73 h");
+  assert.deepEqual([0.594, 0.003, 0].map(shareSaid), ["59%", "under 1%", "0%"]);
+  assert.equal(splitSaid({ claude: 0, you: 2 * HOUR, other: 0, stop: HOUR }), "Waited on you 2 h, stood still 1 h");
 });
 
-test("an open task past its project's usual time is marked late from that point, and how many times late it is", () => {
-  assert.deepEqual(lateOf(NOW - 3 * HOUR, NOW, HOUR), { from: NOW - 2 * HOUR, times: 3 });
-  assert.equal(lateOf(NOW - 30 * MIN, NOW, HOUR), null);
-  // A project with no landing yet has no usual time.
-  assert.equal(lateOf(NOW - 30 * HOUR, NOW, null), null);
-});
-
-test("the nights are 23:00 to 07:00, and a done task's facts say its steps, its time, its time on the user and its end", () => {
-  const nights = nightsOf(NOW - DAY_MS, NOW);
-  assert.deepEqual(nights.map((night) => [new Date(night.from).getHours(), new Date(night.to).getHours()]), [[23, 7]]);
+test("a done task's facts say its steps, its time, its time on the user and its end", () => {
   const task: DoneTask = { threadId: "thr_a", title: "Single-tab mockups", projectId: "proj_cs", phases: [{ phase: "building", at: NOW - 25 * HOUR }, { phase: "user", at: NOW - 20 * HOUR }, { phase: "building", at: NOW - 13 * HOUR }, { phase: "landed", at: NOW - 3 * HOUR }], ended: "landed", end: NOW - 3 * HOUR, how: "main", steps: 12 };
   assert.equal(factsOf(task, NOW), "12 steps · took 22 h · 7 h on you · landed on main 3 h ago");
 });
@@ -78,6 +70,14 @@ test("a landed task says how long it took and how much of it waited on the user,
   assert.equal(tookSaid(phases), "It took 22 h, 7 h of them waiting on you");
   assert.equal(tookSaid([phases[0]!, phases[3]!]), "It took 22 h");
   // Reopened after its landing, and landed again.
-  assert.equal(tookSaid([...phases, { phase: "building", at: 23 * HOUR }, { phase: "landed", at: 30 * HOUR }]), "It took 30 h, 7 h of them waiting on you");
+  assert.equal(tookSaid([...phases, { phase: "building", at: 23 * HOUR }, { phase: "landed", at: 30 * HOUR }]), "It took 29 h, 7 h of them waiting on you");
   assert.equal(tookSaid(phases.slice(0, 3)), null);
+});
+
+test("held time is in no stretch, no share, and not in how long a task took", () => {
+  const phases: Phase[] = [{ phase: "building", at: 0 }, { phase: "user", at: 2 * HOUR }, { phase: "user", at: 3 * HOUR, held: true }, { phase: "building", at: 50 * HOUR }, { phase: "landed", at: 51 * HOUR }];
+  assert.deepEqual(stretchesOf(phases, 99 * HOUR).map((each) => each.to - each.from), [2 * HOUR, HOUR, HOUR]);
+  assert.equal(tookSaid(phases), "It took 4 h, 1 h of them waiting on you");
+  const task: DoneTask = { threadId: "thr_a", title: "Bun counter", projectId: "proj_cs", phases, ended: "landed", end: 51 * HOUR, how: "main", steps: 1 };
+  assert.equal(factsOf(task, 52 * HOUR), "1 step · took 4 h · 1 h on you · landed on main 1 h ago");
 });
