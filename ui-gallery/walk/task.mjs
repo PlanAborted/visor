@@ -197,6 +197,7 @@ const sends = (tools, { name, on, steps = async () => {}, press, says, call = SE
     if (!request) return fault('it sent nothing');
     const body = request.postData() ?? '';
     if (!body.includes(says)) fault(`it sent ${body.slice(0, 200)}`);
+    if (!(await request.response().catch(() => null))?.ok()) fault('bb did not take what it sent');
   });
 };
 

@@ -59,7 +59,7 @@ function menuOf({ press, rpc, thread, fresh, phone, hit }, on) {
   const act = (name, before, thing, { said = null, ...ends }) => {
     // The page draws the sample as it began a moment after it was set.
     const steps = async (page) => { await before(page); await visible(typeof thing === 'function' ? thing(page) : page.getByRole('button', { name: thing })).waitFor(); };
-    return press({ name, on: aboutOf(thread, on), holds: [threadId], steps, press: thing }, { ...ends, shows: [...(ends.shows ?? []), ...(phone && said ? [said] : [])] });
+    return press({ name, on: aboutOf(thread, on), holds: [threadId], steps, press: thing }, { ...ends, says: phone ? said : null });
   };
   return { threadId, free, show, open, later, act };
 }
@@ -379,7 +379,7 @@ export const screens = {
         await hit(visible(item('For later')(page)));
         await page.getByRole('menuitem', { name: 'In an hour', disabled: false }).first().waitFor();
       };
-      press({ name: 'put off a row held', on: OVERVIEW, holds: [thread(on)], steps: held, press: item('In an hour') }, { act: 'defer_set', shows: ['Put off until'], at: OVERVIEW, kept: () => rpc('defer_clear', { threadId: thread(on) }) });
+      press({ name: 'put off a row held', on: OVERVIEW, holds: [thread(on)], steps: held, press: item('In an hour') }, { act: 'defer_set', says: 'Put off until', at: OVERVIEW, kept: () => rpc('defer_clear', { threadId: thread(on) }) });
     },
   },
   'row-menu': {
@@ -408,16 +408,16 @@ export const screens = {
         await visible(page.locator('[data-dock] [data-task-row]').filter({ hasText: on })).waitFor();
       };
       const defer = async (page) => { await open()(page); await visible(entry(/^Defer/)(page)).click(); await visible(entry(/^Tomorrow/)(page)).waitFor(); await waitOutTheDay(page); };
-      const act = (name, steps, thing, ends) => press({ name, on: `/plugins/visor/task/${threadId}/about`, holds: [threadId], steps, press: thing }, { act: null, ...ends });
-      act('defer to tomorrow', defer, entry(/^Tomorrow/), { shows: [/Until \w{3} \d/, 'Bring it back'] });
-      act('defer to next week', defer, entry(/^Next week/), { shows: [/Until Mon \d/, 'Bring it back'] });
-      act('defer to a day', defer, entry(/^Pick a date/), { shows: 'Defer until' });
+      const act = (name, steps, thing, ends) => press({ name, on: `/plugins/visor/task/${threadId}/about`, holds: [threadId], steps, press: thing }, ends);
+      act('defer to tomorrow', defer, entry(/^Tomorrow/), { act: 'defer_set', shows: [/Until \w{3} \d/, 'Bring it back'] });
+      act('defer to next week', defer, entry(/^Next week/), { act: 'defer_set', shows: [/Until Mon \d/, 'Bring it back'] });
+      act('defer to a day', defer, entry(/^Pick a date/), { act: null, shows: 'Defer until' });
       // The menu says what the row did as it opened, so the row is set aside before.
       const deferred = async (page) => { await rpc('defer_set', { threadId, until: Date.now() + LATER_MS }); await visible(page.getByRole('button', { name: 'Bring it back' })).waitFor(); await unfolded(page); };
-      act('undefer', open(deferred), entry(/^Undefer/), { gone: 'Bring it back' });
-      act('priority urgent', open(), entry(/Priority: Urgent/), { shows: /^Urgent$/m });
-      act('hold', open(), entry(/^Hold/), { shows: /Paused/i });
-      act('resume', open(async (page) => { await rpc('task_hold', { threadId }); await visible(page.locator(ON_PAGE).getByText(/Paused/i)).waitFor(); await unfolded(page); }), entry(/^Resume/), { gone: /Paused/i });
+      act('undefer', open(deferred), entry(/^Undefer/), { act: 'defer_clear', gone: 'Bring it back' });
+      act('priority urgent', open(), entry(/Priority: Urgent/), { act: 'priority_set', shows: /^Urgent$/m });
+      act('hold', open(), entry(/^Hold/), { act: 'task_hold', shows: /Paused/i });
+      act('resume', open(async (page) => { await rpc('task_hold', { threadId }); await visible(page.locator(ON_PAGE).getByText(/Paused/i)).waitFor(); await unfolded(page); }), entry(/^Resume/), { act: null, gone: /Paused/i });
       after(() => rpc('defer_clear', { threadId }));
     },
   },

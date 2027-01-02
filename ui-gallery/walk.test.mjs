@@ -1,5 +1,5 @@
 // The press tests find the faults they are there for, on a page of this test's own: a press that ends nowhere, a dead one, one
-// that names no act, one with no mark under the finger, a page read too soon, and a run the time cut to nothing. A fault names its press and leaves its trace.
+// that names no act, one with no mark under the finger, one that is not stored, a page read too soon, and a run the time cut to nothing. A fault names its press and leaves its trace.
 // It needs the installed Chrome. Run: node --test ui-gallery/walk.test.mjs
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -14,7 +14,8 @@ const root = mkdtempSync(join(tmpdir(), 'walk-'));
 /** Each button by what it does. `send` makes the plugin's call. */
 const PAGE = `<!doctype html><div data-bb-plugin="visor"><p id="said">Nothing yet</p><div id="buttons"></div></div><script>
 const said = document.getElementById('said'), buttons = document.getElementById('buttons');
-const send = (name) => fetch('/api/v1/plugins/visor/rpc/' + name, { method: 'POST' });
+const WORKS = 'Working\\u2026';
+const send = (name) => fetch('/api/v1/plugins/visor/rpc/' + name + '?' + location.pathname + (innerWidth < 1440 ? ' phone' : ' desk'), { method: 'POST' });
 const button = (does) => { const b = document.createElement('button'); b.textContent = 'Save'; b.onclick = () => { window.visorPressed?.('Save'); does(b); }; buttons.append(b); };
 if (!location.pathname.endsWith('unmarked')) addEventListener('pointerdown', (event) => event.target.setAttribute('data-pressed', ''));
 const late = () => { said.textContent = 'Reading the tasks\\u2026'; setTimeout(() => send('tasks_all').then(() => { said.textContent = 'The task is drawn'; }), 1500); };
@@ -22,6 +23,15 @@ const DOES = {
   saves: () => button(() => send('save').then(() => { said.textContent = 'Saved'; })),
   unmarked: () => button(() => send('save').then(() => { said.textContent = 'Saved'; })),
   loses: () => button(() => send('save')),
+  works: () => button((b) => { b.textContent = WORKS; send('late').then(() => { b.textContent = 'Saved'; }); }),
+  redraws: () => button((b) => { b.textContent = WORKS; send('save'); setTimeout(() => { b.textContent = 'Save'; }, 1500); }),
+  rereads: () => button(() => { said.textContent = 'Saved'; const again = () => send('slow').then(again); again(); setTimeout(again, 100); }),
+  flashes: () => button(() => { said.textContent = 'Saved'; setTimeout(() => { said.textContent = 'Nothing more'; }, 500); send('late'); }),
+  hides: () => button(() => { said.textContent = 'Saved'; send('save'); }),
+  forgets: () => button(() => send('forget').then(() => { said.textContent = 'Saved'; })),
+  refused: () => button(() => { said.textContent = 'Saved'; send('refuse'); }),
+  mute: () => button(() => { said.textContent = 'Saved'; send('mute'); }),
+  other: () => button(() => { said.textContent = 'Saved'; send('forget'); }),
   dead: () => button(() => {}),
   late,
   busy: () => { said.textContent = 'The task is drawn'; const again = () => send('slow').then(again); again(); setTimeout(again, 100); },
@@ -30,10 +40,19 @@ DOES[location.pathname.split('/').pop()]?.();
 </script>`;
 /** How long the read of a page that never stops reading takes: two of them side by side leave no quiet between. */
 const SLOW_MS = 300;
+/** How long each call waits for its answer. late: well past the first look at the page. mute: past the time a press has to end. */
+const ANSWERS_MS = { slow: SLOW_MS, late: 1000, mute: 11_000 };
+/** What the server stored, by the page and the width that asked. */
+const stored = new Set();
 const server = createServer(async (request, response) => {
-  const isCall = request.url.startsWith('/api/');
-  if (request.url.endsWith('/slow')) await new Promise((done) => { setTimeout(done, SLOW_MS); });
-  response.writeHead(200, { 'content-type': isCall ? 'application/json' : 'text/html' }).end(isCall ? '{"ok":true}' : PAGE);
+  const { pathname, search } = new URL(request.url, 'http://127.0.0.1');
+  const isCall = pathname.startsWith('/api/');
+  const call = pathname.split('/').pop();
+  const by = decodeURIComponent(search.slice(1));
+  if (pathname === '/stored') return void response.end(String(stored.has(by)));
+  await new Promise((done) => { setTimeout(done, isCall ? ANSWERS_MS[call] ?? 0 : 0); });
+  if (isCall && call !== 'forget') stored.add(by);
+  response.writeHead(call === 'refuse' ? 500 : 200, { 'content-type': isCall ? 'application/json' : 'text/html' }).end(isCall ? '{"ok":true}' : PAGE);
 });
 
 const gallery = join(root, 'ui-gallery');
@@ -44,10 +63,11 @@ symlinkSync(join(HERE, '..', 'bb-plugin-visor'), join(root, 'bb-plugin-visor'));
 writeFileSync(join(root, 'tasks.json'), '{}');
 writeFileSync(join(root, 'states.json'), '{"uncovered":[]}');
 writeFileSync(join(root, 'seeded.json'), '{"chief":"thr_chief"}');
-const pressOf = (page, ends) => `${page}: { walk: ({ press }) => press({ name: 'save', on: '/plugins/visor/${page}', press: 'Save' }, ${ends}) }`;
+const pressOf = (page, ends) => `${page}: { walk: ({ press, width }) => press({ name: 'save', on: '/plugins/visor/${page}', press: 'Save' }, ${ends}) }`;
+const KEPT = (page) => `kept: async () => { const held = await (await fetch('http://127.0.0.1:' + process.env.PRESS_WALK_PORT + '/stored?/plugins/visor/${page} ' + width)).text(); if (held !== 'true') throw new Error('the press was not stored'); }`;
 const drawnOf = (page) => `${page}: { walk: ({ trial, shown }) => trial('drawn', '/plugins/visor/${page}', async (at, fault) => { const text = await shown(at); if (!text.includes('The task is drawn')) fault(text); }) }`;
 writeFileSync(join(gallery, 'walk', 'pages.mjs'), `export const screens = {
-  ${[pressOf('saves', "{ act: 'save', shows: 'Saved' }"), pressOf('unmarked', "{ act: 'save', shows: 'Saved' }"), pressOf('loses', "{ act: 'save', shows: 'Saved' }"), pressOf('dead', "{ act: null, shows: 'Nothing yet' }"), pressOf('unsaid', "{ shows: 'Saved' }"), drawnOf('late'), drawnOf('busy')].join(',\n  ')},
+  ${[pressOf('saves', "{ act: 'save', shows: 'Saved' }"), pressOf('unmarked', "{ act: 'save', shows: 'Saved' }"), pressOf('loses', "{ act: 'save', shows: 'Saved' }"), pressOf('dead', "{ act: null, shows: 'Nothing yet' }"), pressOf('unsaid', "{ shows: 'Saved' }"), pressOf('works', `{ act: 'late', gone: /^Save$/m, ${KEPT('works')} }`), pressOf('rereads', "{ act: 'slow', shows: 'Saved' }"), pressOf('flashes', "{ act: 'late', says: 'Saved' }"), pressOf('hides', "{ act: null, shows: 'Saved' }"), pressOf('redraws', "{ act: 'save', gone: /^Save$/m }"), pressOf('forgets', `{ act: 'forget', shows: 'Saved', ${KEPT('forgets')} }`), pressOf('refused', "{ act: 'refuse', shows: 'Saved' }"), pressOf('mute', "{ act: 'mute', shows: 'Saved' }"), pressOf('other', "{ act: 'save', shows: 'Saved' }"), drawnOf('late'), drawnOf('busy')].join(',\n  ')},
 };`);
 
 /** A run of these screens: its exit code, what it printed, and what each test left for press-walk --list. */
@@ -81,6 +101,23 @@ describe('the press tests', { concurrency: true }, () => {
     assert.match(printed, /^FAULT unmarked phone save\n +.*a mark shows under the finger/m);
     assert.match(printed, /^8 results, 8 with a fault: /m);
     for (const { trace } of tried('loses')) assert.ok(existsSync(trace), `no trace at ${trace}`);
+  });
+
+  test('a press is judged once its call is answered and its page no longer says that it works', async () => {
+    const { status, printed } = await walk('answered', ['works', 'rereads', 'flashes']);
+    assert.equal(status, 0, printed);
+  });
+
+  test('a press that is not stored, refused, never answered, makes another call or one its walk does not name, or stands there again once it worked fails by name', async () => {
+    const { status, printed } = await walk('lost', ['forgets', 'refused', 'mute', 'other', 'redraws', 'hides']);
+    assert.equal(status, 1, printed);
+    assert.match(printed, /^FAULT forgets desk save\n +.*the press was not stored/m);
+    assert.match(printed, /^FAULT refused phone save\n +.*refuse failed/m);
+    assert.match(printed, /^FAULT mute desk save\n +.*mute has no answer yet/m);
+    assert.match(printed, /^FAULT other phone save\n +.*made no call save, but forget/m);
+    assert.match(printed, /^FAULT hides phone save\n +.*made the call save, which its walk does not name/m);
+    assert.match(printed, /^FAULT redraws desk save\n +.*still shows/m);
+    assert.match(printed, /^12 results, 12 with a fault: /m);
   });
 
   test('a run with no time for any test names them and fails, and says nothing of what was tried', async () => {

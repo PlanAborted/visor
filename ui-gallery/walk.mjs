@@ -77,6 +77,14 @@ async function set(on, record) {
 /** The presses that the plugin answers before their message reaches the session: those its server wraps in `kept`. */
 const TOLD_LATER = new Set([...fs.readFileSync(path.join(import.meta.dirname, '../bb-plugin-visor/server.ts'), 'utf8').matchAll(/^\s*(\w+): kept\(/gm)].map(([, name]) => name));
 if (TOLD_LATER.size === 0) throw new Error('bb-plugin-visor/server.ts wraps no press in kept: the walks cannot tell which message comes late');
+const inApp = path.join(import.meta.dirname, '../bb-plugin-visor/app');
+const appCode = fs.readdirSync(inApp, { recursive: true }).filter((file) => /\.tsx?$/.test(file)).map((file) => fs.readFileSync(path.join(inApp, file), 'utf8')).join('\n');
+/** The calls a page makes with no press: its reads, which go through ask, useKept and useKeptRead, and what it notes as the user sees it. */
+const BY_ITSELF = new Set([...[...appCode.matchAll(/\b(?:ask|useKept|useKeptRead)\("(\w+)"/g)].map(([, name]) => name), 'change_read', 'seen_set', 'slack_seen', 'visit_left', 'visit_touch']);
+/** What a press says in place of its label while its act runs. Its label is then gone, and nothing ended. */
+const WORKS = ['Working…', 'Ending…', 'Taking it back'];
+for (const words of WORKS) if (!appCode.includes(`"${words}"`)) throw new Error(`bb-plugin-visor/app no longer says ${words}: the walks cannot tell that a press still works`);
+const STILL_WORKS = new RegExp(`^(${WORKS.join('|')})$`, 'm');
 /** When these pages last made a press whose message comes after its answer, or 0. One that failed sends none. */
 async function toldLast(pages) {
   const acts = pages.flatMap(({ net }) => (net?.acts ?? []).filter(({ name }) => TOLD_LATER.has(name)).map((act) => ({ ...act, over: !net.asked.has(act.request) })));
@@ -278,6 +286,19 @@ export function toolsAt(width) {
     return faults;
   }
 
+  /** What is not over yet of the press itself: its call has no answer that it was done, or the page says that it works. */
+  async function unfinished(page, ends, actsBefore) {
+    const faults = STILL_WORKS.test(await shown(page, REGION)) ? ['still says that it works'] : [];
+    const made = page.net.acts.slice(actsBefore);
+    if (!ends.act) return [...faults, ...made.filter(({ name }) => !BY_ITSELF.has(name)).map(({ name }) => `made the call ${name}, which its walk does not name`)];
+    // The first one is the press's own: a page can read the same again at each change of another test, and one of those reads is then always on its way.
+    const own = made.find(({ name }) => name === ends.act);
+    if (!own) faults.push(`made no call ${ends.act}, but ${made.map(({ name }) => name).join(', ') || 'none'}`);
+    else if (page.net.asked.has(own.request)) faults.push(`${ends.act} has no answer yet`);
+    else if (!(await own.request.response().catch(() => null))?.ok()) faults.push(`${ends.act} failed`);
+    return faults;
+  }
+
   /** A test on a sample, or on a path of bb, held for itself and set anew. */
   const it = (name, on, { kind, holds = [], timeout = null }, work) => {
     const lock = [...holds, ...(isPath(on) ? [] : [sampleOf(on).thread])];
@@ -300,12 +321,13 @@ export function toolsAt(width) {
    * Target: { name, on, steps, press, role, sidebar, holds }. on: the sample, by its name or its state, or a path. steps(page):
    * what comes before the press, such as an option picked. press: the thing's name (a string or a RegExp) or (page) => locator.
    * holds: what the test writes or reads for the whole bb, by name.
-   * Ends: where the user is once it is done. Some of it must not hold before the press, or a dead press would pass.
+   * Ends: where the user is once the call is answered and the page no longer says that it works. Some of it must not hold before the press, or a dead press would pass.
    *   act      the plugin's call the press makes; null when it only moves the user, and never left out
    *   sidebar  true when the words are looked for in bb's sidebar, not on the page
    *   shows, gone   words the page shows, or no longer shows; at: the path; leaves: an address outside bb
+   *   says     words that show for a while only, as the line at a phone's foot: seen once after the press is enough
    *   record(task)  whether the task's record holds it; calls: the stand-in's call, such as /^acli jira/
-   *   kept()   checks what the press left in the store, once the page shows its end
+   *   kept()   checks what the press left in the store, once the press is over
    */
   const press = (target, ends) => it(target.name, target.on, { kind: 'press', holds: target.holds }, async () => {
     if (ends.act === undefined) throw new Error('its walk says no act: name the call it makes, or null');
@@ -314,13 +336,17 @@ export function toolsAt(width) {
     const thing = thingOf(page, target);
     await expect(thing, `${target.press} stands there to press`).toBeVisible();
     const [callsBefore, actsBefore] = [calls().length, page.net.acts.length];
-    const ended = () => missing(page, ends, target.on, callsBefore);
+    let unsaid = new Set(listOf(ends.says));
+    const ended = async () => {
+      const text = unsaid.size > 0 ? await shown(page, placeOf(ends)) : '';
+      for (const words of unsaid) if (matches(text, words)) unsaid.delete(words);
+      return [...(await missing(page, ends, target.on, callsBefore)), ...[...unsaid].map((words) => `never said ${words}`)];
+    };
     expect(await ended(), 'something of its end does not hold before the press, or a dead press would pass').not.toEqual([]);
+    unsaid = new Set(listOf(ends.says));
     const marked = await hitMarked(page, thing);
     expect.soft(marked, 'a mark shows under the finger').toBe(true);
-    await expect.poll(ended, { message: 'where the press ends', timeout: ENDS_MS, intervals: [LOOK_MS] }).toEqual([]);
-    const acts = page.net.acts.slice(actsBefore);
-    if (ends.act) expect(acts.map((each) => each.name), 'the calls it made').toContain(ends.act);
+    await expect.poll(async () => [...(await ended()), ...(await unfinished(page, ends, actsBefore))], { message: 'where the press ends', timeout: ENDS_MS, intervals: [LOOK_MS] }).toEqual([]);
     await ends.kept?.();
   });
 

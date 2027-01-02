@@ -58,7 +58,9 @@ async function readsAnswersOf(page, threadId) {
   await page.route((url) => url.pathname.endsWith('/plugins/visor/rpc/records_all'), async (route) => {
     await held;
     const response = await route.fetch();
-    const { result, ...rest } = await response.json();
+    const { result: kept, ...rest } = await response.json();
+    // The walk of the chief leaves records of these ids in the store, and the page draws one row for an id.
+    const result = kept.filter(({ id }) => !many.some((each) => each.id === id));
     stood ??= new Set(result.map(({ id }) => id));
     const json = { ...rest, result: [...many, ...result.filter((each) => stood.has(each.id) || each.threadId === threadId)] };
     // A page that closed takes no answer.

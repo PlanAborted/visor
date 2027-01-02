@@ -67,10 +67,12 @@ const refuses = (message) => (route) => route.fulfill({ status: 500, contentType
 const still = (page) => page.waitForFunction(() => !document.getAnimations().some((each) => each instanceof CSSTransition && each.playState === 'running'));
 /** The server's word that a store changed, which each open page answers with a read. */
 const CHANGED = /[a-z]+-changed/;
+/** Keeps what matches from a page of what bb pushes to it. It holds from the page's next load. */
+const unpushed = (page, what) => page.routeWebSocket(/.*/, (socket) => { const server = socket.connectToServer(); server.onMessage((message) => { if (!what.test(String(message))) socket.send(message); }); });
 /** A page whose first read failed, with words of its own: the press on Read again comes once the read works. shown(page): what brings the press in view. */
 const unread = ({ settled }, name, shown = null) => async (page) => {
   // Other walks change tasks and conversations meanwhile: a read that follows one is no press of this page.
-  await page.routeWebSocket(/.*/, (socket) => { const server = socket.connectToServer(); server.onMessage((message) => { if (!CHANGED.test(String(message))) socket.send(message); }); });
+  await unpushed(page, CHANGED);
   const failing = refuses('The first read failed');
   await page.route(`**/rpc/${name}`, failing);
   await page.reload();
@@ -126,6 +128,8 @@ const RESTS = 'The work is done.';
 /** Puts a line in the chief's last message, as its chat reads it. */
 async function inMessage({ settled }, page, line) {
   // The chat stands as it was first read: what the chief answers meanwhile would scroll the line away from the press.
+  // bb answers the page's read with it, and also pushes each change of it.
+  await unpushed(page, /"thread-timeline"/);
   let read = null;
   await page.route((url) => url.pathname.endsWith(`/threads/${seeded().chief}/timeline`), async (route) => {
     read ??= route.fetch().then(async (answer) => {
