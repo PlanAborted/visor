@@ -157,6 +157,9 @@ if (typeof document !== "undefined") {
   });
   for (const move of MOVES) document.addEventListener(move, () => (justBack = false), { capture: true, passive: true });
 }
+/** Drops where the user stood in a page, so it opens at its top the next time. */
+export const forgetPlace = (name: string): void => void places.delete(name);
+
 /** How long a page may take to be as long as it was, in ms. Past it the user reads from where they are. */
 const GROWS_WITHIN_MS = 2000;
 

@@ -470,7 +470,7 @@ no review agent, until your word turns it off again.
 
 Every page works at phone width. As only your decisions reach you, you can take them wherever bb is reachable, and the work
 goes on meanwhile. bb opens on the **Overview**: the first thing that needs you, answered in place, and then the rest. Where
-nothing waits, it says so. The last 7 days stand behind it: where the time went, your usage, and what landed.
+nothing waits, it says so. The last 7 days stand behind it: your usage, where the time went, and what landed.
 
 The other pages are Reviews (section 9), Decisions (section 4) and **Messages**: your Slack conversations, with who waits on
 your reply. A session can draft a reply there, and it goes out only when you send it. Slack is off until you link it on one

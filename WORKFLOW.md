@@ -697,8 +697,9 @@ accounts that are all spent or soon will be (`read/faults.ts#faultsOf`). The usa
 can use, bb's account pool or the machine's own logins (`domains/usage/index.ts#createUsage`): one spent account is no
 stop while another of its provider has room (`read/usage.ts#stopsOf`). An account that cannot sign in shows with the usage and
 is no bold line, even when no other serves. Two pages stand behind it: what the chief
-decided for you and what is done since you left, and the last 7 days, with each project's done and open tasks and whose move its time was (`read/timeline.ts#weekOf`),
-each account's usage and its pace (`read/usage.ts#windowReadOf`) and what landed each day (`read/landed.ts#landedDays`). Where
+decided for you and what is done since you left, and the last 7 days, with each
+account's usage and its pace first (`read/usage.ts#windowReadOf`), then each task's time over one axis, with no task on hold (`read/timeline.ts#stretchesOf`),
+whose move the week's time was (`read/timeline.ts#weekOf`) and what landed each day (`read/landed.ts#landedDays`). Where
 nothing waits, the Overview says so, with what needs you next. At a desk it shows the 7 days under it, and on a phone the task list, with the
 7 days a press away. While bb reconnects, it stays as it was, with one quiet line
 that gives its time. Once bb gave no answer for 32 seconds in view, or refused the read, it says that what needs you is

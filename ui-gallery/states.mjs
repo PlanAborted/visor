@@ -354,7 +354,7 @@ export async function shootTakeBack(page, shot, settle = async () => {}) {
 
 /**
  * The seeded tasks with a history: the store stamps each seed's first phase as the fixture host writes it, so every
- * time would start now. Each task gets a start from 2 to 40 hours back, by its place in the list, then its time on the
+ * tape would start now. Each task gets a start from 2 to 40 hours back, by its place in the list, then its time on the
  * user, on others and building, ending on its own phase. A read of the server that fails goes in `failures`.
  */
 export function withPhases(ctx, failures) {

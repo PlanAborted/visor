@@ -7,7 +7,7 @@ import { dayOf, daySaid, endSaid, githubReadAt, nextForYou, opensSaid, questionO
 import { moveOf } from "../read/move.js";
 import { queueOf, type QueueRow } from "../read/queue.js";
 import { leftSaid } from "../read/time.js";
-import { splitSaid, weekOf } from "../read/timeline.js";
+import { weekOf } from "../read/timeline.js";
 import { DRAWN, workHost } from "./support/host.js";
 
 const HOUR = 3_600_000;
@@ -84,17 +84,20 @@ test("GitHub's age is that of its oldest read of an open pull request", () => {
   assert.equal(githubReadAt([task(pull(NOW, "merged"))]), null);
 });
 
-test("a task closed while it is set aside until a date counts no wait on the user from when it was set aside", async (t) => {
+test("a task closed while it is set aside until a date counts no wait on the user from when it was set aside, and its project's usual time is read beside it", async (t) => {
   const now = Date.now();
   const task = taskSchema.parse({ phases: [{ phase: "building", at: now - 60 * HOUR }, { phase: "user", at: now - 50 * HOUR }] });
+  const flow = { projectId: "p", tasks: 3, parts: { building: 0, user: 0, others: 0, slot: 0, landing: 0, stops: 0 }, median: 2 * HOUR };
   const overview = createOverview(workHost(t, {}).bb, {
     mains: async () => [],
+    flow: async () => [flow],
     usage: async () => ({ accounts: [], failed: [] }),
     wholeTasks: async () => [{ threadId: "thr_a", task, thread: { id: "thr_a", title: "Text the receipt", projectId: "p", archivedAt: now - HOUR } }] as never,
     deferrals: async () => ({ thr_a: { until: now + 24 * HOUR, ownLevel: null, at: now - 48 * HOUR } }),
     openThreads: async () => [],
   });
-  const { done: ended } = await overview.handlers.overview_get();
+  const { done: ended, flow: flows } = await overview.handlers.overview_get();
   assert.ok(ended.ok);
-  assert.equal(splitSaid(weekOf(ended.value, now)[0]!.parts), "Claude worked 10 h, waited on you 2 h");
+  assert.deepEqual(weekOf(ended.value, [], now).shares, { claude: 10 / 12, you: 2 / 12, other: 0, stop: 0 });
+  assert.deepEqual(flows, { ok: true, value: [flow] });
 });

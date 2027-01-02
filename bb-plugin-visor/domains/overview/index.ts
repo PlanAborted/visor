@@ -4,10 +4,13 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { withAside } from "../../read/flow.js";
 import { warnAwake, type Deferral, type DoneTask, type MainHealth, type Overview, type OverviewPart, type Usage } from "../../model/index.js";
 import type { Tasks } from "../tasks/index.js";
+import type { ProjectFlow } from "../../read/flow.js";
 
 export interface OverviewDeps {
   /** Main's health per repo (the main health domain). */
   mains(): Promise<MainHealth[]>;
+  /** Each project's flow over 14 days (the flow domain). */
+  flow(): Promise<ProjectFlow[]>;
   /** Every account's usage (the usage domain). */
   usage(): Promise<Usage>;
   /** Every task the plugin kept, open or closed, a swarm once as its lead (the tasks domain). */
@@ -68,12 +71,13 @@ export function createOverview(bb: BbPluginApi, deps: OverviewDeps) {
 
   async function overview_get(): Promise<Overview> {
     const now = Date.now();
-    const [mains, usage, done] = await Promise.all([
+    const [mains, usage, done, flow] = await Promise.all([
       part("main checks", deps.mains),
       part("usage limits", deps.usage),
       part("tasks of the week", () => doneTasks(now)),
+      part("flow", deps.flow),
     ]);
-    return { mains, usage, done };
+    return { mains, usage, done, flow };
   }
 
   return { handlers: { overview_get } };

@@ -232,7 +232,7 @@ const DONE_TITLES = [
 const DONE_PROJECTS = ['proj_kit', 'proj_kit', 'proj_shop', 'proj_kit', 'proj_notesfolder'];
 
 /**
- * The week's done tasks, spread over 7 days in three projects: each a time of building, on the user, on others and
+ * The week's done tasks, spread over 7 days in three projects: each a tape of building, on the user, on others and
  * landing, most landed, some closed. Hours before now are counted from the fixture's start.
  */
 function doneFixture(threads) {
@@ -283,7 +283,8 @@ function usageFixture() {
 
 /**
  * What the Overview reads past the tasks on a busy day: main of one repo red with nobody on it, of another with a
- * task's commit that fixes it; the usage of a pool's accounts; the week's done tasks. `threads` are the seeded threads' ids.
+ * task's commit that fixes it; the usage of a pool's accounts; the week's done tasks, and each
+ * project's usual time to landing. `threads` are the seeded threads' ids.
  */
 export function overviewFixture(threads) {
   const [a, b, c, fix, other] = threads;
@@ -296,6 +297,11 @@ export function overviewFixture(threads) {
     ] },
     usage: { ok: true, value: usageFixture() },
     done: { ok: true, value: doneFixture(threads) },
+    // The usual time to landing per project: kit lands in under an hour, shop in days.
+    flow: { ok: true, value: [
+      { projectId: 'proj_kit', tasks: 27, parts: {}, median: 54 * MIN },
+      { projectId: 'proj_shop', tasks: 10, parts: {}, median: 90 * H },
+    ] },
   };
 }
 
@@ -305,7 +311,11 @@ const MANY_PROJECTS = ['proj_kit', 'proj_shop', 'proj_notesfolder', 'till', 'ove
 export const WEEKS = {
   many: (threads) => doneFixture(threads).map((task, i) => ({ ...task, projectId: MANY_PROJECTS[i % MANY_PROJECTS.length] })),
   one: (threads) => doneFixture(threads).filter((task) => task.projectId === 'proj_kit'),
-  held: () => [],
+  // One that landed from a hold: its end stands days past its last work.
+  held: (threads) => doneFixture(threads).slice(0, 1).map((task) => {
+    const end = Date.now() - 2 * H;
+    return { ...task, ended: 'landed', end, phases: [{ phase: 'building', at: end - 127 * H }, { phase: 'building', at: end - 120 * H, held: true }, { phase: 'landed', at: end }] };
+  }),
   none: () => [],
 };
 

@@ -443,6 +443,25 @@ export const screens = {
           const came = await visible(page.locator('[data-home-scroll], [data-sheet-body]')).evaluate((box) => box.scrollTop);
           if (left === 0 || Math.abs(came - left) > 1) fault(`left at ${left}, opens at ${came}`);
         });
+        trial('the last 7 days open on the usage at a press, and where the user stood on Back', `${OVERVIEW}/week`, async (page, fault) => {
+          page.setDefaultTimeout(STEP_MS);
+          const sheet = () => visible(page.locator('[data-sheet-body]'));
+          const at = () => sheet().evaluate((box) => box.scrollTop);
+          const bar = () => visible(page.getByRole('button', { name: 'The last 7 days' }));
+          const left = await scrolls(sheet(), 200);
+          await goes(page, task('built'));
+          await settled(page);
+          await page.goBack();
+          await settled(page);
+          const back = await at();
+          if (left === 0 || Math.abs(back - left) > 1) fault(`left at ${left}, Back opens it at ${back}`);
+          await hit(bar());
+          await settled(page);
+          await hit(bar());
+          await settled(page);
+          const pressed = await at();
+          if (pressed !== 0) fault(`a press opens it at ${pressed}`);
+        });
       }
       after(async () => { await rpc('defer_clear', { threadId: thread('the next step is to start') }); });
     },

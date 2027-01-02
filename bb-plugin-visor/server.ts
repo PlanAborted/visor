@@ -364,6 +364,7 @@ export default async function plugin(bb: BbPluginApi) {
   // What the Overview page reads past the tasks: main's health, the usage limits and the week (domains/overview/).
   const overview = createOverview(bb, {
     mains: () => mainHealth.all(),
+    flow: async () => (await flow.read()).projects,
     deferrals: () => deferrals.all(),
     usage: usage.read,
     wholeTasks: tasks.wholeTasks,

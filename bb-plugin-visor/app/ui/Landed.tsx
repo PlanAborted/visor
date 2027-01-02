@@ -1,8 +1,13 @@
 // The week's landings as columns of chips, one column per day and one chip per landing, each chip split by where its
 // time went, and a dashed line at the usual day's height.
 import { cn } from "@/lib/utils";
-import { Split, type SplitParts } from "./Drawing";
-import { line, sheetInk, sheetType, space } from "./tokens";
+import { fill, line, sheetInk, sheetType, space } from "./tokens";
+
+export interface ChipParts {
+  claude: number;
+  you: number;
+  other: number;
+}
 
 /** A chip's height and the gap above it: a landing adds this much to its day's column. */
 const CHIP = 5;
@@ -11,7 +16,17 @@ const PITCH = CHIP + CHIP_GAP;
 /** The columns' least height, so a quiet week still draws its usual line above the labels. */
 const LEAST = 44;
 
-export function DayStacks({ days, usual }: { days: readonly { key: number; label: string; today: boolean; chips: readonly (SplitParts & { title: string })[] }[]; usual: number }) {
+function Split({ parts, className }: { parts: ChipParts; className: string }) {
+  return (
+    <span className={cn("flex overflow-hidden", className)}>
+      <i className={cn("block", fill.claude)} style={{ flexGrow: parts.claude }} />
+      <i className={cn("block", fill.you)} style={{ flexGrow: parts.you }} />
+      <i className={cn("block", fill.other)} style={{ flexGrow: parts.other }} />
+    </span>
+  );
+}
+
+export function DayStacks({ days, usual }: { days: readonly { key: number; label: string; today: boolean; chips: readonly (ChipParts & { title: string })[] }[]; usual: number }) {
   const most = Math.max(0, ...days.map((day) => day.chips.length));
   const height = Math.max(LEAST, most * PITCH);
   return (

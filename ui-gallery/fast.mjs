@@ -1510,8 +1510,8 @@ async function homeScenes(kind) {
 }
 
 /**
- * The last 7 days in a week of each kind: many projects with one long name, one project, a task on hold and one set
- * aside until a date beside one that runs, and a week with nothing. Neither of the two has a row, and what each did before counts.
+ * The last 7 days in a week of each kind: many projects with one long name and a task that waits on the user for days, past its project's usual time, one project, a task on hold and one set
+ * aside until a date beside one that runs, and a week with nothing. Neither of the two has a row, and what each did before counts. The usage stands first.
  */
 async function weekScenes(kind, p) {
   const open = { many: ['working', 'question', 'waiting-review'], one: ['working'], held: ['working', 'question', 'waiting-review'], none: [] };
@@ -1525,7 +1525,7 @@ async function weekScenes(kind, p) {
     if (threadId === threadOf(ASIDE)) return { ...task, phases };
     return { ...task, phases: [...phases, { phase: 'user', at, held: true }], hold: { how: 'deferred', by: 'user', why: 'Later', at, resumes: 'user', quote: null } };
   };
-  const since = (_threadId, task) => ({ ...task, phases: [{ phase: 'building', at: Date.now() - 7 * H }, { phase: task.phases.at(-1)?.phase ?? 'building', at: Date.now() - 2 * H }] });
+  const since = (threadId, task) => (threadId === threadOf('question') ? { ...task, phases: [{ phase: 'building', at: Date.now() - 120 * H }, { phase: 'user', at: Date.now() - 100 * H }, { phase: 'building', at: Date.now() - 97 * H }, { phase: 'user', at: Date.now() - 96.5 * H }] } : { ...task, phases: [{ phase: 'building', at: Date.now() - 7 * H }, { phase: task.phases.at(-1)?.phase ?? 'building', at: Date.now() - 2 * H }] });
   await Promise.all(Object.entries(WEEKS).map(([name, done]) => scene(`${kind}/week-${name}--${p}`, [p], () => withPage(kind, async (ctx) => {
     await withFixtures(ctx, THREADS);
     await withOnly(ctx, open[name].map(threadOf), failures, name === 'held' ? held : since);
@@ -1536,8 +1536,12 @@ async function weekScenes(kind, p) {
     await show(page, 'page', p, 'week');
     await shootFull(page, kind, p, `week-${name}`);
     const text = await page.locator('#frame').innerText();
-    // 10 h of work and 10 on the user from each of the two, and 3 h of the one that runs.
-    for (const says of name === 'held' ? [/\b1 open\b/, /Claude worked 23 h, waited on you 20 h/] : []) if (!says.test(text)) await fail(page, `week: ${kind}/week-held--${p} does not say ${says}`);
+    if (!/Usage[\s\S]*Where the time went/.test(text)) await fail(page, `week: ${kind}/week-${name}--${p} does not draw the usage over the time`);
+    if (name !== 'held') return;
+    // 10 h of work and 10 on the user from each of the two, 3 h of the one that runs, and 7 h of the one that landed from a hold.
+    for (const says of [/Claude worked 60%/, /waited on you 40%/]) if (!says.test(text)) await fail(page, `week: ${kind}/week-held--${p} does not say ${says}`);
+    const tapes = await page.locator('#frame [data-tape-name]').count();
+    if (tapes !== 1) await fail(page, `week: ${kind}/week-held--${p} draws ${tapes} open tasks, not the one that runs`);
   }))));
 }
 

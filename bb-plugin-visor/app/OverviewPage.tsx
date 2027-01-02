@@ -30,7 +30,7 @@ import { FirstRead, ReadFailed, WithAsOf } from "./frame";
 import { ask } from "./ask";
 import { outage, type Stands } from "./outage";
 import { useLive } from "./live";
-import { useKeptPlace, useWayBack } from "./route";
+import { forgetPlace, useKeptPlace, useWayBack } from "./route";
 import { useSeen } from "./seen";
 import { keyOf, nameOf, useOpenEntry } from "./entries";
 import { TasksUnder } from "./TaskList";
@@ -41,6 +41,9 @@ import { donePart, WeekParts } from "./Week";
 
 /** The pages behind the Overview, by their address under it. */
 const HomePart = { since: "since", week: "week" } as const;
+
+/** What a page of the Overview keeps its place under (route.ts, useKeptPlace). */
+const placeIn = (subPath: string) => `${OVERVIEW}/${subPath}`;
 
 /** How often the Overview reads the server again with no event: the usage moves on its own. */
 const OVERVIEW_READ_MS = 60_000;
@@ -112,7 +115,11 @@ function useHome(rows: TaskRow[] | null, items: WaitsEntry[] | null): Home | nul
 
 function useGo(): (part: (typeof HomePart)[keyof typeof HomePart] | null) => void {
   const navigate = useBbNavigate();
-  return (part) => navigate.toPluginPanel(OVERVIEW, part === null ? undefined : { subPath: part });
+  return (part) => {
+    // Usage stands at the top of the week, and is what the press is for.
+    if (part === HomePart.week) forgetPlace(placeIn(part));
+    navigate.toPluginPanel(OVERVIEW, part === null ? undefined : { subPath: part });
+  };
 }
 
 type Lost = Extract<Stands, { at: "lost" }>;
@@ -323,7 +330,7 @@ export function OverviewPage({ subPath }: PluginNavPanelProps) {
   const home = useHome(status === "ready" ? rows : null, useWaits());
   const [first] = home?.items ?? [];
   const reads = useHeldSign(home === null && failed === null);
-  const place = useKeptPlace(reads ? null : home && `${OVERVIEW}/${subPath}`, first && keyOf(first));
+  const place = useKeptPlace(reads ? null : home && placeIn(subPath), first && keyOf(first));
   if (reads || home === null) {
     return <HomeFrame><FirstRead what="The tasks" failed={failed} onRetry={retry} className={space.m[6]} /></HomeFrame>;
   }
